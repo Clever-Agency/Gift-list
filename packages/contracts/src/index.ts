@@ -40,6 +40,14 @@ export const ERROR_REASONS = [
    */
   "COLLECTION_EMPTY",
   /**
+   * An editor tried to publish a collection whose own text or one idea has no
+   * translation in `DEFAULT_LOCALE` (Story 10.3, AD-31, CLE-157). Without it the
+   * app would show a blank card or a foreign-language text as its main content.
+   * Always rides with `code: "VALIDATION"`; the client shows
+   * `errors.reason.COLLECTION_UNTRANSLATED`.
+   */
+  "COLLECTION_UNTRANSLATED",
+  /**
    * A custom-tag approval asked for a catalog `slug` that already exists (Story
    * 10.2, AD-27). The slug is the immutable catalog key, so it is never reused
    * or changed; the moderator picks another one. Always rides with

@@ -12,6 +12,7 @@ import type {
 import { prisma } from "@/db/client";
 import {
   canPublishCollection,
+  isCollectionTranslated,
   nextItemPosition,
   orderedItemIds,
   toAdminDetail,
@@ -22,10 +23,20 @@ import {
   type EditorialItemWithPublication,
 } from "@/domain/editorial";
 
+/** Columns of one translation row: the chain needs the locale, the app the text. */
+const translationTextSelect = {
+  locale: true,
+  title: true,
+  description: true,
+} as const;
+
+/** Only the locale, for the publication gate of an idea. */
+const translationLocaleSelect = { locale: true } as const;
+
 /**
  * Columns of one idea (AD-22, Story 10.1). The app never receives `position`
  * (its read is already ordered), the admin panel does; timestamps stay in the
- * database.
+ * database. `translations` carries the per-language text (AD-31, CLE-157).
  */
 const itemSelect = {
   id: true,
@@ -34,6 +45,7 @@ const itemSelect = {
   linkUrl: true,
   imageUrl: true,
   position: true,
+  translations: { select: translationTextSelect },
 } as const;
 
 /** Columns the `/admin` table needs: the card fields, the count and the state. */
@@ -44,6 +56,7 @@ const adminListSelect = {
   coverImageUrl: true,
   publishedAt: true,
   updatedAt: true,
+  translations: { select: translationTextSelect },
   _count: { select: { items: true } },
 } as const;
 
@@ -89,6 +102,7 @@ export async function getEditorialCollectionForAdmin(
       coverImageUrl: true,
       publishedAt: true,
       updatedAt: true,
+      translations: { select: translationTextSelect },
       items: {
         orderBy: [{ position: "asc" }, { id: "asc" }],
         select: itemSelect,
@@ -116,6 +130,7 @@ export async function createEditorialCollection(
       coverImageUrl: true,
       publishedAt: true,
       updatedAt: true,
+      translations: { select: translationTextSelect },
       items: {
         orderBy: [{ position: "asc" }, { id: "asc" }],
         select: itemSelect,
@@ -292,14 +307,18 @@ export async function reorderEditorialItems(
 export type PublishEditorialCollectionResult =
   | { readonly ok: true; readonly data: EditorialCollectionAdminSummary }
   | { readonly ok: false; readonly reason: "not-found" }
-  | { readonly ok: false; readonly reason: "empty" };
+  | { readonly ok: false; readonly reason: "empty" }
+  | { readonly ok: false; readonly reason: "untranslated" };
 
 /**
  * Story 10.1: publishing stamps `publishedAt = now()`; the app starts showing
  * the collection. An empty one is refused with `reason: "empty"` — the action
  * answers `COLLECTION_EMPTY` and the admin sees «Пустую подборку нельзя
- * опубликовать». The count and the stamp share the transaction and the
- * append lock, so an idea cannot disappear between the check and the write.
+ * опубликовать». AD-31 refuses a collection whose own text or one idea has no
+ * main-language translation (`reason: "untranslated"`): the app would otherwise
+ * show a blank card. The count, the translations and the stamp share the
+ * transaction and the append lock, so an idea cannot disappear between the check
+ * and the write.
  */
 export async function publishEditorialCollection(
   id: string,
@@ -309,12 +328,20 @@ export async function publishEditorialCollection(
 
     const collection = await tx.editorialCollection.findUnique({
       where: { id },
-      select: { id: true },
+      select: {
+        id: true,
+        translations: { select: translationLocaleSelect },
+        items: { select: { translations: { select: translationLocaleSelect } } },
+      },
     });
     if (collection === null) return { ok: false, reason: "not-found" } as const;
 
-    const itemCount = await tx.editorialItem.count({ where: { collectionId: id } });
-    if (!canPublishCollection(itemCount)) return { ok: false, reason: "empty" } as const;
+    if (!canPublishCollection(collection.items.length)) {
+      return { ok: false, reason: "empty" } as const;
+    }
+    if (!isCollectionTranslated(collection)) {
+      return { ok: false, reason: "untranslated" } as const;
+    }
 
     const row = await tx.editorialCollection.update({
       where: { id },
@@ -349,9 +376,12 @@ export async function unpublishEditorialCollection(
 /**
  * Story 10.1: the app's «Подборки» list — published collections only, newest
  * publication first. Drafts and a future stamp are filtered out in SQL, so they
- * never enter an answer (AD-22, S1-common).
+ * never enter an answer (AD-22, S1-common). AD-31 hides a collection whose own
+ * text or one idea has no main-language translation; the rows are read and the
+ * shared predicate decides, so the rule is not duplicated in SQL.
  */
 export async function listPublishedEditorialCollections(
+  locale: string,
   now: Date = new Date(),
 ): Promise<EditorialCollectionSummary[]> {
   const rows = await prisma.editorialCollection.findMany({
@@ -364,21 +394,26 @@ export async function listPublishedEditorialCollections(
       coverImageUrl: true,
       publishedAt: true,
       updatedAt: true,
+      translations: { select: translationTextSelect },
+      items: { select: { translations: { select: translationLocaleSelect } } },
       _count: { select: { items: true } },
     },
   });
-  return rows.map(function toSummary(row) {
-    return toCollectionSummary(row, row._count.items);
-  });
+  return rows
+    .filter(isCollectionTranslated)
+    .map(function toSummary(row) {
+      return toCollectionSummary(row, row._count.items, locale);
+    });
 }
 
 /**
  * Story 10.1: one published collection with its ideas in order. A draft, an
- * unknown id and a future publication are the same `null`, so the app's route
- * answers `not_found` without telling the difference (AD-12).
+ * unknown id, a future publication and an untranslated one are the same `null`,
+ * so the app's route answers `not_found` without telling the difference (AD-12).
  */
 export async function getPublishedEditorialCollection(
   id: string,
+  locale: string,
   now: Date = new Date(),
 ): Promise<EditorialCollectionDetail | null> {
   const row = await prisma.editorialCollection.findFirst({
@@ -390,6 +425,7 @@ export async function getPublishedEditorialCollection(
       coverImageUrl: true,
       publishedAt: true,
       updatedAt: true,
+      translations: { select: translationTextSelect },
       items: {
         orderBy: [{ position: "asc" }, { id: "asc" }],
         select: itemSelect,
@@ -397,26 +433,33 @@ export async function getPublishedEditorialCollection(
     },
   });
   if (row === null) return null;
-  return visibleCollectionDetail(row, now);
+  return visibleCollectionDetail(row, now, locale);
 }
 
 /**
  * Story 3.6 (D-75): one idea of one collection as its own page. The read is
  * narrowed by `collectionId`, so an idea of another collection is the same
- * `null` as a missing one; the collection's publication stamp comes along and
- * the domain gate decides on it, so an unpublished idea cannot slip through a
- * different query later.
+ * `null` as a missing one; the collection's publication stamp and its
+ * main-language text come along, and the domain gate decides on them, so an
+ * unpublished or untranslated idea cannot slip through a different query later.
  */
 export async function getPublishedEditorialItem(
   collectionId: string,
   itemId: string,
+  locale: string,
   now: Date = new Date(),
 ): Promise<EditorialItemDetail | null> {
   const row = await prisma.editorialItem.findFirst({
     where: { id: itemId, collectionId },
     select: {
       ...itemSelect,
-      collection: { select: { publishedAt: true } },
+      collection: {
+        select: {
+          publishedAt: true,
+          translations: { select: translationLocaleSelect },
+          items: { select: { translations: { select: translationLocaleSelect } } },
+        },
+      },
     },
   });
   if (row === null) return null;
@@ -425,6 +468,7 @@ export async function getPublishedEditorialItem(
     ...row,
     collectionId,
     publishedAt: row.collection.publishedAt,
+    collectionTranslated: isCollectionTranslated(row.collection),
   };
-  return visibleItemDetail(item, now);
+  return visibleItemDetail(item, now, locale);
 }

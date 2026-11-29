@@ -113,7 +113,12 @@ export async function listCustomTagQueue(): Promise<CustomTagQueueItem[]> {
  */
 export async function listTagCatalogForAdmin(): Promise<TagCatalogItem[]> {
   const rows: TagCatalogRow[] = await prisma.tag.findMany({
-    select: { id: true, slug: true, labels: true },
+    select: {
+      id: true,
+      slug: true,
+      labels: true,
+      translations: { select: { locale: true, label: true } },
+    },
   });
 
   return rows

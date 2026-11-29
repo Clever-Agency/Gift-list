@@ -97,6 +97,7 @@ const ideaRows = [
     linkUrl: null,
     imageUrl: null,
     position: 0,
+    translations: [{ locale: "ru", title: "Термос", description: null }],
   },
   {
     id: "i2",
@@ -105,6 +106,7 @@ const ideaRows = [
     linkUrl: "https://example.com/spinning",
     imageUrl: null,
     position: 1,
+    translations: [{ locale: "ru", title: "Спиннинг", description: null }],
   },
 ];
 
@@ -115,6 +117,7 @@ const publishedRow = {
   coverImageUrl: null,
   publishedAt: new Date("2026-11-01T00:00:00.000Z"),
   updatedAt: new Date("2026-11-02T00:00:00.000Z"),
+  translations: [{ locale: "ru", title: "Для рыбалки", description: null }],
   _count: { items: 2 },
   items: ideaRows,
 };
@@ -184,8 +187,7 @@ describe("admin list (Story 10.1)", () => {
 
 describe("publishing (Story 10.1)", () => {
   it("refuses an empty collection and does not write the stamp", async () => {
-    collectionFindUnique.mockResolvedValue({ id: "c1" });
-    itemCount.mockResolvedValue(0);
+    collectionFindUnique.mockResolvedValue({ id: "c1", translations: [], items: [] });
 
     await expect(publishEditorialCollection("c1")).resolves.toEqual({
       ok: false,
@@ -194,9 +196,12 @@ describe("publishing (Story 10.1)", () => {
     expect(collectionUpdate).not.toHaveBeenCalled();
   });
 
-  it("stamps a non-empty collection and answers its row", async () => {
-    collectionFindUnique.mockResolvedValue({ id: "c1" });
-    itemCount.mockResolvedValue(2);
+  it("stamps a translated non-empty collection and answers its row", async () => {
+    collectionFindUnique.mockResolvedValue({
+      id: "c1",
+      translations: [{ locale: "ru" }],
+      items: [{ translations: [{ locale: "ru" }] }],
+    });
     collectionUpdate.mockResolvedValue(publishedRow);
 
     const result = await publishEditorialCollection("c1");
@@ -226,6 +231,34 @@ describe("publishing (Story 10.1)", () => {
       ok: false,
       reason: "not-found",
     });
+  });
+
+  it("refuses a collection without a main-language text and does not write the stamp", async () => {
+    collectionFindUnique.mockResolvedValue({
+      id: "c1",
+      translations: [{ locale: "de" }],
+      items: [{ translations: [{ locale: "ru" }] }],
+    });
+
+    await expect(publishEditorialCollection("c1")).resolves.toEqual({
+      ok: false,
+      reason: "untranslated",
+    });
+    expect(collectionUpdate).not.toHaveBeenCalled();
+  });
+
+  it("refuses a collection with an untranslated idea", async () => {
+    collectionFindUnique.mockResolvedValue({
+      id: "c1",
+      translations: [{ locale: "ru" }],
+      items: [{ translations: [{ locale: "ru" }] }, { translations: [{ locale: "de" }] }],
+    });
+
+    await expect(publishEditorialCollection("c1")).resolves.toEqual({
+      ok: false,
+      reason: "untranslated",
+    });
+    expect(collectionUpdate).not.toHaveBeenCalled();
   });
 
   it("clears the stamp on unpublish", async () => {
@@ -351,7 +384,7 @@ describe("app reads (Story 10.1)", () => {
   it("lists only published collections, newest publication first", async () => {
     collectionFindMany.mockResolvedValue([publishedRow]);
 
-    await expect(listPublishedEditorialCollections(NOW)).resolves.toEqual([
+    await expect(listPublishedEditorialCollections("ru", NOW)).resolves.toEqual([
       {
         id: "c1",
         title: "Для рыбалки",
@@ -368,10 +401,32 @@ describe("app reads (Story 10.1)", () => {
     );
   });
 
+  it("leaves a collection without a main-language text out of the list", async () => {
+    collectionFindMany.mockResolvedValue([
+      { ...publishedRow, translations: [{ locale: "de", title: "Zum Angeln", description: null }] },
+    ]);
+
+    await expect(listPublishedEditorialCollections("ru", NOW)).resolves.toEqual([]);
+  });
+
+  it("leaves a collection with an untranslated idea out of the list", async () => {
+    collectionFindMany.mockResolvedValue([
+      {
+        ...publishedRow,
+        items: [
+          { id: "i1", translations: [{ locale: "ru" }] },
+          { id: "i2", translations: [{ locale: "de" }] },
+        ],
+      },
+    ]);
+
+    await expect(listPublishedEditorialCollections("ru", NOW)).resolves.toEqual([]);
+  });
+
   it("asks for one published collection", async () => {
     collectionFindFirst.mockResolvedValue(publishedRow);
 
-    const detail = await getPublishedEditorialCollection("c1", NOW);
+    const detail = await getPublishedEditorialCollection("c1", "ru", NOW);
 
     expect(detail?.items.map((row) => row.id)).toEqual(["i1", "i2"]);
     expect(detail?.items[0]).not.toHaveProperty("position");
@@ -385,22 +440,26 @@ describe("app reads (Story 10.1)", () => {
   it("answers a draft with null even if a query returned it", async () => {
     collectionFindFirst.mockResolvedValue({ ...publishedRow, publishedAt: null });
 
-    await expect(getPublishedEditorialCollection("c1", NOW)).resolves.toBeNull();
+    await expect(getPublishedEditorialCollection("c1", "ru", NOW)).resolves.toBeNull();
   });
 
   it("answers a missing collection with null", async () => {
     collectionFindFirst.mockResolvedValue(null);
 
-    await expect(getPublishedEditorialCollection("c9", NOW)).resolves.toBeNull();
+    await expect(getPublishedEditorialCollection("c9", "ru", NOW)).resolves.toBeNull();
   });
 
   it("reads one idea with the publication stamp of its collection (Story 3.6)", async () => {
     itemFindFirst.mockResolvedValue({
       ...ideaRows[0],
-      collection: { publishedAt: new Date("2026-11-01T00:00:00.000Z") },
+      collection: {
+        publishedAt: new Date("2026-11-01T00:00:00.000Z"),
+        translations: [{ locale: "ru" }],
+        items: [{ translations: [{ locale: "ru" }] }],
+      },
     });
 
-    await expect(getPublishedEditorialItem("c1", "i1", NOW)).resolves.toEqual({
+    await expect(getPublishedEditorialItem("c1", "i1", "ru", NOW)).resolves.toEqual({
       id: "i1",
       collectionId: "c1",
       title: "Термос",
@@ -419,11 +478,15 @@ describe("app reads (Story 10.1)", () => {
   it("answers a draft collection or an unknown idea with null", async () => {
     itemFindFirst.mockResolvedValue({
       ...ideaRows[0],
-      collection: { publishedAt: null },
+      collection: {
+        publishedAt: null,
+        translations: [{ locale: "ru" }],
+        items: [{ translations: [{ locale: "ru" }] }],
+      },
     });
-    await expect(getPublishedEditorialItem("c1", "i1", NOW)).resolves.toBeNull();
+    await expect(getPublishedEditorialItem("c1", "i1", "ru", NOW)).resolves.toBeNull();
 
     itemFindFirst.mockResolvedValue(null);
-    await expect(getPublishedEditorialItem("c1", "i9", NOW)).resolves.toBeNull();
+    await expect(getPublishedEditorialItem("c1", "i9", "ru", NOW)).resolves.toBeNull();
   });
 });

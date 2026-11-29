@@ -2,34 +2,52 @@
 // Prisma, no React/Next.js here (AD-1). The store reads and writes rows; this
 // module decides what a published collection is, how a new idea joins the end
 // of the order and that a reorder keeps exactly the stored set.
-import type {
-  EditorialCollectionAdminDetail,
-  EditorialCollectionAdminSummary,
-  EditorialCollectionDetail,
-  EditorialCollectionSummary,
-  EditorialItem,
-  EditorialItemAdmin,
-  EditorialItemDetail,
+import {
+  DEFAULT_LOCALE,
+  type EditorialCollectionAdminDetail,
+  type EditorialCollectionAdminSummary,
+  type EditorialCollectionDetail,
+  type EditorialCollectionSummary,
+  type EditorialItem,
+  type EditorialItemAdmin,
+  type EditorialItemDetail,
 } from "@gift-list/contracts";
+import { hasBaseTranslation, pickLocalized, type LocalizedRow } from "./translations";
+
+/**
+ * AD-31 (CLE-157): one language of a title and a description. The admin forms
+ * write these rows; the legacy `title`/`description` columns stay only until the
+ * contract migration, so a row that has no translation yet still carries its
+ * stored text.
+ */
+export type TranslationTextRow = {
+  readonly locale: string;
+  readonly title: string;
+  readonly description: string | null;
+};
 
 /** One stored idea, with the manual order key the app never receives. */
 export type EditorialItemStored = {
   readonly id: string;
+  /** Legacy column until the contract migration; read only as a last resort. */
   readonly title: string;
   readonly description: string | null;
   readonly linkUrl: string | null;
   readonly imageUrl: string | null;
   readonly position: number;
+  readonly translations: readonly TranslationTextRow[];
 };
 
 /** One stored collection with its ideas in their stored order. */
 export type EditorialCollectionStored = {
   readonly id: string;
+  /** Legacy column until the contract migration; read only as a last resort. */
   readonly title: string;
   readonly description: string | null;
   readonly coverImageUrl: string | null;
   readonly publishedAt: Date | null;
   readonly updatedAt: Date;
+  readonly translations: readonly TranslationTextRow[];
   readonly items: readonly EditorialItemStored[];
 };
 
@@ -44,7 +62,41 @@ export type EditorialCollectionRow = Omit<EditorialCollectionStored, "items">;
 export type EditorialItemWithPublication = EditorialItemStored & {
   readonly collectionId: string;
   readonly publishedAt: Date | null;
+  /** AD-31: the collection itself and every idea have their main-language text. */
+  readonly collectionTranslated: boolean;
 };
+
+/**
+ * AD-31: a collection is published only when its own text and the text of every
+ * idea exist in the default locale. Ideas of one collection are a handful, so
+ * the store may read the rows and let this rule decide; the same predicate guards
+ * the publish action, so a read cannot show what a write refused.
+ */
+export function isCollectionTranslated(collection: {
+  readonly translations: readonly LocalizedRow[];
+  readonly items: readonly { readonly translations: readonly LocalizedRow[] }[];
+}): boolean {
+  if (!hasBaseTranslation(collection.translations)) return false;
+  return collection.items.every(function ideaTranslated(item) {
+    return hasBaseTranslation(item.translations);
+  });
+}
+
+/**
+ * AD-31: the text the request shows — the translation chain, then the legacy
+ * column. The legacy step keeps a row written before the admin forms learned to
+ * store translations readable; it never counts as a base translation for
+ * publication (see {@link isCollectionTranslated}).
+ */
+function resolveText(
+  row: { readonly title: string; readonly description: string | null },
+  translations: readonly TranslationTextRow[],
+  locale: string,
+): { readonly title: string; readonly description: string | null } {
+  const translation = pickLocalized(translations, locale);
+  if (translation === null) return { title: row.title, description: row.description };
+  return { title: translation.title, description: translation.description };
+}
 
 /**
  * Story 10.1: a collection is visible to users only after an editor published
@@ -103,12 +155,13 @@ export function orderedItemIds(
   return [...requestedIds];
 }
 
-/** One idea as the app shows it: no `position`, no timestamps. */
-export function toEditorialItem(item: EditorialItemStored): EditorialItem {
+/** One idea as the app shows it: the localized text, no `position`, no timestamps. */
+export function toEditorialItem(item: EditorialItemStored, locale: string): EditorialItem {
+  const text = resolveText(item, item.translations, locale);
   return {
     id: item.id,
-    title: item.title,
-    description: item.description,
+    title: text.title,
+    description: text.description,
     linkUrl: item.linkUrl,
     imageUrl: item.imageUrl,
   };
@@ -118,11 +171,13 @@ export function toEditorialItem(item: EditorialItemStored): EditorialItem {
 export function toCollectionSummary(
   collection: EditorialCollectionRow,
   itemCount: number,
+  locale: string,
 ): EditorialCollectionSummary {
+  const text = resolveText(collection, collection.translations, locale);
   return {
     id: collection.id,
-    title: collection.title,
-    description: collection.description,
+    title: text.title,
+    description: text.description,
     coverImageUrl: collection.coverImageUrl,
     itemCount,
   };
@@ -131,40 +186,51 @@ export function toCollectionSummary(
 /** The app's one collection screen: the card fields and the ideas in order. */
 export function toCollectionDetail(
   collection: EditorialCollectionStored,
+  locale: string,
 ): EditorialCollectionDetail {
   return {
-    ...toCollectionSummary(collection, collection.items.length),
-    items: collection.items.map(toEditorialItem),
+    ...toCollectionSummary(collection, collection.items.length, locale),
+    items: collection.items.map(function toItem(item) {
+      return toEditorialItem(item, locale);
+    }),
   };
 }
 
 /**
- * The published collection the app may show, or `null` for a draft. The store
- * already filters the read; this second gate keeps the rule in the domain, so a
- * draft cannot leak through a different query later.
+ * AD-31: the published collection the app may show, or `null` for a draft and
+ * for a collection whose own text or one idea has no main-language translation.
+ * The store already filters the read; this second gate keeps the rule in the
+ * domain, so a collection cannot leak through a different query later.
  */
 export function visibleCollectionDetail(
   collection: EditorialCollectionStored,
   now: Date = new Date(),
+  locale: string = DEFAULT_LOCALE,
 ): EditorialCollectionDetail | null {
   if (!isCollectionPublished(collection.publishedAt, now)) return null;
-  return toCollectionDetail(collection);
+  if (!isCollectionTranslated(collection)) return null;
+  return toCollectionDetail(collection, locale);
 }
 
 /**
  * One idea of a collection as its own page (Story 3.6, D-75). An idea has no
- * publication state: it is visible exactly while its collection is. A draft, a
- * future stamp and a missing row are the same `null`, so the route answers one
- * `NOT_FOUND` and the app cannot tell an unpublished idea from a missing one.
+ * publication state: it is visible exactly while its collection is, and AD-31
+ * requires the main-language text of the collection and of the idea. A draft, a
+ * future stamp, an untranslated row and a missing row are the same `null`, so the
+ * route answers one `NOT_FOUND` and the app cannot tell them apart.
  */
 export function visibleItemDetail(
   item: EditorialItemWithPublication,
   now: Date = new Date(),
+  locale: string = DEFAULT_LOCALE,
 ): EditorialItemDetail | null {
   if (!isCollectionPublished(item.publishedAt, now)) return null;
+  if (!item.collectionTranslated || !hasBaseTranslation(item.translations)) {
+    return null;
+  }
 
   return {
-    ...toEditorialItem(item),
+    ...toEditorialItem(item, locale),
     collectionId: item.collectionId,
     // An editorial idea stores no price and no tags yet. They stay in the answer
     // (D-75) so the new-wish form reads one source shape for an idea and a wish.
@@ -174,13 +240,16 @@ export function visibleItemDetail(
   };
 }
 
-/** One row of the `/admin` table; `publishedAt` is an ISO instant or `null`. */
+/**
+ * One row of the `/admin` table; `publishedAt` is an ISO instant or `null`. The
+ * admin panel is Russian-only (AD-31), so it reads the default locale.
+ */
 export function toAdminSummary(
   collection: EditorialCollectionRow,
   itemCount: number,
 ): EditorialCollectionAdminSummary {
   return {
-    ...toCollectionSummary(collection, itemCount),
+    ...toCollectionSummary(collection, itemCount, DEFAULT_LOCALE),
     publishedAt: collection.publishedAt === null ? null : collection.publishedAt.toISOString(),
     updatedAt: collection.updatedAt.toISOString(),
   };
@@ -199,7 +268,7 @@ export function toAdminDetail(
 /** One idea in `/admin`: the app fields plus the stored position. */
 export function toAdminItem(item: EditorialItemStored): EditorialItemAdmin {
   return {
-    ...toEditorialItem(item),
+    ...toEditorialItem(item, DEFAULT_LOCALE),
     position: item.position,
   };
 }

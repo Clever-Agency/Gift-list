@@ -9,6 +9,7 @@ import {
   type SupportedLocale,
   type TagCatalogItem,
 } from "@gift-list/contracts";
+import { pickLocalized } from "./translations";
 
 /** Minimal shape of a `GiftTag` row needed to decide aggregate eligibility. */
 export type GiftTagAggregateState = {
@@ -34,11 +35,19 @@ export function isGiftTagApprovedForAggregates(tag: GiftTagAggregateState): bool
   return tag.tagId !== null && tag.aggregateEligible;
 }
 
+/** One stored caption of a catalog tag (AD-31, CLE-157). */
+export type TagTranslationRow = {
+  readonly locale: string;
+  readonly label: string;
+};
+
 /** Catalog row from the database: `labels` is untyped JSON until checked here. */
 export type TagCatalogRow = {
   readonly id: string;
   readonly slug: string;
   readonly labels: unknown;
+  /** AD-31 rows; absent only for a caller that does not read the table. */
+  readonly translations?: readonly TagTranslationRow[];
 };
 
 function isLabelMap(value: unknown): value is Record<string, unknown> {
@@ -70,6 +79,27 @@ export function pickTagLabel(labels: unknown, locale: SupportedLocale): string {
 }
 
 /**
+ * AD-31 (CLE-157): the caption of a catalog tag for the request language. The
+ * chain is the shared one — request language → `DEFAULT_LOCALE` → any stored
+ * translation. The legacy `Tag.labels` JSON is read only while a tag has no
+ * translation rows at all, so the expand phase keeps showing captions before
+ * the admin forms start writing `TagTranslation`.
+ */
+export function resolveTagLabel(
+  row: { readonly labels: unknown; readonly translations?: readonly TagTranslationRow[] },
+  locale: SupportedLocale,
+): string {
+  const translated = pickLocalized(
+    (row.translations ?? []).filter(function hasNonEmptyLabel(translation) {
+      return isNonEmptyLabel(translation.label);
+    }),
+    locale,
+  );
+  if (translated !== null) return translated.label.trim();
+  return pickTagLabel(row.labels, locale);
+}
+
+/**
  * F-2.5.3-5: the catalog order is `slug` ascending in Unicode code units, not
  * `createdAt` and not a column collation. Starting slugs therefore read
  * `dream`, `need-now`, `someday`. A manual order would need `sortOrder` in
@@ -89,7 +119,7 @@ export function toTagCatalogItem(row: TagCatalogRow, locale: SupportedLocale): T
   return {
     id: row.id,
     slug: row.slug,
-    label: pickTagLabel(row.labels, locale),
+    label: resolveTagLabel(row, locale),
   };
 }
 
@@ -103,11 +133,16 @@ export type GiftTagRow = {
   /** Custom text until ADMIN approval; null for a fixed tag (AD-22). */
   readonly customText: string | null;
   /**
-   * Catalog row with the per-language labels; null for an unapproved custom tag.
-   * `slug` is the immutable catalog key used for display order; reads select it
-   * (`GiftCard` itself never carries it).
+   * Catalog row with the per-language captions (AD-31 rows plus the legacy
+   * `labels` JSON); null for an unapproved custom tag. `slug` is the immutable
+   * catalog key used for display order; reads select it (`GiftCard` itself never
+   * carries it).
    */
-  readonly tag: { readonly labels: unknown; readonly slug: string } | null;
+  readonly tag: {
+    readonly labels: unknown;
+    readonly slug: string;
+    readonly translations?: readonly TagTranslationRow[];
+  } | null;
 };
 
 /**
@@ -125,7 +160,7 @@ export type GiftTagRow = {
  */
 export function toGiftTag(row: GiftTagRow, locale: SupportedLocale): GiftTagCard | null {
   if (row.tagId !== null) {
-    const label = row.tag === null ? "" : pickTagLabel(row.tag.labels, locale);
+    const label = row.tag === null ? "" : resolveTagLabel(row.tag, locale);
     return label === "" ? null : { catalogId: row.tagId, label };
   }
 

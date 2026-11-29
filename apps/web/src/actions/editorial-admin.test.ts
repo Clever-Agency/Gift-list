@@ -256,6 +256,18 @@ describe("publication (Story 10.1)", () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
+  it("refuses a collection without the main-language text with the dedicated reason", async () => {
+    publishCollection.mockResolvedValue({ ok: false, reason: "untranslated" });
+
+    await expect(publishCollectionAction("c1")).resolves.toEqual({
+      ok: false,
+      code: "VALIDATION",
+      message: "Invalid input",
+      reason: "COLLECTION_UNTRANSLATED",
+    });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
   it("answers a missing collection on publish as not found", async () => {
     publishCollection.mockResolvedValue({ ok: false, reason: "not-found" });
 

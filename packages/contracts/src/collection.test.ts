@@ -34,6 +34,10 @@ describe("editorial caps (Story 10.1)", () => {
   it("has a closed reason for publishing an empty collection", () => {
     expect(ERROR_REASONS).toContain("COLLECTION_EMPTY");
   });
+
+  it("has a closed reason for publishing without the main-language text", () => {
+    expect(ERROR_REASONS).toContain("COLLECTION_UNTRANSLATED");
+  });
 });
 
 describe("editorialCollectionInputSchema", () => {

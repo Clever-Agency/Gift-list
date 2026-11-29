@@ -228,6 +228,10 @@ export function CollectionForm({
       if (result.reason === "COLLECTION_EMPTY") {
         setPublishError(publishEmpty);
         onNotice(publishEmpty, "error");
+      } else if (result.reason === "COLLECTION_UNTRANSLATED") {
+        const untranslated = t("publishUntranslated");
+        setPublishError(untranslated);
+        onNotice(untranslated, "error");
       } else {
         onNotice(t("error.generic"), "error");
       }

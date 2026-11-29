@@ -160,6 +160,21 @@ describe("listTagCatalogForAdmin", () => {
       { id: "t2", slug: "someday", label: "когда-нибудь" },
     ]);
   });
+
+  it("reads the translation row before the legacy labels", async () => {
+    tagFindMany.mockResolvedValue([
+      {
+        id: "t1",
+        slug: "dream",
+        labels: { ru: "мечта" },
+        translations: [{ locale: "ru", label: "желание" }],
+      },
+    ]);
+
+    expect(await listTagCatalogForAdmin()).toEqual([
+      { id: "t1", slug: "dream", label: "желание" },
+    ]);
+  });
 });
 
 describe("approveCustomTag", () => {

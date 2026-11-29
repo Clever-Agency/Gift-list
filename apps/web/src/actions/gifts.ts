@@ -113,7 +113,17 @@ export const ownerGiftSelect = {
   // Story 2.5/AD-22: only what the card shows. `slug` is fetched for the card's
   // deterministic display order (2.5.7); it never reaches the client.
   tags: {
-    select: { tagId: true, customText: true, tag: { select: { labels: true, slug: true } } },
+    select: {
+      tagId: true,
+      customText: true,
+      tag: {
+        select: {
+          labels: true,
+          slug: true,
+          translations: { select: { locale: true, label: true } },
+        },
+      },
+    },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   },
 } satisfies Prisma.GiftSelect;

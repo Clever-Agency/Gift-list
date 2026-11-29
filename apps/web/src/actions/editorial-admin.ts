@@ -119,7 +119,9 @@ export async function publishCollectionAction(
 
   const result = await publishEditorialCollection(id);
   if (!result.ok) {
-    return result.reason === "empty" ? invalid(undefined, "COLLECTION_EMPTY") : refused;
+    if (result.reason === "empty") return invalid(undefined, "COLLECTION_EMPTY");
+    if (result.reason === "untranslated") return invalid(undefined, "COLLECTION_UNTRANSLATED");
+    return refused;
   }
   revalidatePath("/admin/collections");
   return { ok: true, data: result.data };

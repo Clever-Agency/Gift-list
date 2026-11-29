@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Bell, Users } from "./icons";
 import { NotificationRow } from "./notification-row";
 import { createMount, stateValues } from "./test-utils";
+import { colors } from "./tokens";
 
 const mounted = createMount();
 
@@ -110,5 +111,82 @@ describe("NotificationRow: человек вместо значка", () => {
 
     expect(container.querySelector("[data-testid='row-avatar']")).toBeNull();
     expect(container.querySelector("[data-testid='bell-glyph']")).not.toBeNull();
+  });
+});
+
+describe("NotificationRow: конверт прочтения", () => {
+  it("непрочитанное — закрытый конверт primary, скрытый от диктора", async function closedEnvelope() {
+    const { container, render } = mounted();
+    await render(
+      <NotificationRow
+        message="Анна Ковалёва хочет добавить вас в друзья"
+        time="Сегодня, 09:15"
+        unread
+        newLabel="Новое"
+        personName="Анна Ковалёва"
+        testID="row"
+      />,
+    );
+
+    const envelope = container.querySelector<HTMLElement>("[data-testid='row-envelope-unread']");
+    expect(envelope, "закрытый конверт").not.toBeNull();
+    expect(container.querySelector("[data-testid='row-envelope-read']")).toBeNull();
+    expect(envelope?.getAttribute("aria-hidden")).toBe("true");
+    const glyph = envelope?.querySelector("svg");
+    expect(glyph?.getAttribute("aria-hidden")).toBe("true");
+    expect(glyph?.getAttribute("width")).toBe("16");
+    expect(glyph?.getAttribute("stroke")).toBe(colors.primary);
+    // Закрытый конверт — `Mail`: прямоугольник письма, а не только створки.
+    expect(envelope?.querySelector("rect")).not.toBeNull();
+  });
+
+  it("прочитанное — открытый конверт muted-foreground, без слова «Новое»", async function openEnvelope() {
+    const { container, render } = mounted();
+    await render(
+      <NotificationRow
+        message="Анна Ковалёва приняла запрос в друзья"
+        time="Вчера, 18:02"
+        unread={false}
+        newLabel="Новое"
+        personName="Анна Ковалёва"
+        testID="row"
+      />,
+    );
+
+    const envelope = container.querySelector<HTMLElement>("[data-testid='row-envelope-read']");
+    expect(envelope, "открытый конверт").not.toBeNull();
+    expect(container.querySelector("[data-testid='row-envelope-unread']")).toBeNull();
+    const glyph = envelope?.querySelector("svg");
+    expect(glyph?.getAttribute("stroke")).toBe(colors["muted-foreground"]);
+    // Открытый конверт — `MailOpen`: контур без прямоугольника письма.
+    expect(envelope?.querySelector("rect")).toBeNull();
+    const label = container.querySelector('[role="group"]')?.getAttribute("aria-label") ?? "";
+    expect(label.startsWith("Новое")).toBe(false);
+    expect(label).toContain("Анна Ковалёва приняла запрос в друзья");
+  });
+
+  it("индикатор не нажимается: нет роли кнопки и обработчика, «Новое» остаётся в подписи", async function noPress() {
+    const onPress = vi.fn();
+    const { container, render } = mounted();
+    await render(
+      <NotificationRow
+        message="Анна Ковалёва хочет добавить вас в друзья"
+        time="Сегодня, 09:15"
+        unread
+        newLabel="Новое"
+        personName="Анна Ковалёва"
+        onPress={onPress}
+        testID="row"
+      />,
+    );
+
+    const envelope = container.querySelector<HTMLElement>("[data-testid='row-envelope-unread']");
+    expect(envelope?.getAttribute("role")).toBeNull();
+    expect(envelope?.closest('[role="button"]')).toBeNull();
+    envelope?.click();
+    expect(onPress).not.toHaveBeenCalled();
+    const label = container.querySelector('[role="button"]')?.getAttribute("aria-label") ?? "";
+    expect(label.startsWith("Новое")).toBe(true);
+    expect(label).toContain("Анна Ковалёва хочет добавить вас в друзья");
   });
 });

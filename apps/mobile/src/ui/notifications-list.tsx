@@ -65,6 +65,7 @@ export function NotificationsList({ items, selectedId, busyId, onOpen, onAction 
         return (
           <NotificationRow key={item.id} message={notificationText(event, locale)} time={time}
             personName={personName} icon={icon} unread={!item.readAt} newLabel={t("new")} selected={item.id === selectedId}
+            testID={`notification-${item.id}`}
             subtitle={subtitle || undefined} onPress={!item.readAt || item.href ? open : undefined}
             actions={actions.length ? actions.map(function renderAction(action) {
               return <NotificationActionButton key={action === "clearBought" ? "bought" : action} label={t(action)} disabled={busyId !== undefined}

@@ -22,7 +22,7 @@ const FRIEND_INVITE = "Анна Ковалёва хочет добавить в�
 const WAITING_ACTION = <Button variant="secondary" label="Подарил" busy />;
 
 /**
- * One row of the notifications list: the unread dot, the person's avatar or the
+ * One row of the notifications list: the read envelope, the person's avatar or the
  * section glyph, the message, the subtitle, the time and the optional actions.
  * The sandbox turns the props and keeps the slots behind handles.
  */
@@ -34,10 +34,11 @@ const meta = {
     docs: {
       description: {
         component: `
-One row of the notifications list (\`EXPERIENCE.md\` → Notifications): the unread dot, the person's avatar or the section glyph, a three-line message, an optional subtitle, the time and the optional actions. The unread row takes the \`body-strong\` weight, so the state is not colour alone.
+One row of the notifications list (\`EXPERIENCE.md\` → Notifications): the read envelope, the person's avatar or the section glyph, a three-line message, an optional subtitle, the time and the optional actions. The unread row takes the \`body-strong\` weight, so the state is not colour alone.
 
 What is not a prop:
 
+- The read state is an envelope that never presses: closed \`Mail\` in \`primary\` while unread, open \`MailOpen\` in \`muted-foreground\` once read. It is decorative (\`aria-hidden\`) and has no handler or button look; the word «Новое» in the accessible name carries the state (\`docs/ui-rules.md\` п. 17). There is no colour dot.
 - The leading slot is either a person or a glyph. A notice about a person (\`FRIEND_*\`, \`DATE_FRIEND\`, \`DATE_CUSTOM\`) passes \`personName\`: the row then shows the \`Avatar\` with the initials of the name — not of the nick — and a contrast ring. The avatar is decorative (\`aria-hidden\`), because the message already names the person.
 - Without \`personName\` the row shows the section \`icon\` the screen passes, and hides it from screen readers (\`aria-hidden\`) because the message already says what happened.
 - The actions are a slot too — a row that waits for the person gets a button under the copy. The «есть действие» handle stands a ready-made one in.
@@ -67,7 +68,7 @@ What is not a prop:
     }),
     unread: propDoc({
       description:
-        "An unread row: the `primary` dot and the `body-strong` message. The dot is decorative — the weight and the accessible name carry the state.",
+        "An unread row: the closed `primary` envelope and the `body-strong` message. The envelope is decorative — the weight and the accessible name («Новое») carry the state.",
       type: "boolean",
       required: true,
       defaultValue: "false",
@@ -156,8 +157,9 @@ function NotificationRowPreview({
 NotificationRowPreview.displayName = "NotificationRowPreview";
 
 /** The sandbox: write the message, the subtitle and the time, flip `unread` and
- * «есть действие». An empty `personName` keeps the ready-made bell; a name turns
- * the leading slot into the avatar of that person. */
+ * «есть действие». `unread` picks the closed `primary` envelope, an empty
+ * `personName` keeps the ready-made bell and a name turns the leading slot into
+ * the avatar of that person. */
 export const Playground: Story = {
   render: function PlaygroundStory(args) {
     return <NotificationRowPreview {...args} />;
@@ -196,7 +198,7 @@ export const UnreadLongCyrillic: Story = {
   },
 };
 
-/** A read row with a subtitle and a later time. */
+/** A read row: the open `MailOpen` envelope, a subtitle and a later time. */
 export const ReadStale: Story = {
   tags: ["!dev"],
   args: { unread: false, subtitle: "Даритель уже ответил", time: "Вчера, 18:02" },

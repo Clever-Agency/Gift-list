@@ -2,14 +2,18 @@ import type { ReactNode } from "react";
 import { View } from "@tamagui/core";
 import { XStack, YStack } from "@tamagui/stacks";
 import { Avatar } from "./avatar";
+import { Mail, MailOpen } from "./icons";
 import { Pressable } from "./pressable";
 import { Text } from "./text";
+import { spacing } from "./tokens";
+import { useThemeColor } from "./theme-color";
 
 export type NotificationRowProps = {
   message: string;
   time: string;
   subtitle?: string;
   unread: boolean;
+  /** The word for an unread row, e.g. «Новое». It goes into the accessible name ahead of the message. */
   newLabel: string;
   /**
    * The person the notice is about — `personName` of the payload (`FRIEND_*`,
@@ -36,6 +40,12 @@ export function NotificationRow({
   const leading = person
     ? <Avatar name={personName} size="md" decorative testID={testID ? `${testID}-avatar` : undefined} />
     : icon;
+  // CLE-155 (D-79, п. 21): read or unread is an envelope that never presses —
+  // closed `Mail` in `primary` while unread, open `MailOpen` in `muted-foreground`
+  // once read. The word «Новое» in the accessible name carries the state, so the
+  // glyph itself stays decorative. There is no colour dot any more.
+  const Envelope = unread ? Mail : MailOpen;
+  const envelopeInk = useThemeColor(unread ? "primary" : "muted-foreground");
   const copy = (
     <>
       <Text kind={unread ? "body-strong" : "body"} numberOfLines={3}>{message}</Text>
@@ -48,9 +58,14 @@ export function NotificationRow({
     <XStack role="listitem" testID={testID} alignItems="flex-start" gap="$3" paddingVertical="$2"
       borderBottomWidth={1} borderColor="$border" backgroundColor={selected ? "$muted" : "transparent"}
     >
-      <View width={8} height={8} marginTop="$3" borderRadius="$full" aria-hidden
-        backgroundColor={unread ? "$primary" : "transparent"}
-      />
+      <View
+        testID={testID ? `${testID}-envelope-${unread ? "unread" : "read"}` : undefined}
+        aria-hidden
+        flexShrink={0}
+        marginTop="$1"
+      >
+        <Envelope size={spacing["icon-small"]} color={envelopeInk} />
+      </View>
       {leading ? <View aria-hidden marginTop={person ? "$1" : "$2"}>{leading}</View> : null}
       <YStack flex={1} minWidth={0} gap="$2">
         {onPress ? (

@@ -469,6 +469,52 @@ it("показывает инициалы человека в уведомлен
 });
 
 /**
+ * Story 6.10 (D-79, п. 21): read or unread is an envelope that never presses —
+ * the closed `Mail` while unread and the open `MailOpen` once read. There is no
+ * colour dot any more.
+ */
+it("показывает закрытый конверт у непрочитанного и открытый у прочитанного", async function envelopes() {
+  mocks.session.ready = true;
+  mocks.params.id = undefined;
+  mocks.fetchFeed.mockResolvedValue({
+    items: [
+      {
+        id: "unread",
+        createdAt: "2026-11-24T13:30:00.000Z",
+        readAt: null,
+        href: "/u/anna",
+        event: { kind: "FRIEND_INVITE", personName: "Анна Ковалёва", personNick: "anna" },
+      },
+      {
+        id: "read",
+        createdAt: "2026-11-23T09:00:00.000Z",
+        readAt: "2026-11-23T09:05:00.000Z",
+        href: "/u/olga",
+        event: { kind: "FRIEND_ACCEPT", personName: "Ольга Ли", personNick: "olga" },
+      },
+    ],
+    nextCursor: null,
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async function show() { root.render(render()); });
+    const closed = container.querySelector<HTMLElement>("[data-testid='notification-unread-envelope-unread']");
+    const open = container.querySelector<HTMLElement>("[data-testid='notification-read-envelope-read']");
+    expect(closed, "закрытый конверт непрочитанного").not.toBeNull();
+    expect(open, "открытый конверт прочитанного").not.toBeNull();
+    expect(container.querySelector("[data-testid='notification-unread-envelope-read']")).toBeNull();
+    expect(container.querySelector("[data-testid='notification-read-envelope-unread']")).toBeNull();
+    expect(closed?.getAttribute("aria-hidden")).toBe("true");
+    expect(open?.getAttribute("aria-hidden")).toBe("true");
+  } finally {
+    await act(async function remove() { root.unmount(); });
+    container.remove();
+  }
+});
+
+/**
  * Story 7.6 (FR-38): the personal-date reminder names the Friend, the owner's
  * label and the day without a year, and opens the Friend's profile.
  */

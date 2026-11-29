@@ -40,6 +40,8 @@ const meta = {
         component: `
 The tag chip of the picker and the gift card. A fixed catalogue tag is a \`checkbox\` with its own state; a custom tag is a chip with a cross that removes it and, when \`onPress\` is set, a pressable label that edits it. \`variant="card"\` is the same visual without any control semantics.
 
+The cross is a 16 px \`Close\` icon in a 44 × 44 target, muted at rest and darker on hover and press — not a typed «×» (D-84).
+
 What is not a prop:
 
 - The error is an object (\`{ id, message }\`): the screen renders the message once and passes its id, so the screen reader reads the same text on the chip without a duplicate node. The «есть ошибка» handle stands a ready-made error in.
@@ -227,7 +229,7 @@ export const Playground: Story = {
   },
 };
 
-/** A custom tag with a cross: the cross is the accessible «Убрать тег …». */
+/** A custom tag with a cross: the cross is a 16 px `Close` icon in a 44 × 44 target, and it is the accessible «Убрать тег …». */
 export const CustomTagRemovable: Story = {
   args: {
     variant: "custom",
@@ -238,6 +240,7 @@ export const CustomTagRemovable: Story = {
   render: function CustomTagRemovableStory(args) {
     return <ChipPreview {...args} />;
   },
+  globals: { viewport: { value: "w360" } },
 };
 
 /** Unselected catalogue tags are quiet; selected ones unfill, darken and show a check. */

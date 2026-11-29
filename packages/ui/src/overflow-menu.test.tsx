@@ -26,14 +26,21 @@ const items = [
 function noop() {}
 
 describe("OverflowMenu", () => {
-  it("⋮ — кнопка 44×44 с подписью для диктора и закрытым меню", async () => {
+  it("триггер — иконка MoreVertical 16 px в зоне 44×44 с подписью, без символа «⋮»", async () => {
     const { container, render } = mounted();
     await render(<OverflowMenu label="Действия: Алёна" title="Алёна" items={items} />);
 
     const button = trigger(container);
+    expect(button.getAttribute("aria-label")).toBe("Действия: Алёна");
     expect(button.getAttribute("aria-haspopup")).toBe("dialog");
     expect(button.getAttribute("aria-expanded")).toBe("false");
-    expect(button.textContent).toBe("⋮");
+    // The visible mark is an icon, not the text character.
+    expect(button.textContent).toBe("");
+    const icon = button.querySelector("svg");
+    expect(icon).not.toBeNull();
+    expect(icon?.getAttribute("width")).toBe("16");
+    expect(icon?.getAttribute("height")).toBe("16");
+    expect(icon?.getAttribute("aria-hidden")).toBe("true");
     expect(declarationsFor(button, "width").map((item) => item.value)).toContain(
       "var(--t-size-touch-target)",
     );

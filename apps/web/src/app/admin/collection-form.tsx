@@ -388,6 +388,7 @@ export function CollectionForm({
             label={t("fieldTitle")}
             value={title}
             onChangeText={setTitle}
+            required
             error={collectionErrors.title}
           />
           <TextField
@@ -477,6 +478,7 @@ export function CollectionForm({
                 onChangeText={function setItemTitle(value) {
                   setItemDraft({ ...itemDraft, title: value });
                 }}
+                required
                 error={itemErrors.title}
               />
               <TextField

@@ -8,6 +8,8 @@ export type ReserveDateFieldProps = {
   hint: string;
   caption: string;
   dateError?: string;
+  /** The deadline cannot be empty: a `*` after the label and `aria-required` (D-84). */
+  required?: boolean;
   onChange: (dueOn: string) => void;
 };
 
@@ -23,6 +25,7 @@ export function ReserveDateField({
   label,
   caption,
   dateError,
+  required,
   onChange,
 }: ReserveDateFieldProps) {
   return (
@@ -34,6 +37,7 @@ export function ReserveDateField({
       hint={caption}
       error={dateError}
       clearable={false}
+      required={required}
       onChange={function handleReserveDate(next) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(next)) return;
         onChange(next);

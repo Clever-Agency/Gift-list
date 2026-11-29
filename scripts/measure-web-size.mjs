@@ -151,7 +151,16 @@ export const BASE_GZIP_BYTES = 487_792;
 // в профиле, клиент API, схемы списка/карточки в contracts и ключи i18n.
 // Код /admin в SPA не входит. Потолок +6 КиБ: шаг +5 КиБ покрыл бы
 // превышение с запасом только 216 байт; +6 КиБ даёт запас 1 240 байт.
-export const BUDGET_GROWTH_BYTES = 247_808;
+// 246 КиБ (251 904) — CLE-149 / UI-ревью 29.11, пакет П1 (базовые компоненты):
+// звёздочка обязательных полей (RequiredMark и a11y-пары), NavTabs, иконки
+// Lock/Plus/MoreVertical/Mail/MailOpen/Home/Settings/ArrowLeft, Avatar с обводкой,
+// HeartButton, PhotoOverlay, AddCard, сброс стилей ссылок-кнопок и сетка на CSS grid
+// подняли прирост с 247 808 до 249 876 (превышение 2 068 байт). Новых зависимостей
+// и библиотек нет: package.json и package-lock.json не менялись, файлов JS по-прежнему
+// 28. Замер — сборка ветки feature/cle-149-ui-kit-fixes на fcd5f2a. Потолок +4 КиБ:
+// +3 КиБ дали бы запас 1 004 байта, +4 КиБ — 2 028 байт. Пользователь разрешил
+// поднимать потолок по пакетам отдельными обоснованными коммитами.
+export const BUDGET_GROWTH_BYTES = 251_904;
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

@@ -1,31 +1,29 @@
-import { XStack } from "@gift-list/ui";
-import type { ReactNode } from "react";
+import { CARD_GRID_TEMPLATE, XStack } from "@gift-list/ui";
+import type { CardGridListProps } from "@/ui/card-grid-list.types";
 
-export type CardGridListProps = {
-  children: ReactNode;
-  /**
-   * Rows start at their own top edge (`align-items: flex-start`) instead of
-   * stretching every cell: a grid of cards of different heights — the wishlist and
-   * the reservation list — keeps each card the height of its own content.
-   */
-  alignStart?: boolean;
-  testID?: string;
-};
+export type { CardGridListProps } from "@/ui/card-grid-list.types";
 
 /**
- * `DESIGN.md` → Layout → columns: the one card grid of the app — `role="list"`, the
- * cards wrap by their own width (`useCardGrid` hands it over as `cardWidth`) with
- * `grid-gap` between them. Every wishlist and the «Мои брони» screen draw the same
- * element, so the columns, the gap and the list semantics cannot drift apart.
+ * `DESIGN.md` → Layout → columns (D-84 п. 18): the one card grid of the app —
+ * `role="list"`, and on the web a real CSS grid. The columns are a Tamagui media
+ * clause (two, three from the `expanded` breakpoint), each track is
+ * `minmax(0, 1fr)`, and every card fills its cell (`width: "100%"`). No pixel width
+ * is computed in JS, so a resize can never make the last card of a row jump: the
+ * browser lays the grid out once per media switch.
+ *
+ * The phone half is `card-grid-list.native.tsx`: the same element, a wrapping row
+ * whose cards take the width `useCardGrid` counts there.
  */
 export function CardGridList({ children, alignStart, testID }: CardGridListProps) {
   return (
     <XStack
       role="list"
       testID={testID}
-      flexWrap="wrap"
-      alignItems={alignStart ? "flex-start" : undefined}
+      display="grid"
+      gridTemplateColumns={CARD_GRID_TEMPLATE}
+      alignItems={alignStart ? "start" : undefined}
       gap="$grid-gap"
+      minWidth={0}
     >
       {children}
     </XStack>

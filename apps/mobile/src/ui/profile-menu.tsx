@@ -1,4 +1,4 @@
-import { Pressable, Text, YStack } from "@gift-list/ui";
+import { Pressable, ringInset, Text, YStack } from "@gift-list/ui";
 import { useTranslations } from "use-intl";
 import { SupportLink } from "@/ui/support-link";
 
@@ -23,6 +23,8 @@ type ProfileRowProps = {
   onPress: () => void;
   destructive?: boolean;
   disabled?: boolean;
+  /** The last row closes the rounded card: no divider under it. */
+  last?: boolean;
   testID?: string;
 };
 
@@ -36,6 +38,7 @@ function ProfileRow({
   onPress,
   destructive = false,
   disabled = false,
+  last = false,
   testID,
 }: ProfileRowProps) {
   return (
@@ -49,7 +52,7 @@ function ProfileRow({
       justifyContent="center"
       paddingHorizontal="$3"
       paddingVertical={12}
-      borderBottomWidth={1}
+      borderBottomWidth={last ? 0 : 1}
       borderColor="$border"
       cursor="pointer"
     >
@@ -104,6 +107,11 @@ export function ProfileMenu({
       borderRadius="$md"
       backgroundColor="$surface"
       overflow="hidden"
+      // The card clips its rounded corners, and every row is a `Pressable` with
+      // the focus ring: the inset keeps the ring whole, the divider of the last
+      // row goes away so no line floats above the bottom border
+      // (`docs/ui-rules.md` §1, D-84).
+      padding={ringInset}
     >
       <ProfileRow
         label={nav("myProfile")}
@@ -138,6 +146,7 @@ export function ProfileMenu({
         onPress={onSignOut}
         destructive
         disabled={signingOut}
+        last
         testID={`${testID}-sign-out`}
       />
     </YStack>

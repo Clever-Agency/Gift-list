@@ -65,6 +65,16 @@ const BORDER_PAIRS: readonly Pair[] = [
 ];
 
 /**
+ * The `*` of a required field (D-84): `RequiredMark` paints `tone="destructive"`,
+ * which is the palette's `destructive-hover`. The star is a letter-sized mark, so
+ * it needs the text ratio, not the 3:1 of an icon.
+ */
+const STAR_PAIRS: readonly Pair[] = [
+  ["destructive-hover", "background"],
+  ["destructive-hover", "surface"],
+];
+
+/**
  * Known failures, kept as an explicit exception list until the designer decides.
  * Each one must still fail: a fixed pair has to leave this list.
  */
@@ -137,6 +147,16 @@ describe("tokens: контраст AA в обеих темах (NFR-5)", () => {
       for (const pair of BORDER_PAIRS) {
         expect(ratio(theme.palette, pair), `${theme.name}: ${pair[0]} на ${pair[1]}`).toBeGreaterThanOrEqual(
           3,
+        );
+      }
+    }
+  });
+
+  it("звёздочка обязательного поля держит 4.5:1 на бумаге и surface", () => {
+    for (const theme of THEMES) {
+      for (const pair of STAR_PAIRS) {
+        expect(ratio(theme.palette, pair), `${theme.name}: ${pair[0]} на ${pair[1]}`).toBeGreaterThanOrEqual(
+          4.5,
         );
       }
     }

@@ -93,6 +93,7 @@ export function ReserveConfirm({
           hint={t("dueHint")}
           caption={t("dueCaption", { max: maxCaption })}
           dateError={dateError}
+          required
           onChange={setDueOn}
         />
         {/* CLE-124/S9b-3 (§10.3): the line under the date names the release run-off. */}

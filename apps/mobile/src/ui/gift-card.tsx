@@ -32,7 +32,8 @@ import { StatusPill } from "@/ui/status-pill";
  */
 export type WishCardProps = {
   gift: GiftCardData;
-  width: number;
+  /** Pixels on the phone, the grid cell on the web (`useCardGrid`). */
+  width: number | string;
   onPress?: () => void;
   /** The wish page the card links to; the web draws a real `<a href>`. */
   href?: string;

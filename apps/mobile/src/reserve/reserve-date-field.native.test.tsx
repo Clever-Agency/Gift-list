@@ -20,6 +20,11 @@ vi.mock("@react-native-community/datetimepicker", () => ({
   },
 }));
 
+/** The native field reads the word of a required field from the catalogue; no provider here. */
+vi.mock("use-intl", () => ({
+  useTranslations: () => (key: string) => key,
+}));
+
 vi.mock("@gift-list/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@gift-list/ui")>();
   function ButtonWithHint(props: ComponentProps<typeof actual.Button>) {
@@ -101,5 +106,33 @@ describe("ReserveDateField (native): подсказка и ошибка даты
     await update({ dateError: "Дата уже прошла." });
     expect(native.announceForAccessibility).toHaveBeenCalledTimes(2);
     expect(native.announceForAccessibility).toHaveBeenLastCalledWith("Дата уже прошла.");
+  });
+
+  /**
+   * D-84 п. 16: the phone label of the date lives inside the button, so the `*`
+   * of a required field is drawn there too. It stays decoration: the word
+   * «обязательно» is in the name once, never a second time from the star.
+   */
+  it("обязательная дата: видимая звёздочка в кнопке, слово — в имени один раз", async () => {
+    await mount({ label: "Подарю до, 01.12.2026", required: true });
+
+    const button = container.querySelector<HTMLElement>(
+      '[aria-label="Подарю до, 01.12.2026, form.required"]',
+    );
+    expect(button).not.toBeNull();
+    expect(button?.textContent).toBe("Подарю до, 01.12.2026*");
+    const star = button?.querySelector("[aria-hidden='true']");
+    expect(star?.textContent).toBe("*");
+  });
+
+  it("необязательная дата: звёздочки нет, имя без слова", async () => {
+    await mount({ label: "Подарю до, 01.12.2026" });
+
+    const button = container.querySelector<HTMLElement>(
+      '[aria-label="Подарю до, 01.12.2026"]',
+    );
+    expect(button).not.toBeNull();
+    expect(button?.textContent).toBe("Подарю до, 01.12.2026");
+    expect(button?.querySelector("[aria-hidden='true']")).toBeNull();
   });
 });

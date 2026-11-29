@@ -48,9 +48,8 @@ export function CollectionsScreen({ state, onRetry, onOpen }: CollectionsScreenP
   const t = useTranslations("app.collections");
   const common = useTranslations("common");
   const brand = getBrandName();
-  // W12.23: the browser measures the column the cards stand in, so a classic
-  // scrollbar cannot push the right column past the gutter (`DESIGN.md` → Layout).
-  const { cardWidth, attachContainer } = useCardGrid();
+  // D-84 п. 18: the web grid is CSS grid, so a card fills its cell.
+  const { cardWidth } = useCardGrid();
 
   let content: ReactNode;
   if (state.status === "loading") {
@@ -128,7 +127,6 @@ export function CollectionsScreen({ state, onRetry, onOpen }: CollectionsScreenP
               <Heading level={1}>{t("title")}</Heading>
               <YStack
                 testID="collections-content"
-                ref={attachContainer}
                 flexGrow={1}
                 paddingTop="$2"
                 paddingBottom="$section-gap"

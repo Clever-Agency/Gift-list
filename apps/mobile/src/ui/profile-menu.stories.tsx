@@ -7,6 +7,10 @@ import { ProfileMenu } from "./profile-menu";
  * «Как меня видят другие», «Подборки», «Настройки», «Написать в техподдержку»
  * и «Выйти». Меню презентационное: переходы и выход передаёт экран, каталог
  * подставляет пустые обработчики.
+ *
+ * Карточка скруглённая и обрезает содержимое, а каждая строка — `Pressable` с
+ * кольцом фокуса: у карточки внутренний отступ 4 px (2 px кольца + 2 px
+ * отступа), у последней строки нет разделителя (`docs/ui-rules.md` §1, D-84).
  */
 const meta = {
   title: "App/ProfileMenu",
@@ -94,5 +98,33 @@ export const Narrow: Story = {
         <ProfileMenu {...args} />
       </XStack>
     );
+  },
+};
+
+/**
+ * Кольцо фокуса на строке «Подборки»: `play` ставит фокус по-настоящему, и
+ * браузер рисует `:focus-visible`. Карточка не срезает кольцо — у неё отступ
+ * 4 px, а у последней строки нет разделителя (`docs/ui-rules.md` §1, D-84).
+ * Дальше можно пройти Tab по всем строкам.
+ */
+export const FocusRing: Story = {
+  tags: ["!dev"],
+  args: {
+    onOpenProfile: noop,
+    onOpenCollections: noop,
+    onOpenSettings: noop,
+    onSignOut: noop,
+  },
+  render: function FocusRingStory(args) {
+    return (
+      <XStack width={328} padding={16}>
+        <ProfileMenu {...args} />
+      </XStack>
+    );
+  },
+  play: function focusCollectionRow({ canvasElement }) {
+    canvasElement
+      .querySelector<HTMLElement>('[data-testid="profile-menu-collections"]')
+      ?.focus();
   },
 };

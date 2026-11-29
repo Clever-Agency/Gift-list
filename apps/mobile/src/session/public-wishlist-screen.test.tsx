@@ -610,8 +610,8 @@ describe("вишлист по ссылке: список", () => {
     expect(text()).toContain("Наушники");
     expect(text()).toContain("Свитер");
     // The link page has no visibility chip and no hidden count.
-    expect(text()).not.toContain("Всем");
-    expect(text()).not.toContain("Друзьям");
+    expect(text()).not.toContain("Все");
+    expect(text()).not.toContain("Друзья");
   });
 
   it("карточка — ссылка на страницу желания, «Куплю сам» ведёт в бронь", async () => {
@@ -772,7 +772,7 @@ describe("вишлист по ссылке: список", () => {
     expect(text()).not.toContain("Вишлист недоступен");
     expect(text()).not.toContain("Для друзей");
     expect(text()).not.toContain("Секрет");
-    expect(text()).not.toContain("Всем");
+    expect(text()).not.toContain("Все");
   });
 
   it("not_found говорит «Вишлист недоступен» и не выдаёт пустой список", async () => {

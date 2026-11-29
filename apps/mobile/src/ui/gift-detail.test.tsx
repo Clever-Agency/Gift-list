@@ -175,6 +175,27 @@ describe("GiftDetail: фото, теги и «назад»", () => {
     expect(text()).toContain("Получен");
   });
 
+  /**
+   * `docs/ui-rules.md` → правило 9 (CLE-150, P2.7): уровни видимости — короткие
+   * существительные в именительном падеже, те же слова, что в форме, а не
+   * «Всем / Друзьям». Блок видит только владелец.
+   */
+  it("владельцу «Кто видит» пишет уровень словами «Все / Друзья / Секрет»", async () => {
+    const levels = [
+      ["PUBLIC", "Все"],
+      ["FRIENDS", "Друзья"],
+      ["SECRET", "Секрет"],
+    ] as const;
+
+    for (const [visibility, label] of levels) {
+      await render(<GiftDetail gift={gift({ visibility })} viewer="owner" />);
+      expect(node("gift-visibility")?.textContent).toContain(label);
+    }
+
+    await render(<GiftDetail gift={gift({ visibility: "PUBLIC" })} viewer="guest" />);
+    expect(node("gift-visibility")).toBeNull();
+  });
+
   it("«Назад к списку желаний» ведёт на вишлист владельца (D-78)", async () => {
     await render(<GiftDetail gift={gift()} viewer="guest" backHref="/u/anya" />);
 

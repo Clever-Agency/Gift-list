@@ -1129,7 +1129,7 @@ type ChoiceOption<T extends string> = {
 /**
  * The shared `radiogroup` behind the currency codes, the visibility choice and the
  * `SINGLE`/`UNLIMITED` quantity (`DESIGN.md` → Форма: five codes; radio rows with
- * an explanation, «Всем» and «Один раз» by default), built from `ChoiceList` and
+ * an explanation, «Все» and «Один раз» by default), built from `ChoiceList` and
  * `Choice` of `@gift-list/ui`. `DESIGN.md` asks for a bottom sheet with radios on
  * a phone. Each variant keeps the same `radio` semantics: one choice, the selected
  * one is marked, and the option label is the accessible name.

@@ -128,8 +128,8 @@ describe("WishCard", () => {
     const buttons = Array.from(container.querySelectorAll("[role='button']"));
     expect(buttons).toHaveLength(1);
     expect(buttons[0]?.getAttribute("aria-label")).toBe("Плед");
-    expect(container.textContent).not.toContain("Всем");
-    expect(container.textContent).not.toContain("Друзьям");
+    expect(container.textContent).not.toContain("Все");
+    expect(container.textContent).not.toContain("Друзья");
     expect(container.textContent).not.toContain("Секрет");
   });
 

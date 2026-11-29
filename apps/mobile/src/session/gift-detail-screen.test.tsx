@@ -798,7 +798,7 @@ describe("страница владельца: своё желание", () => {
     expect(text()).toContain("Наушники");
     expect(text()).toContain("https://shop.example/pled");
     expect(text()).toContain("Кто видит");
-    expect(text()).toContain("Друзьям");
+    expect(text()).toContain("Друзья");
     expect(control("Изменить")).toBeDefined();
     expect(control("Куплю сам")).toBeUndefined();
     expect(control("Снять бронь")).toBeUndefined();

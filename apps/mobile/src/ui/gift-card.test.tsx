@@ -387,8 +387,8 @@ describe("WishCard: чипа видимости нет (D-54)", () => {
     expect(item?.querySelector('[aria-haspopup="dialog"]')).toBeNull();
     expect(item?.querySelector("[aria-label^='Видимость:']")).toBeNull();
     expect(textOf()).not.toContain("Видимость");
-    expect(textOf()).not.toContain("Всем");
-    expect(textOf()).not.toContain("Друзьям");
+    expect(textOf()).not.toContain("Все");
+    expect(textOf()).not.toContain("Друзья");
     expect(textOf()).not.toContain("Секрет");
 
     await click(buttons[0]);
@@ -409,7 +409,7 @@ describe("WishCard: чипа видимости нет (D-54)", () => {
       expect(container.querySelectorAll('[role="button"]')).toHaveLength(0);
       expect(container.querySelector("[aria-label^='Видимость:']")).toBeNull();
       expect(textOf()).not.toContain("Видимость");
-      expect(textOf()).not.toContain("Друзьям");
+      expect(textOf()).not.toContain("Друзья");
     },
   );
 });

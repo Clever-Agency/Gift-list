@@ -300,8 +300,8 @@
     },
     "reservedOverlay": "Забронировано",
     "visibility": {
-      "PUBLIC": "Всем",
-      "FRIENDS": "Друзьям",
+      "PUBLIC": "Все",
+      "FRIENDS": "Друзья",
       "SECRET": "Секрет"
     },
     "quantity": {

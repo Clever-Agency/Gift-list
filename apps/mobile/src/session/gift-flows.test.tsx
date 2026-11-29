@@ -427,7 +427,7 @@ describe("поток: создание желания из списка", () => 
     await type("Ссылка (необязательно)", "https://example.com/wh-1000xm5");
     await type("Цена (необязательно)", "250,5");
     await press("RUB");
-    await press("Друзьям");
+    await press("Друзья");
     await press("Добавить желание");
     await flush();
 
@@ -536,7 +536,7 @@ describe("поток: редактирование желания из спис�
     expect(field("Ссылка (необязательно)").value).toBe("https://example.com/sviter");
     expect(field("Цена (необязательно)").value).toBe("1050");
     expect(chosen("BYN")).toBe(true);
-    expect(chosen("Друзьям")).toBe(true);
+    expect(chosen("Друзья")).toBe(true);
 
     await type("Название", "Свитер мериносовый");
     await press("Сохранить");

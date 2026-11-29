@@ -444,8 +444,8 @@ describe("профиль: карточка и желания", () => {
     expect(text()).toContain("Наушники");
     expect(text()).toContain("Свитер");
     // The profile has no visibility chip and no hidden count.
-    expect(text()).not.toContain("Всем");
-    expect(text()).not.toContain("Друзьям");
+    expect(text()).not.toContain("Все");
+    expect(text()).not.toContain("Друзья");
     expect(text()).not.toContain("Секрет");
   });
 

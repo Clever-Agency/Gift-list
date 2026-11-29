@@ -492,7 +492,7 @@ describe("изменение желания: загрузка", () => {
     expect(field("Ссылка (необязательно)").value).toBe("https://example.com/x");
     expect(field("Цена (необязательно)").value).toBe("250");
     expect(selected("RUB")).toBe(true);
-    expect(selected("Друзьям")).toBe(true);
+    expect(selected("Друзья")).toBe(true);
     expect(selected("Один раз")).toBe(true);
     expect(button("Сохранить")).toBeDefined();
   });
@@ -1210,7 +1210,7 @@ describe("изменение желания: видимость, read-only и у
     // The owner sees no sign of the reservation and the form is the open one.
     expect(text()).not.toContain("забронировано");
     expect(container.querySelector('[data-testid="gift-form-notice"]')).toBeNull();
-    for (const label of ["Всем", "Друзьям", "Секрет", "Один раз", "Можно дарить снова"]) {
+    for (const label of ["Все", "Друзья", "Секрет", "Один раз", "Можно дарить снова"]) {
       expect(
         container.querySelector(`[role="radio"][aria-label="${label}"]`)?.getAttribute(
           "aria-disabled",
@@ -1309,7 +1309,7 @@ describe("изменение желания: видимость, read-only и у
     });
     await mount();
 
-    await press("Всем");
+    await press("Все");
     await press("Сохранить");
 
     expect(dialogElement()).toBeNull();
@@ -1387,7 +1387,7 @@ describe("изменение желания: видимость, read-only и у
     ]) {
       expect(field(label).readOnly, label).toBe(true);
     }
-    for (const label of ["Всем", "Друзьям", "Секрет", "Один раз", "Можно дарить снова"]) {
+    for (const label of ["Все", "Друзья", "Секрет", "Один раз", "Можно дарить снова"]) {
       expect(
         container.querySelector(`[role="radio"][aria-label="${label}"]`)?.getAttribute(
           "aria-disabled",

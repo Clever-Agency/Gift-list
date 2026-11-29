@@ -31,7 +31,7 @@ import { getMyProfile, updateMyProfile, updateName, updateNick } from "@/api/me"
 import { EmailChangeSection } from "@/profile/email-change";
 import { useAuth } from "@/session/auth-context";
 import { formIssue, mutationErrorMessage, nickErrorText, nickFieldText } from "@/session/form-issue";
-import { monthOptions } from "@/ui/date-options";
+import { formatDayMonth, monthOptions } from "@/ui/date-options";
 import { OptionField, type PickerOption } from "@/ui/option-field";
 import { TextField } from "@/ui/text-field";
 
@@ -529,13 +529,11 @@ function AboutFields({
       return option.label;
     });
   }, [locale]);
-  // «29 февраля»: the saved pair as a phrase, so the month is declined like a date.
+  // «29 февраля»: the saved pair as a phrase, the month declined like a date.
   const formatBirthday = useMemo(
     function readBirthdayFormat() {
-      const format = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" });
       return function formatBirthdayValue(value: BirthdayValue) {
-        // 2000 is a leap year, so 29 February formats like any other day.
-        return format.format(new Date(Date.UTC(2000, value.month - 1, value.day)));
+        return formatDayMonth(locale, value.day, value.month);
       };
     },
     [locale],

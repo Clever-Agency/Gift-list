@@ -166,9 +166,9 @@ function storedDate(overrides: Partial<PersonalDate> = {}): PersonalDate {
   };
 }
 
-/** The month names the form builds with `Intl.DateTimeFormat`. */
+/** The month names the form builds with `Intl.DateTimeFormat`, read in UTC like the form. */
 function monthName(month: number): string {
-  return new Intl.DateTimeFormat("ru", { month: "long" }).format(
+  return new Intl.DateTimeFormat("ru", { month: "long", timeZone: "UTC" }).format(
     new Date(Date.UTC(2000, month - 1, 1)),
   );
 }
@@ -859,6 +859,17 @@ describe("профиль: «О себе»", () => {
 
     expect(pickerButton("День рождения")?.textContent).toBe("14 ноября");
     expect(pickerButton("Год рождения")?.textContent).toBe("1990");
+  });
+
+  it("29 февраля показывается тем же днём, а не предыдущим (CLE-154)", async () => {
+    respond({ ok: true, data: user });
+    account.getMyProfile.mockResolvedValue({
+      ok: true,
+      data: { ...profile, birthDay: 29, birthMonth: 2 },
+    });
+    await mount();
+
+    expect(pickerButton("День рождения")?.textContent).toBe("29 февраля");
   });
 
   it("годы: от текущего до 1900, будущего и 1899 нет", async () => {

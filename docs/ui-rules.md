@@ -79,6 +79,7 @@
 - **Почему:** карточка нужна для выбора, а не для чтения; обрезка держит одинаковую высоту ряда и предсказуемую сетку.
 - **Как проверить:** story с длинным названием и описанием на кириллице — ровно две строки и многоточие; на карточке нет ссылки и полного описания.
 - **Реализовано в `packages/ui`:** `WishCard` — `title` и `description` оба с `numberOfLines={2}`; описание идёт сразу под названием (`body-sm`, `muted-foreground`) и рисуется, только если оно есть. Тест: `src/wish-card.test.tsx` (порядок и тот же clamp, что у названия); stories `UI/WishCard` → `LongDescriptionNarrow`, `App/WishCard` и `App/PublicGiftCard` → `LongCopyNarrow` (360 px).
+- **Реализовано в приложении:** страница идеи подборки `/collections/[id]/items/[itemId]` (`apps/mobile/src/ui/collection-item-screen.tsx`) показывает то, что с карточки убрано: фото или заглушку `WishPhoto`, полное описание без обрезки и ссылку на магазин; сердечко над фото ведёт в `/gifts/new?from=collection-item:{id}`, внизу — «Назад к подборке» в `/collections/{id}` (правило 13). Тест: `apps/mobile/src/session/collection-item-screen.test.tsx`; story `App/CollectionItemScreen` → `Idea`, `Placeholder`, `LongText` (360 px).
 - **Пункт ревью:** п. 13, 28.
 
 ### 14. Новая сущность в сетке — первая карточка «+»

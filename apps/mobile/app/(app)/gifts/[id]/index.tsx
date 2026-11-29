@@ -204,6 +204,13 @@ export default function GiftDetailScreen() {
   // The owner never gets a reserve button, a hint or a release: the page is the
   // wish as an open card, plus «Изменить» (D-49, AD-15 (14)).
   const isGuest = viewer === "guest";
+  // D-75: a guest copies the wish with the same access the page was read with —
+  // a public link list keeps its `listToken` in the source address.
+  const heartHref =
+    isGuest && id
+      ? `/gifts/new?from=gift:${encodeURIComponent(id)}` +
+        (listToken ? `&listToken=${encodeURIComponent(listToken)}` : "")
+      : undefined;
   // D-78 / правило 13: «Назад» со страницы желания ведёт к списку, из которого её
   // открыли, а не на «мой» экран. Приоритет — самый точный источник: брони, публичный
   // список по ссылке, чужой профиль (ник приходит параметром от карточки), и лишь
@@ -567,6 +574,7 @@ export default function GiftDetailScreen() {
                   backHref={backHref}
                   backLabel={backLabel}
                   backOnPress={backOnPress}
+                  heartHref={heartHref}
                   actions={
                     viewer === "owner" && current.status !== "CLOSED" ? (
                       <Button

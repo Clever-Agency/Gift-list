@@ -45,6 +45,16 @@ describe("источник предзаполнения ?from=", () => {
       "/gifts/new?from=collection-item%3Ai1&collectionId=c1",
     );
   });
+
+  it("адрес возврата сохраняет токен публичного списка", () => {
+    expect(newGiftSourcePath("gift:g1", undefined, "tok_1")).toBe(
+      "/gifts/new?from=gift%3Ag1&listToken=tok_1",
+    );
+    // The token belongs to a public link list; a collection idea never gets one.
+    expect(newGiftSourcePath("collection-item:i1", "c1", undefined)).toBe(
+      "/gifts/new?from=collection-item%3Ai1&collectionId=c1",
+    );
+  });
 });
 
 describe("предзаполнение формы из источника", () => {

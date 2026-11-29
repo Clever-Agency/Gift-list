@@ -87,10 +87,14 @@ export default function NewGiftScreen() {
   const params = useLocalSearchParams<{
     from?: string | string[];
     collectionId?: string | string[];
+    listToken?: string | string[];
   }>();
   // The heart builds both values; a direct link without `collectionId` is not a source.
   const from = paramValue(params.from);
   const sourceCollectionId = paramValue(params.collectionId);
+  // A wish of a public link list is readable only with the link token, so the
+  // prefill read and the return path keep it (D-75).
+  const sourceListToken = paramValue(params.listToken);
 
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<GiftFormServerError | null>(null);
@@ -124,11 +128,14 @@ export default function NewGiftScreen() {
       router.replace({
         pathname: "/login",
         params: sessionExpired
-          ? { next: newGiftSourcePath(from, sourceCollectionId), reason: "session_expired" }
-          : { next: newGiftSourcePath(from, sourceCollectionId) },
+          ? {
+              next: newGiftSourcePath(from, sourceCollectionId, sourceListToken),
+              reason: "session_expired",
+            }
+          : { next: newGiftSourcePath(from, sourceCollectionId, sourceListToken) },
       });
     }
-  }, [auth.state.status, sessionExpired, from, sourceCollectionId]);
+  }, [auth.state.status, sessionExpired, from, sourceCollectionId, sourceListToken]);
 
   // The source is read only once the session is ready: the API needs the cookie,
   // and the login screen brings the same `?from=` back after a redirect.
@@ -142,7 +149,7 @@ export default function NewGiftScreen() {
     async function load() {
       const result =
         kind === "gift"
-          ? await fetchViewerGift(id)
+          ? await fetchViewerGift(id, sourceListToken)
           : sourceCollectionId
             ? await fetchCollectionItem(sourceCollectionId, id)
             : null;
@@ -167,7 +174,7 @@ export default function NewGiftScreen() {
     return function cancelGiftSource() {
       active = false;
     };
-  }, [auth.state.status, from, sourceCollectionId]);
+  }, [auth.state.status, from, sourceCollectionId, sourceListToken]);
 
   if (auth.state.status === "error") {
     return <SessionErrorScreen size="form" onRetry={auth.retry} />;
@@ -339,7 +346,7 @@ export default function NewGiftScreen() {
                     ) : null}
                     {/* A new source remounts the form, so its prefill is read again. */}
                     <GiftForm
-                      key={from ?? "new"}
+                      key={`${from ?? "new"}/${sourceListToken ?? ""}`}
                       ref={formRef}
                       initialValues={
                         prefill.status === "ready" ? prefill.initialValues : undefined

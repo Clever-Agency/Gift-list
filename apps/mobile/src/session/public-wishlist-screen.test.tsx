@@ -19,6 +19,7 @@ const store = vi.hoisted(() => ({ clearSessionToken: vi.fn() }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
+  navigate: vi.fn(),
   setParams: vi.fn(),
 }));
 const search = vi.hoisted(() => ({
@@ -612,6 +613,41 @@ describe("вишлист по ссылке: список", () => {
     // The link page has no visibility chip and no hidden count.
     expect(text()).not.toContain("Все");
     expect(text()).not.toContain("Друзья");
+  });
+
+  it("чужие желания по ссылке несут сердечко с токеном списка (D-75)", async () => {
+    respond(
+      giftsAnswer(
+        [gift()],
+        { displayName: "Борис", nick: "boris" },
+      ),
+    );
+    await mount();
+
+    const heart = container.querySelector<HTMLAnchorElement>(
+      '[data-testid="gift-heart-g1"]',
+    );
+    expect(heart, "сердечко чужого желания").not.toBeNull();
+    expect(heart?.getAttribute("href")).toBe(
+      "/gifts/new?from=gift:g1&listToken=tok_1",
+    );
+    expect(heart?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
+
+    await act(async () => {
+      heart?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle(10);
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      "/gifts/new?from=gift:g1&listToken=tok_1",
+    );
+  });
+
+  it("владелец на своей ссылке сердечек не видит", async () => {
+    respond(giftsAnswer([gift()], owner));
+    await mount();
+
+    expect(text()).toContain("Наушники");
+    expect(container.querySelector('[data-testid="gift-heart-g1"]')).toBeNull();
   });
 
   it("карточка — ссылка на страницу желания, «Куплю сам» ведёт в бронь", async () => {

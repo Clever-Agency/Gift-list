@@ -789,6 +789,23 @@ describe("новое желание: предзаполнение из исто�
     expect(text()).toContain("своё");
   });
 
+  it("желание публичного списка читается с токеном ссылки", async () => {
+    route.params = { from: "gift:g1", listToken: "tok_1" };
+    signedInWithSource("/api/v1/gifts/g1?listToken=tok_1", {
+      ...created,
+      title: "Клавиатура",
+      description: null,
+      linkUrl: null,
+      priceAmount: null,
+      priceCurrency: null,
+      tags: [],
+    });
+    await mount();
+
+    expect(api.apiRequest).toHaveBeenCalledWith("/api/v1/gifts/g1?listToken=tok_1");
+    expect(field("Название").value).toBe("Клавиатура");
+  });
+
   it("лишние теги источника отбрасываются и форма объясняет почему", async () => {
     route.params = { from: "collection-item:i1", collectionId: "c1" };
     signedInWithSource("/api/v1/collections/c1/items/i1", {
@@ -861,6 +878,17 @@ describe("новое желание: предзаполнение из исто�
     expect(navigation.replace).toHaveBeenCalledWith({
       pathname: "/login",
       params: { next: "/gifts/new?from=collection-item%3Ai1&collectionId=c1" },
+    });
+  });
+
+  it("аноним возвращается после входа к желанию публичного списка с токеном", async () => {
+    route.params = { from: "gift:g1", listToken: "tok_1" };
+    api.apiRequest.mockResolvedValue({ ok: false, code: "UNAUTHENTICATED", message: "" });
+    await mount();
+
+    expect(navigation.replace).toHaveBeenCalledWith({
+      pathname: "/login",
+      params: { next: "/gifts/new?from=gift%3Ag1&listToken=tok_1" },
     });
   });
 });

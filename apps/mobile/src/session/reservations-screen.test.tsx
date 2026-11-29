@@ -14,6 +14,7 @@ const zone = vi.hoisted(() => ({ deviceTimeZone: vi.fn() }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
+  navigate: vi.fn(),
   back: vi.fn(),
   canGoBack: vi.fn(() => true),
 }));
@@ -283,6 +284,31 @@ describe("экран «Мои брони»", () => {
     expect(text()).toContain("@anya");
     expect(container.querySelector('[role="link"][href="/u/anya"]')).not.toBeNull();
     expect(text()).toContain("Вы берёте · до 01.12");
+  });
+
+  /**
+   * D-75: a reservation is a foreign wish, so the card carries the heart into the
+   * prefilled form. It sits in the card cell next to the card button, not inside it;
+   * after losing access (`canOpenGift = false`) the source is unreachable, so the
+   * heart is gone with the card link.
+   */
+  it("сердечко открывает форму с источником, без доступа — сердечка нет", async () => {
+    respond(listAnswer([card(), card({ giftId: "g2", titleSnapshot: "Свитер", canOpenGift: false })]));
+    await mount();
+
+    const heart = container.querySelector<HTMLAnchorElement>(
+      '[data-testid="reservation-g1-heart"]',
+    );
+    expect(heart, "сердечко брони").not.toBeNull();
+    expect(heart?.getAttribute("href")).toBe("/gifts/new?from=gift:g1");
+    expect(heart?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
+
+    const link = cardLink("g1");
+    expect(link?.contains(heart as Node)).toBe(false);
+
+    await click(heart);
+    expect(navigation.navigate).toHaveBeenCalledWith("/gifts/new?from=gift:g1");
+    expect(container.querySelector('[data-testid="reservation-g2-heart"]')).toBeNull();
   });
 
   /**

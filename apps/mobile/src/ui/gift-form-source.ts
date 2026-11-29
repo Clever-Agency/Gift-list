@@ -15,7 +15,7 @@ import type { GiftFormTag } from "@/ui/gift-form-tags";
  * already known.
  *
  * `/gifts/new?from=collection-item:<itemId>&collectionId=<collectionId>`
- * `/gifts/new?from=gift:<id>`
+ * `/gifts/new?from=gift:<id>` (a public link list adds `&listToken=<token>`)
  */
 export type GiftFormSource =
   | { kind: "collection-item"; id: string }
@@ -43,10 +43,14 @@ export function parseGiftFormSource(
 export function newGiftSourcePath(
   from: string | undefined,
   collectionId: string | undefined,
+  listToken?: string | undefined,
 ): string {
   if (!from) return "/gifts/new";
   const query = [`from=${encodeURIComponent(from)}`];
   if (collectionId) query.push(`collectionId=${encodeURIComponent(collectionId)}`);
+  // A wish of a public link list is read through the link token; the return
+  // path after login keeps it, so the form can read the source again.
+  if (listToken) query.push(`listToken=${encodeURIComponent(listToken)}`);
   return `/gifts/new?${query.join("&")}`;
 }
 

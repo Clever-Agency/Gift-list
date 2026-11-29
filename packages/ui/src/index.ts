@@ -36,6 +36,7 @@ export { SkipLink, type SkipLinkProps } from "./skip-link";
 export { Heading, LinkText, Text, type HeadingProps, type TextProps } from "./text";
 export { ScrollView, type ScrollViewProps } from "./scroll";
 export { focusRing } from "./focus-ring";
+export { ringInset, ringInsetStyle } from "./ring-inset";
 export { Pressable, type PressableProps } from "./pressable";
 export { Switch, type SwitchProps } from "./switch";
 export { Button, type ButtonProps, type ButtonVariant } from "./button";

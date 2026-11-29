@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { Me, NotificationPreferences } from "@gift-list/contracts";
-import { breakpoints, spacing } from "@gift-list/ui";
+import { breakpoints, ringInset, spacing } from "@gift-list/ui";
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -347,6 +347,22 @@ describe("настройки: аккаунт (Story 6.3, D-59)", () => {
       container.querySelector<HTMLElement>('[data-testid="settings-delete-account"]')
         ?.textContent,
     ).toBe("Удалить аккаунт");
+  });
+
+  it("скруглённая карточка аккаунта не режет кольцо фокуса строк (D-84)", async () => {
+    signedIn();
+    await mount();
+
+    const list = container.querySelector<HTMLElement>('[data-testid="account-list"]');
+    expect(list).not.toBeNull();
+    // The ring reaches 4 px outside a row (2 px + 2 px): the inset of the card
+    // keeps it whole, and the last row keeps no divider (`docs/ui-rules.md` §1).
+    expect(getComputedStyle(list as HTMLElement).paddingTop).toBe(`${ringInset}px`);
+    expect(
+      getComputedStyle(
+        container.querySelector<HTMLElement>('[data-testid="settings-delete-account"]') as HTMLElement,
+      ).borderBottomWidth,
+    ).toBe("0px");
   });
 
   it("«Выйти» завершает сессию и уводит на вход с возвратом в настройки", async () => {

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { ringInset } from "@gift-list/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -164,6 +165,19 @@ describe("ProfileMenu", () => {
 
     const support = row("profile-menu-support");
     expect(support?.textContent).toContain("Написать в техподдержку");
+  });
+
+  it("скруглённая карточка не режет кольцо фокуса строк (D-84)", async () => {
+    await mount();
+
+    const card = row("profile-menu");
+    expect(card).not.toBeNull();
+    // The ring reaches 4 px outside a row (2 px + 2 px): the inset of the card
+    // keeps it whole, and the last row keeps no divider (`docs/ui-rules.md` §1).
+    expect(getComputedStyle(card as HTMLElement).paddingTop).toBe(`${ringInset}px`);
+    expect(getComputedStyle(row("profile-menu-sign-out") as HTMLElement).borderBottomWidth).toBe(
+      "0px",
+    );
   });
 
   it("displayName совпадает с именем компонента", () => {

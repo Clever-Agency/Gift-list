@@ -18,14 +18,18 @@ type AvatarCatalogProps = AvatarProps & { withPhoto: boolean; withStatus: boolea
 
 /**
  * The avatar of v8: a photo or the initials on `muted`, three sizes from the spacing
- * tokens, and an optional status dot. The status word is passed translated and goes
- * into the accessible name — colour alone never carries the meaning.
+ * tokens, a contrast ring and an optional status dot. The ring is 2 px inside the
+ * circle (1 px `border-strong` outside, 1 px `surface` inside), so the avatar keeps
+ * its token size. The status word is passed translated and goes into the accessible
+ * name — colour alone never carries the meaning.
  *
  * The sandbox turns the public props in the panel; the photo and the status are
  * behind the «есть фото» and «есть статус» handles, so no file picker appears.
  */
 
-/** A local photo stand-in: the catalog builds offline, so no network image is used. */
+/**
+ * A local photo stand-in: the catalog builds offline, so no network image is used.
+ */
 const PHOTO =
   "data:image/svg+xml;utf8," +
   encodeURIComponent(
@@ -40,12 +44,14 @@ const meta = {
     docs: {
       description: {
         component: `
-The round avatar of v8 (\`DESIGN.md\` → Avatar): a photo or the initials of the name on \`muted\`, three sizes from the spacing tokens (28 / 40 / 64), and an optional status dot on the lower edge.
+The round avatar of v8 (\`DESIGN.md\` → Avatar): a photo or the initials of the name on \`muted\`, three sizes from the spacing tokens (28 / 40 / 64), a contrast ring and an optional status dot on the lower edge.
 
 What is not a prop:
 
+- The ring is 2 px inside the circle — 1 px \`border-strong\` outside and 1 px \`surface\` inside — so the avatar keeps its token size in a row.
 - The status word is passed translated (\`statusLabel\`) and goes into the accessible name — «Анна Ковалёва, в сети». The dot alone is colour, so it never carries the meaning.
 - \`decorative\` hides the avatar from screen readers when the name is written next to it, so the name is not read twice.
+- A name without letters — an emoji, an empty string — shows the user glyph instead of an empty plate; the name still names the avatar.
 - The circle never grows: a long name only changes the initials it shows.
 - The photo is a URL string; the catalog shows a local stand-in through the «есть фото» handle and has no file picker.
         `.trim(),
@@ -55,7 +61,7 @@ What is not a prop:
   argTypes: {
     name: propDoc({
       description:
-        "The person's name: the accessible name (with `statusLabel`) and the source of the initials.",
+        "The person's name: the accessible name (with `statusLabel`) and the source of the initials. A name without letters — an emoji or an empty string — shows the user glyph.",
       type: "string",
       required: true,
       control: "text",
@@ -261,4 +267,55 @@ export const LongNameNarrow: Story = {
     return <AvatarPreview {...args} />;
   },
   globals: { viewport: { value: "w360" } },
+};
+
+/** The ring reads on the page background and on a card (`surface`): no plate merges with it. */
+export const OnSurfaces: Story = {
+  tags: ["!dev"],
+  render: function OnSurfacesStory() {
+    return (
+      <XStack gap="$6" alignItems="center">
+        <YStack gap="$2" alignItems="center">
+          <Avatar name="Анна Ковалёва" size="lg" />
+          <Text kind="caption" tone="muted">
+            на фоне страницы
+          </Text>
+        </YStack>
+        <YStack
+          gap="$2"
+          alignItems="center"
+          backgroundColor="$surface"
+          borderRadius="$lg"
+          padding="$4"
+        >
+          <Avatar name="Анна Ковалёва" size="lg" />
+          <Text kind="caption" tone="muted">
+            на карточке
+          </Text>
+        </YStack>
+      </XStack>
+    );
+  },
+};
+
+/** No letters in the name: the person glyph, never an empty circle. */
+export const Fallback: Story = {
+  tags: ["!dev"],
+  render: function FallbackStory() {
+    const names = ["😀", "🎁🎁", "   "];
+    return (
+      <XStack gap="$4" alignItems="center">
+        {names.map(function person(name, index) {
+          return (
+            <YStack key={index} gap="$1" alignItems="center" width={96}>
+              <Avatar name={name} size="lg" />
+              <Text kind="caption" tone="muted" textAlign="center">
+                {name.trim() || "пустое имя"}
+              </Text>
+            </YStack>
+          );
+        })}
+      </XStack>
+    );
+  },
 };

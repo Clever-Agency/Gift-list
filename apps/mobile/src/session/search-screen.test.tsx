@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { PRODUCT_NAME, type CircleCard, type Me, type UserSearchCard } from "@gift-list/contracts";
-import { act, cloneElement, type ReactElement } from "react";
+import { act, cloneElement, useEffect, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSectionPages } from "@/community/section-pages";
@@ -93,6 +93,9 @@ vi.mock("use-intl", async () => {
 vi.mock("expo-router", () => ({
   router: navigation,
   Stack: { Screen: () => null },
+  useFocusEffect: function useFocusEffect(effect: () => void | (() => void)) {
+    useEffect(effect, [effect]);
+  },
   // No `q` by default: a plain entry to `/community/search` starts with an empty field.
   useLocalSearchParams: () => route.params,
   // An honest `asChild`: the router's Link puts `href` and `onPress` onto its

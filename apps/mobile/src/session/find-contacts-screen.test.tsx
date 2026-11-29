@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { Me } from "@gift-list/contracts";
-import { act, cloneElement, type ReactElement } from "react";
+import { act, cloneElement, useEffect, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSectionPages } from "@/community/section-pages";
@@ -51,6 +51,9 @@ vi.mock("react-native", async (importOriginal) => {
 vi.mock("expo-router", () => ({
   router: navigation,
   Stack: { Screen: () => null },
+  useFocusEffect: function useFocusEffect(effect: () => void | (() => void)) {
+    useEffect(effect, [effect]);
+  },
   Link: function Link({
     href,
     asChild,

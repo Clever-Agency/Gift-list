@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { PRODUCT_NAME, type CircleCard, type Me } from "@gift-list/contracts";
-import { act, cloneElement, type ReactElement } from "react";
+import { act, cloneElement, useEffect, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSectionPages } from "@/community/section-pages";
@@ -113,6 +113,11 @@ vi.mock("use-intl", async () => {
 vi.mock("expo-router", () => ({
   router: navigation,
   Stack: { Screen: () => null },
+  // The real hook runs its callback while the screen is focused; a mounted test
+  // screen is focused for its whole life.
+  useFocusEffect: function useFocusEffect(effect: () => void | (() => void)) {
+    useEffect(effect, [effect]);
+  },
   Link: function Link({
     href,
     asChild,
@@ -632,23 +637,46 @@ describe("подписки и подписчики: свои страницы (�
     expect(testId("friends-subscription-switch")).toBeNull();
   });
 
-  it("переход между страницами раздела не перечитывает первые страницы", async () => {
+  it("переход между страницами раздела тихо перечитывает первые страницы, по одному разу", async () => {
     signedIn();
     circle.fetchSubscriptions.mockResolvedValue(page([alena]));
     circle.fetchSubscribers.mockResolvedValue(page([oleg]));
     await mountScreen(FollowingScreen);
     await settle(0);
+    expect(testId("friends-row-alena")).not.toBeNull();
 
     // The next page of the section replaces the mounted one, like the router does.
     await mountScreen(FollowersScreen);
     await settle(0);
 
-    expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(1);
-    expect(circle.fetchSubscribers).toHaveBeenCalledTimes(1);
+    // П5.8: the saved pages are shown at once and read again in the background,
+    // one quiet request per list, without a skeleton.
+    expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(2);
+    expect(circle.fetchSubscribers).toHaveBeenCalledTimes(2);
+    expect(testId("friends-loading")).toBeNull();
     // The counter of the other list is still answered by the shared first page.
     expect(navLink("/community/following").textContent).toBe("Я подписан(1)");
     expect(navLink("/community/followers").textContent).toBe("Мои подписчики(1)");
     expect(testId("friends-row-oleg")?.textContent).toContain("Взаимная подписка");
+  });
+
+  it("уход из раздела и возврат: старые строки видны сразу, первая страница тихо перечитывается", async () => {
+    signedIn();
+    circle.fetchFriends.mockResolvedValueOnce(page([fedor]));
+    circle.fetchFriends.mockReturnValue(new Promise(() => {}));
+    await mount();
+    expect(testId("friends-row-fedor")).not.toBeNull();
+
+    await mountScreen(FollowingScreen);
+    await settle(0);
+    await mountScreen(FriendsScreen);
+    await settle(0);
+
+    // The stored row is still on screen, with no skeleton, while the background
+    // read of the first page is in flight — and it is not asked a second time.
+    expect(testId("friends-row-fedor")).not.toBeNull();
+    expect(testId("friends-loading")).toBeNull();
+    expect(circle.fetchFriends).toHaveBeenCalledTimes(2);
   });
 
   it("«Мои подписчики» — чипы отношения, строка-ссылка, ⋮ рядом", async () => {
@@ -775,6 +803,25 @@ describe("запросы: страница «Запросы»", () => {
     expect(invites.acceptFriendInvite).toHaveBeenCalledWith("gleb");
     expect(testId("friends-row-gleb")).toBeNull();
     expect(text()).toContain("Глеб теперь в друзьях");
+  });
+
+  it("«Принять» увеличивает «Друзья (N)» без чтения списка друзей", async () => {
+    circle.fetchFriends.mockResolvedValue(page([], { total: 0 }));
+    circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], [], 1));
+    signedIn();
+    await mountScreen(RequestsScreen);
+    await settle(0);
+    const friendsReads = circle.fetchFriends.mock.calls.length;
+    const friendsCount = function countText(): string | null | undefined {
+      return testId("community-nav")?.querySelector('a[href="/community/friends"]')?.textContent;
+    };
+    expect(friendsCount()).toBe("Друзья(0)");
+
+    await press(control("Принять: Глеб"));
+    await settle(0);
+
+    expect(circle.fetchFriends.mock.calls.length).toBe(friendsReads);
+    expect(friendsCount()).toBe("Друзья(1)");
   });
 
   it("«Отклонить» убирает входящее и не показывает «Отклонено» на этом экране", async () => {

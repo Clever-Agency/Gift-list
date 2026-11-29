@@ -1,15 +1,22 @@
 import type { CircleCard } from "@gift-list/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  addSectionFriend,
   ensureSectionPages,
   loadMoreSectionList,
   loadMoreSectionRequests,
   readSectionPages,
   removeSectionPerson,
   resetSectionPages,
+  revalidateSectionPages,
   takeSectionRequest,
   takeSectionRow,
 } from "@/community/section-pages";
+
+/** The focus hook of `useSectionPages`; the store functions under test do not use it. */
+vi.mock("expo-router", () => ({
+  useFocusEffect: function useFocusEffect() {},
+}));
 
 const circle = vi.hoisted(() => ({
   fetchFriends: vi.fn(),
@@ -232,5 +239,72 @@ describe("«Запросы» в общем месте раздела (CLE-153/П
     const requests = readSectionPages().requests;
     if (requests?.status !== "ready") throw new Error("запросы не готовы");
     expect(requests.incoming.map((item) => item.nick)).toEqual(["alena", "fedor"]);
+  });
+});
+
+describe("свежесть первых страниц (CLE-153/П5.8)", () => {
+  it("возврат в раздел читает первую страницу заново, а старые строки видны до ответа", async () => {
+    circle.fetchSubscriptions.mockResolvedValue(page([alena]));
+    ensureSectionPages("anya");
+    await flush();
+
+    circle.fetchSubscriptions.mockReturnValue(new Promise(() => {}));
+    revalidateSectionPages();
+
+    const during = readSectionPages().following;
+    if (during?.status !== "ready") throw new Error("старые строки потеряны");
+    expect(during.items.map((item) => item.nick)).toEqual(["alena"]);
+    expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(2);
+  });
+
+  it("не просит список второй раз, пока первый запрос ещё идёт", async () => {
+    circle.fetchFriends.mockReturnValue(new Promise(() => {}));
+    ensureSectionPages("anya");
+    revalidateSectionPages();
+    revalidateSectionPages();
+
+    expect(circle.fetchFriends).toHaveBeenCalledTimes(1);
+  });
+
+  it("тихий повтор не заменяет сохранённые строки ошибкой", async () => {
+    circle.fetchFriends.mockResolvedValue(page([alena]));
+    ensureSectionPages("anya");
+    await flush();
+
+    circle.fetchFriends.mockResolvedValue({ ok: false, network: true });
+    revalidateSectionPages();
+    await flush();
+
+    const friends = readSectionPages().friends;
+    if (friends?.status !== "ready") throw new Error("строки потеряны");
+    expect(friends.items.map((item) => item.nick)).toEqual(["alena"]);
+  });
+
+  it("принятое приглашение добавляет друга и счётчик без чтения списка друзей", async () => {
+    circle.fetchFriends.mockResolvedValue(page([], { total: 0 }));
+    ensureSectionPages("anya");
+    await flush();
+    const reads = circle.fetchFriends.mock.calls.length;
+
+    addSectionFriend(card("gleb", "Глеб", { relationship: "INCOMING_PENDING" }));
+
+    expect(circle.fetchFriends.mock.calls.length).toBe(reads);
+    const friends = readSectionPages().friends;
+    if (friends?.status !== "ready") throw new Error("друзья не готовы");
+    expect(friends.total).toBe(1);
+    expect(friends.items[0]).toMatchObject({ nick: "gleb", relationship: "FRIENDS" });
+  });
+
+  it("повторное «Принять» не добавляет того же друга второй раз", async () => {
+    circle.fetchFriends.mockResolvedValue(page([card("gleb", "Глеб")], { total: 1 }));
+    ensureSectionPages("anya");
+    await flush();
+
+    addSectionFriend(card("gleb", "Глеб", { relationship: "INCOMING_PENDING" }));
+
+    const friends = readSectionPages().friends;
+    if (friends?.status !== "ready") throw new Error("друзья не готовы");
+    expect(friends.items).toHaveLength(1);
+    expect(friends.total).toBe(1);
   });
 });

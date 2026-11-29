@@ -1,5 +1,6 @@
 import type { CircleCard, CircleInvitesData } from "@gift-list/contracts";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import {
   fetchFriends,
   fetchInvites,
@@ -16,10 +17,14 @@ import { appendCirclePage } from "@/friends/circle-list";
  * list and never more than its first page for a count.
  *
  * The store lives for the app session, not for one screen: moving between
- * `/community/friends`, `/community/following` and `/community/followers` does
- * not read a list again. Another account (or a test) starts from an empty store,
- * and an action that changes a list either patches it in place or asks for the
- * first page again after the server has answered.
+ * `/community/friends`, `/community/following` and `/community/followers` shows
+ * the stored rows at once and does not flash skeletons. The data does not live
+ * forever either (CLE-153/П5.8): every entry to a page of the section quietly
+ * reads the first pages again, so rows and counters catch up with the server
+ * while the saved ones stay on screen until the answer. Another account (or a
+ * test) starts from an empty store, and an action that changes a list either
+ * patches it in place or asks for the first page again after the server has
+ * answered.
  *
  * «Запросы» reads both halves at once: the page shows the incoming and the
  * outgoing rows, and the section row counts the incoming ones from the same
@@ -194,7 +199,11 @@ function readPage(key: SectionListKey, sessionOwner: string, quiet: boolean): vo
       setList(key, readyPage(result.page));
       return;
     }
-    setList(key, { status: "error", kind: failedKind(result) });
+    // A quiet re-read keeps the stored rows on screen: a failed background read
+    // is not a reason to replace them with an error and lose the reader's place.
+    if (!quiet || snapshot.pages[key] === null) {
+      setList(key, { status: "error", kind: failedKind(result) });
+    }
     if (isExpired(result)) notifyExpired();
   })();
 }
@@ -204,11 +213,12 @@ function readPage(key: SectionListKey, sessionOwner: string, quiet: boolean): vo
  * «Запросы» shows these rows, and the section row counts the incoming ones from
  * the same answer (CLE-153/П5.5).
  */
-function readRequests(sessionOwner: string): void {
+function readRequests(sessionOwner: string, quiet: boolean): void {
   if (reads.has("requests")) return;
   const token = {};
   reads.set("requests", token);
-  setRequests({ status: "loading" });
+  // A quiet re-read keeps the stored rows until the answer, like a list.
+  if (!quiet || snapshot.pages.requests === null) setRequests({ status: "loading" });
 
   void (async function loadFirstInvitesPage() {
     const result = await fetchInvites();
@@ -220,7 +230,9 @@ function readRequests(sessionOwner: string): void {
       setRequests(readyInvites(result.invites));
       return;
     }
-    setRequests({ status: "error", kind: failedKind(result) });
+    if (!quiet || snapshot.pages.requests === null) {
+      setRequests({ status: "error", kind: failedKind(result) });
+    }
     if (isExpired(result)) notifyExpired();
   })();
 }
@@ -241,7 +253,22 @@ export function ensureSectionPages(nick: string): void {
   if (snapshot.pages.friends === null) readPage("friends", nick, false);
   if (snapshot.pages.following === null) readPage("following", nick, false);
   if (snapshot.pages.followers === null) readPage("followers", nick, false);
-  if (snapshot.pages.requests === null) readRequests(nick);
+  if (snapshot.pages.requests === null) readRequests(nick, false);
+}
+
+/**
+ * CLE-153/П5.8: every entry to a page of the section quietly reads the first
+ * pages it already shows. The saved rows and counters stay on screen until the
+ * new answer — no skeleton, no empty list — and a list whose read is still in
+ * flight is not asked twice. A page that has no stored answer yet is left to
+ * `ensureSectionPages`, which shows the skeletons of a cold load.
+ */
+export function revalidateSectionPages(): void {
+  if (owner === null || snapshot.expired) return;
+  for (const key of ["friends", "following", "followers"] as const) {
+    if (snapshot.pages[key]?.status === "ready") readPage(key, owner, true);
+  }
+  if (snapshot.pages.requests?.status === "ready") readRequests(owner, true);
 }
 
 /**
@@ -278,6 +305,18 @@ export function useSectionPages(
     [nick],
   );
 
+  // Every focus of the page — the first entry, a return from another screen and
+  // a return from the background — reads the shown first pages again, quietly.
+  useFocusEffect(
+    useCallback(
+      function refreshOnFocus() {
+        ensureSectionPages(nick);
+        revalidateSectionPages();
+      },
+      [nick],
+    ),
+  );
+
   return current;
 }
 
@@ -296,7 +335,7 @@ export function reloadSectionList(key: SectionListKey): void {
 /** A failed first page of «Запросы» asks for another attempt; «Повторить» of the page. */
 export function retrySectionRequests(): void {
   if (owner === null) return;
-  readRequests(owner);
+  readRequests(owner, false);
 }
 
 /**
@@ -424,6 +463,25 @@ export function patchSectionRow(
       return item.nick === nick ? { ...item, ...patch } : item;
     }),
   });
+}
+
+/**
+ * An accepted invite joins «Друзья»: the first page gets the row and its total
+ * grows by one, so «Друзья (N)» follows the answer without a second read of the
+ * list just for the count (CLE-153/П5.8).
+ */
+export function addSectionFriend(card: CircleCard): void {
+  const page = snapshot.pages.friends;
+  if (page?.status !== "ready") return;
+  const friend = { ...card, relationship: "FRIENDS" as const };
+  const alreadyFriend = page.items.some(function samePerson(item) {
+    return item.nick === card.nick;
+  });
+  if (alreadyFriend) {
+    patchSectionRow("friends", card.nick, { relationship: "FRIENDS" });
+    return;
+  }
+  setList("friends", { ...page, items: [friend, ...page.items], total: page.total + 1 });
 }
 
 /** A failed action puts back the list it started from. */

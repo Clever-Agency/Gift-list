@@ -30,9 +30,9 @@ import { PersonItem, RetryView, SkeletonList } from "@/community/circle-list-vie
 import { CommunityNav } from "@/community/community-nav";
 import type { CommunityCounts } from "@/community/sections";
 import {
+  addSectionFriend,
   loadMoreSectionRequests,
   patchSectionRequest,
-  reloadSectionList,
   removeSectionPerson,
   restoreSectionList,
   restoreSectionRequests,
@@ -270,7 +270,9 @@ function RequestsContent({
       });
       // Story 6.2: the incoming badge and the «Друзья» counter follow the server.
       inviteBadge?.refresh();
-      reloadSectionList("friends");
+      // The accepted person joins the shared first page of «Друзья», so its
+      // counter grows without a read of the list just for the number.
+      addSectionFriend(card);
       focusAfterRemoval(rows, card.nick);
       return;
     }

@@ -292,7 +292,7 @@ function SearchScreenContent({
 
   // CLE-153/П5.4: the first pages of the section live in one place, so the
   // counters above the search come from the same answers as every other page and
-  // moving between the pages does not read a list again.
+  // no list is read twice for a count; the hook quietly refreshes them on entry.
   const { pages } = useSectionPages(nick, function expireOnUnauthenticated() {
     void expireSession();
   });

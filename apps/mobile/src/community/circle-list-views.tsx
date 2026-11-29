@@ -58,15 +58,19 @@ export function ListFooter({ state, testID }: { state: CirclePageState; testID: 
 
 ListFooter.displayName = "ListFooter";
 
-/** `EXPERIENCE.md` → Cold load: skeletons of the rows, never a lasting spinner. */
-export function SkeletonList({ testID }: { testID: string }) {
+/**
+ * `EXPERIENCE.md` → Cold load: skeletons of the rows, never a lasting spinner.
+ * `label` names the busy region: the circle lists say «Загружаем…», the search
+ * says «Ищем людей».
+ */
+export function SkeletonList({ testID, label }: { testID: string; label?: string }) {
   const friends = useTranslations("app.friends");
   return (
     <YStack
       testID={testID}
       role="status"
       aria-busy
-      aria-label={friends("list.loading")}
+      aria-label={label ?? friends("list.loading")}
       gap="$grid-gap"
     >
       {[0, 1, 2].map(function skeletonKey(key) {
@@ -99,8 +103,11 @@ export function RetryView({ text, onPress }: { text: string; onPress: () => void
 
 RetryView.displayName = "RetryView";
 
+/** The fields every person row draws; a circle card and a search card both fit. */
+export type PersonItemCard = { displayName: string; nick: string };
+
 type PersonItemProps = {
-  card: CircleCard;
+  card: PersonItemCard;
   /** The relation or subscription chip, already translated; `undefined` hides it. */
   chip?: string;
   /**
@@ -116,6 +123,8 @@ type PersonItemProps = {
   onMenuNode: (nick: string, node: FocusTarget | null) => void;
   /** v8 list: a hairline above this row (every row but the first). */
   divider?: boolean;
+  /** The test id namespace: the circle lists keep `friends`, the search uses `search`. */
+  testIDPrefix?: string;
 };
 
 /**
@@ -125,7 +134,16 @@ type PersonItemProps = {
  * строки); the action and ⋮ are siblings of the link, never its children. v8 draws
  * the row as plain list content with dividers.
  */
-export function PersonItem({ card, chip, chipSize, action, menu, onMenuNode, divider = false }: PersonItemProps) {
+export function PersonItem({
+  card,
+  chip,
+  chipSize,
+  action,
+  menu,
+  onMenuNode,
+  divider = false,
+  testIDPrefix = "friends",
+}: PersonItemProps) {
   const friends = useTranslations("app.friends");
   const route = profileRoute(card.nick);
   const pressLabel =
@@ -150,11 +168,11 @@ export function PersonItem({ card, chip, chipSize, action, menu, onMenuNode, div
             label={friends("menu.actions", { name: card.displayName })}
             title={card.displayName}
             items={menu}
-            testID={`friends-menu-${card.nick}`}
+            testID={`${testIDPrefix}-menu-${card.nick}`}
           />
         )
       }
-      testID={`friends-row-${card.nick}`}
+      testID={`${testIDPrefix}-row-${card.nick}`}
     />
   );
 

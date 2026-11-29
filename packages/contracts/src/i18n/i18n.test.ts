@@ -237,6 +237,15 @@ describe("community section copy", () => {
       `Я подписан — ${PRODUCT_NAME}`,
     );
   });
+
+  /**
+   * CLE-153/П5.6: под результатом поиска кнопок нет, приглашение живёт в `⋮` и
+   * называется «Позвать в друзья» дословно (`EXPERIENCE.md` → «Сообщество ·
+   * Поиск»); само действие то же, что «Добавить в друзья» на профиле.
+   */
+  it("names the search invite item verbatim", () => {
+    expect(getMessages("ru").app.search.menu.invite).toBe("Позвать в друзья");
+  });
 });
 
 describe("navigation copy", () => {

@@ -1,12 +1,19 @@
-import type { GiftInputDraft } from "@gift-list/contracts";
+import {
+  GIFT_TAG_TEXT_MAX,
+  GIFT_TAGS_MAX,
+  type GiftInputDraft,
+} from "@gift-list/contracts";
 import { Column, Heading, PageContainer, PageScroll, SafeArea, Screen, Text, YStack } from "@gift-list/ui";
-import { router, Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
+import { fetchCollectionItem } from "@/api/collections";
 import { createGift } from "@/api/my-gifts";
+import { fetchViewerGift } from "@/api/viewer-gift";
 import { getBrandName } from "@/config/env";
 import { useAuth } from "@/session/auth-context";
 import { mutationErrorMessage, signOutErrorMessage } from "@/session/form-issue";
+import { paramValue } from "@/session/return-path";
 import { useDiscardGuard } from "@/session/use-discard-guard";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import {
@@ -16,11 +23,30 @@ import {
   type GiftFormValues,
 } from "@/ui/gift-form";
 import { giftTagInputs } from "@/ui/gift-form-tags";
+import {
+  giftFormPrefill,
+  newGiftSourcePath,
+  parseGiftFormSource,
+} from "@/ui/gift-form-source";
 import { SessionErrorScreen } from "@/ui/session-error-screen";
 import { SessionLoadingScreen } from "@/ui/session-loading-screen";
 import { SiteFooter } from "@/ui/site-footer";
 import { ToastHost } from "@/ui/toast";
 import { useTagCatalog } from "@/ui/use-tag-catalog";
+
+/**
+ * The prefill read of `?from=`: no source, the request in flight, the values to
+ * open the form with, or a source that is gone (the form opens empty).
+ */
+type GiftSourceState =
+  | { status: "none" }
+  | { status: "loading" }
+  | {
+      status: "ready";
+      initialValues: Partial<GiftFormValues>;
+      tagsTrimmed: boolean;
+    }
+  | { status: "unavailable" };
 
 /**
  * «Новое желание» (Story 2.2): the create screen behind `/gifts/new`. The form owns
@@ -44,6 +70,13 @@ import { useTagCatalog } from "@/ui/use-tag-catalog";
  * Esc and the scrim return to the form. The system back is caught by
  * `useDiscardGuard` and asks the same question. A save never asks: it leaves
  * through the list's toast param.
+ *
+ * Story 3.6 / D-75: `?from=` opens the form prefilled from a heart — an idea of
+ * a collection (`from=collection-item:<id>` + `collectionId`) or a wish
+ * (`from=gift:<id>`). The source is read through the same API the viewer already
+ * sees and the values are handed to the form once, before it mounts. A source
+ * that vanished, a draft or a broken link opens the form empty and silently
+ * (`EXPERIENCE.md` → Flow 19); extra tags are dropped with a visible hint.
  */
 export default function NewGiftScreen() {
   const t = useTranslations("app");
@@ -51,11 +84,23 @@ export default function NewGiftScreen() {
   const common = useTranslations("common");
   const brand = getBrandName();
   const auth = useAuth();
+  const params = useLocalSearchParams<{
+    from?: string | string[];
+    collectionId?: string | string[];
+  }>();
+  // The heart builds both values; a direct link without `collectionId` is not a source.
+  const from = paramValue(params.from);
+  const sourceCollectionId = paramValue(params.collectionId);
 
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<GiftFormServerError | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
+  // The prefill is read once, before the form mounts: `GiftForm` takes
+  // `initialValues` only on its first render.
+  const [prefill, setPrefill] = useState<GiftSourceState>(function initialPrefill() {
+    return parseGiftFormSource(from) ? { status: "loading" } : { status: "none" };
+  });
   // `GiftForm` reports only flips, so this mirrors «черновик отличается от исходного».
   const [dirty, setDirty] = useState(false);
   // «Сохранить изменения?» is shown before a dirty draft is thrown away.
@@ -79,11 +124,50 @@ export default function NewGiftScreen() {
       router.replace({
         pathname: "/login",
         params: sessionExpired
-          ? { next: "/gifts/new", reason: "session_expired" }
-          : { next: "/gifts/new" },
+          ? { next: newGiftSourcePath(from, sourceCollectionId), reason: "session_expired" }
+          : { next: newGiftSourcePath(from, sourceCollectionId) },
       });
     }
-  }, [auth.state.status, sessionExpired]);
+  }, [auth.state.status, sessionExpired, from, sourceCollectionId]);
+
+  // The source is read only once the session is ready: the API needs the cookie,
+  // and the login screen brings the same `?from=` back after a redirect.
+  useEffect(function loadGiftSource() {
+    if (auth.state.status !== "ready") return;
+    const source = parseGiftFormSource(from);
+    if (!source) return;
+    const { kind, id } = source;
+
+    let active = true;
+    async function load() {
+      const result =
+        kind === "gift"
+          ? await fetchViewerGift(id)
+          : sourceCollectionId
+            ? await fetchCollectionItem(sourceCollectionId, id)
+            : null;
+      if (!active) return;
+      if (result === null || !result.ok) {
+        // Flow 19: unavailable means an empty form, never an error on the way in.
+        setPrefill({ status: "unavailable" });
+        return;
+      }
+      if ("gift" in result) {
+        setPrefill({ status: "ready", ...giftFormPrefill(result.gift) });
+        return;
+      }
+      if ("item" in result) {
+        setPrefill({ status: "ready", ...giftFormPrefill(result.item) });
+        return;
+      }
+      // A 404 (`access: "not_found"`) is not a source either.
+      setPrefill({ status: "unavailable" });
+    }
+    void load();
+    return function cancelGiftSource() {
+      active = false;
+    };
+  }, [auth.state.status, from, sourceCollectionId]);
 
   if (auth.state.status === "error") {
     return <SessionErrorScreen size="form" onRetry={auth.retry} />;
@@ -233,18 +317,45 @@ export default function NewGiftScreen() {
                 paddingTop="$2"
                 paddingBottom="$section-gap"
               >
-                <GiftForm
-                  ref={formRef}
-                  submitting={submitting}
-                  onSubmit={submit}
-                  submitLabel={giftForm("action.create")}
-                  serverError={serverError}
-                  submitRequest={submitRequest}
-                  onDirtyChange={setDirty}
-                  onCancel={cancel}
-                  tagCatalog={tagCatalog.state}
-                  onRetryTagCatalog={tagCatalog.retry}
-                />
+                {prefill.status === "loading" ? (
+                  // The form is not mounted yet: it reads `initialValues` once.
+                  <Text kind="body" tone="muted" testID="gift-source-loading">
+                    {giftForm("sourceLoading")}
+                  </Text>
+                ) : (
+                  <YStack flexGrow={1} gap="$2">
+                    {prefill.status === "ready" && prefill.tagsTrimmed ? (
+                      // D-75 / rule 8: the source had more tags than a wish may hold.
+                      <Text
+                        kind="body-sm"
+                        tone="muted"
+                        testID="gift-source-tags-trimmed"
+                      >
+                        {giftForm("sourceTagsTrimmed", {
+                          max: GIFT_TAGS_MAX,
+                          length: GIFT_TAG_TEXT_MAX,
+                        })}
+                      </Text>
+                    ) : null}
+                    {/* A new source remounts the form, so its prefill is read again. */}
+                    <GiftForm
+                      key={from ?? "new"}
+                      ref={formRef}
+                      initialValues={
+                        prefill.status === "ready" ? prefill.initialValues : undefined
+                      }
+                      submitting={submitting}
+                      onSubmit={submit}
+                      submitLabel={giftForm("action.create")}
+                      serverError={serverError}
+                      submitRequest={submitRequest}
+                      onDirtyChange={setDirty}
+                      onCancel={cancel}
+                      tagCatalog={tagCatalog.state}
+                      onRetryTagCatalog={tagCatalog.retry}
+                    />
+                  </YStack>
+                )}
               </YStack>
               <SiteFooter />
             </Column>

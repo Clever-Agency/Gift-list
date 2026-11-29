@@ -82,8 +82,10 @@ export function CollectionItemScreen({ state, onRetry }: CollectionItemScreenPro
     const item = state.item;
     const link = item.linkUrl;
     // D-75: the heart is a link to the new-wish form, prefilled from the idea; the
-    // form itself (P3.4) reads the source by this id.
-    const heartHref = `/gifts/new?from=collection-item:${encodeURIComponent(item.id)}`;
+    // idea endpoint is addressed by the pair, so the collection id rides along (P3.4).
+    const heartHref =
+      `/gifts/new?from=collection-item:${encodeURIComponent(item.id)}` +
+      `&collectionId=${encodeURIComponent(item.collectionId)}`;
     content = (
       <YStack gap="$4" flexGrow={1} testID="idea-detail">
         <YStack position="relative" width="100%">

@@ -43,7 +43,8 @@ export type CollectionScreenProps = {
  * the v8 stand-in, the title and the note in two lines each (rule 6 of
  * `docs/ui-rules.md`) and the round heart over the photo. The card opens the idea
  * page `/collections/{id}/items/{itemId}`; the heart opens the new-wish form
- * prefilled from the idea (`/gifts/new?from=collection-item:{id}`). The store link
+ * prefilled from the idea
+ * (`/gifts/new?from=collection-item:{id}&collectionId={id}`). The store link
  * and the full description live on the idea page, and «Добавить в мой вишлист» is
  * gone (D-75).
  *
@@ -102,7 +103,9 @@ export function CollectionScreen({ state, onRetry }: CollectionScreenProps) {
               const ideaHref =
                 `/collections/${encodeURIComponent(collectionId)}` +
                 `/items/${encodeURIComponent(item.id)}`;
-              const heartHref = `/gifts/new?from=collection-item:${encodeURIComponent(item.id)}`;
+              const heartHref =
+                `/gifts/new?from=collection-item:${encodeURIComponent(item.id)}` +
+                `&collectionId=${encodeURIComponent(collectionId)}`;
               return (
                 // The cell is the `listitem`, and the heart is its sibling: the card
                 // target stays a link and no control is nested in another one.

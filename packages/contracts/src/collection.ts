@@ -96,7 +96,7 @@ export type EditorialItem = z.infer<typeof editorialItemSchema>;
 /**
  * The page of one idea (Story 3.6, D-75, FR-62): the closed set a viewer sees on
  * `/collections/:id/items/:itemId` and the one source a new wish is prefilled
- * from (`/gifts/new?from=collection-item:<id>`).
+ * from (`/gifts/new?from=collection-item:<id>&collectionId=<id подборки>`).
  *
  * `collectionId` is the way back to the collection; the rest is the catalogue
  * content itself. `priceAmount`, `priceCurrency` and `tags` are present although

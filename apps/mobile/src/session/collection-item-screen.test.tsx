@@ -165,7 +165,9 @@ describe("Страница идеи подборки (Story 3.6, D-75)", () => {
     const heart = container.querySelector<HTMLAnchorElement>(
       '[data-testid="idea-heart"]',
     );
-    expect(heart?.getAttribute("href")).toBe("/gifts/new?from=collection-item:i1");
+    expect(heart?.getAttribute("href")).toBe(
+      "/gifts/new?from=collection-item:i1&collectionId=c1",
+    );
     expect(heart?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
 
     await act(async function pressHeart() {
@@ -173,7 +175,9 @@ describe("Страница идеи подборки (Story 3.6, D-75)", () => {
     });
     await settle(10);
 
-    expect(mocks.navigate).toHaveBeenCalledWith("/gifts/new?from=collection-item:i1");
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      "/gifts/new?from=collection-item:i1&collectionId=c1",
+    );
   });
 
   it("без фото показывает фото-заглушку, а не картинку", async function placeholder() {

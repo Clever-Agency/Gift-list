@@ -199,9 +199,13 @@ describe("Подборка", () => {
 
     const first = heart("i1");
     expect(first).not.toBeNull();
-    expect(first?.getAttribute("href")).toBe("/gifts/new?from=collection-item:i1");
+    expect(first?.getAttribute("href")).toBe(
+      "/gifts/new?from=collection-item:i1&collectionId=c1",
+    );
     expect(first?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
-    expect(heart("i2")?.getAttribute("href")).toBe("/gifts/new?from=collection-item:i2");
+    expect(heart("i2")?.getAttribute("href")).toBe(
+      "/gifts/new?from=collection-item:i2&collectionId=c1",
+    );
 
     // The heart is a sibling of the card target inside the one list item.
     const card = container.querySelector('[data-testid="collection-item-i1"]');
@@ -237,7 +241,9 @@ describe("Подборка", () => {
       heart("i1")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(mocks.navigate).toHaveBeenCalledWith("/gifts/new?from=collection-item:i1");
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      "/gifts/new?from=collection-item:i1&collectionId=c1",
+    );
     expect(mocks.navigate).toHaveBeenCalledTimes(1);
   });
 

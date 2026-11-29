@@ -27,6 +27,8 @@ const tagApi = vi.hoisted(() => ({ fetchTagCatalog: vi.fn() }));
 const store = vi.hoisted(() => ({ clearSessionToken: vi.fn() }));
 const zone = vi.hoisted(() => ({ deviceTimeZone: vi.fn() }));
 const platform = vi.hoisted(() => ({ os: "android" as "android" | "web" }));
+/** `/gifts/new?from=…&collectionId=…` as expo-router hands the query to the screen. */
+const route = vi.hoisted(() => ({ params: {} as Record<string, string> }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   dismissTo: vi.fn(),
@@ -151,6 +153,7 @@ vi.mock("use-intl", async () => {
 vi.mock("expo-router", () => ({
   router: navigation,
   Stack: { Screen: () => null },
+  useLocalSearchParams: () => route.params,
 }));
 // `usePreventRemove` is mocked to the navigator's own contract: every render
 // reports the current `enabled` and the callback a blocked removal calls, and the
@@ -368,6 +371,7 @@ beforeEach(() => {
   guard.reset();
   dimensions.calls = 0;
   platform.os = "android";
+  route.params = {};
   zone.deviceTimeZone.mockReturnValue("Europe/Minsk");
   // Story 2.5: the form asks for the fixed catalogue on mount; an empty one is
   // a normal state and tag tests override this answer.
@@ -722,6 +726,142 @@ describe("новое желание: форма", () => {
       submit?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     expect(gifts.createGift).toHaveBeenCalledTimes(1);
+  });
+});
+
+const ideaSource = {
+  id: "i1",
+  collectionId: "c1",
+  title: "Термос",
+  description: "Держит тепло сутки",
+  linkUrl: "https://shop.example/termos",
+  imageUrl: null,
+  priceAmount: 2500,
+  priceCurrency: "EUR",
+  tags: [{ catalogId: "tag_dream", label: "мечта" }],
+};
+
+/** The session is alive and one source path answers with `data`; every other answer is benign. */
+function signedInWithSource(path: string, data: unknown) {
+  api.apiRequest.mockImplementation((requestPath: string) =>
+    Promise.resolve(
+      requestPath === "/api/v1/me"
+        ? { ok: true, data: user }
+        : requestPath === path
+          ? { ok: true, data }
+          : { ok: true, data: { signedOut: true } },
+    ),
+  );
+}
+
+describe("новое желание: предзаполнение из источника (D-75)", () => {
+  it("идея подборки: читает пару (подборка, идея) и заполняет форму", async () => {
+    route.params = { from: "collection-item:i1", collectionId: "c1" };
+    signedInWithSource("/api/v1/collections/c1/items/i1", ideaSource);
+    await mount();
+
+    expect(api.apiRequest).toHaveBeenCalledWith("/api/v1/collections/c1/items/i1");
+    expect(field("Название").value).toBe("Термос");
+    expect(field("Описание (необязательно)").value).toBe("Держит тепло сутки");
+    expect(field("Ссылка (необязательно)").value).toBe("https://shop.example/termos");
+    expect(field("Цена (необязательно)").value).toBe("25");
+    expect(text()).toContain("мечта");
+    expect(container.querySelector('[data-testid="gift-source-tags-trimmed"]')).toBeNull();
+  });
+
+  it("чужое желание: источник читается тем же ответом, который видит зритель", async () => {
+    route.params = { from: "gift:g1" };
+    signedInWithSource("/api/v1/gifts/g1", {
+      ...created,
+      title: "Клавиатура",
+      description: null,
+      linkUrl: "https://shop.example/keeb",
+      priceAmount: 9900,
+      priceCurrency: "USD",
+      tags: [{ catalogId: null, label: "своё" }],
+    });
+    await mount();
+
+    expect(api.apiRequest).toHaveBeenCalledWith("/api/v1/gifts/g1");
+    expect(field("Название").value).toBe("Клавиатура");
+    expect(field("Ссылка (необязательно)").value).toBe("https://shop.example/keeb");
+    expect(field("Цена (необязательно)").value).toBe("99");
+    expect(text()).toContain("своё");
+  });
+
+  it("лишние теги источника отбрасываются и форма объясняет почему", async () => {
+    route.params = { from: "collection-item:i1", collectionId: "c1" };
+    signedInWithSource("/api/v1/collections/c1/items/i1", {
+      ...ideaSource,
+      tags: [
+        { catalogId: "tag_1", label: "один" },
+        { catalogId: "tag_2", label: "два" },
+        { catalogId: "tag_3", label: "три" },
+        { catalogId: "tag_4", label: "четыре" },
+        { catalogId: "tag_5", label: "пять" },
+        { catalogId: "tag_6", label: "шесть" },
+      ],
+    });
+    await mount();
+
+    const hint = container.querySelector('[data-testid="gift-source-tags-trimmed"]');
+    expect(hint?.textContent).toContain("до 5 тегов");
+    expect(hint?.textContent).toContain("до 20 символов");
+    expect(text()).toContain("пять");
+    expect(text()).not.toContain("шесть");
+  });
+
+  it("пока источник читается, вместо формы — строка загрузки", async () => {
+    route.params = { from: "collection-item:i1", collectionId: "c1" };
+    api.apiRequest.mockImplementation((requestPath: string) =>
+      Promise.resolve(
+        requestPath === "/api/v1/me" ? { ok: true, data: user } : new Promise(() => {}),
+      ),
+    );
+    await mount();
+
+    expect(container.querySelector('[data-testid="gift-source-loading"]')?.textContent).toBe(
+      "Заполняем из источника…",
+    );
+    expect(container.querySelector('input[aria-label="Название"]')).toBeNull();
+  });
+
+  it("источник стал недоступен: форма открывается пустой, без ошибки", async () => {
+    route.params = { from: "collection-item:i1", collectionId: "c1" };
+    api.apiRequest.mockImplementation((requestPath: string) =>
+      Promise.resolve(
+        requestPath === "/api/v1/me"
+          ? { ok: true, data: user }
+          : { ok: false, code: "NOT_FOUND", message: "" },
+      ),
+    );
+    await mount();
+
+    expect(field("Название").value).toBe("");
+    expect(text()).not.toContain("Не получилось взять");
+    expect(container.querySelector('[data-testid="gift-source-loading"]')).toBeNull();
+  });
+
+  it("адрес без подборки: идею не читает и открывает пустую форму", async () => {
+    route.params = { from: "collection-item:i1" };
+    signedIn();
+    await mount();
+
+    expect(api.apiRequest).not.toHaveBeenCalledWith(
+      "/api/v1/collections/c1/items/i1",
+    );
+    expect(field("Название").value).toBe("");
+  });
+
+  it("аноним возвращается после входа к тому же источнику", async () => {
+    route.params = { from: "collection-item:i1", collectionId: "c1" };
+    api.apiRequest.mockResolvedValue({ ok: false, code: "UNAUTHENTICATED", message: "" });
+    await mount();
+
+    expect(navigation.replace).toHaveBeenCalledWith({
+      pathname: "/login",
+      params: { next: "/gifts/new?from=collection-item%3Ai1&collectionId=c1" },
+    });
   });
 });
 

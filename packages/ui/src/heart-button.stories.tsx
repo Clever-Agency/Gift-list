@@ -77,8 +77,8 @@ What is not a prop:
 \`\`\`tsx
 <HeartButton
   label={t("gift.addToWishlist")}
-  href="/gifts/new?from=collection-item:42"
-  onPress={pressLink("/gifts/new?from=collection-item:42")}
+  href="/gifts/new?from=collection-item:42&collectionId=7"
+  onPress={pressLink("/gifts/new?from=collection-item:42&collectionId=7")}
 />
 \`\`\`
         `.trim(),
@@ -163,7 +163,7 @@ export const OnDarkPhoto: Story = {
 export const Link: Story = {
   tags: ["!dev"],
   args: {
-    href: "/gifts/new?from=collection-item-1",
+    href: "/gifts/new?from=collection-item:1&collectionId=7",
   },
   render: function LinkStory(args) {
     return <HeartButton {...args} />;

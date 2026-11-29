@@ -396,7 +396,9 @@ describe("деталь желания: действия держателя", () 
     expect(text()).toContain(`Вы берёте · до ${DUE_TEXT}`);
     expect(control("Продлить до…")).toBeDefined();
     expect(control("Подарил")).toBeDefined();
-    expect(switchNamed("Купил")?.getAttribute("aria-checked")).toBe("false");
+    // D-80: отметка — кнопка, а не переключатель со снятием.
+    expect(control("Купил")).toBeDefined();
+    expect(switchNamed("Купил")).toBeUndefined();
     expect(switchNamed("Показывать другим гостям, что дарю я")).toBeDefined();
     // The holder has their own reservation block and gets no «Берёт …» line.
     expect(text()).not.toContain("Берёт");
@@ -429,16 +431,23 @@ describe("деталь желания: действия держателя", () 
     expect(holderLink?.closest('[data-href="/u/petya"]')).not.toBeNull();
     expect(control("Продлить до…")).toBeUndefined();
     expect(control("Подарил")).toBeUndefined();
+    expect(control("Купил")).toBeUndefined();
     expect(switchNamed("Показывать другим гостям, что дарю я")).toBeUndefined();
     expect(switchNamed("Купил")).toBeUndefined();
   });
 
-  /** Story 5.7: «Подарил» переводит бронь в `GIVEN`; этап читается «Подарено». */
+  /** Story 5.7: «Подарил» спрашивает и одним действием переводит бронь в `GIVEN`. */
   it("«Подарил» шлёт одно действие и показывает этап «Подарено»", async () => {
     respond(gift(), undefined, { ok: true, data: reservationCard({ phase: "GIVEN" }) });
     await mount();
 
     await click(control("Подарил"));
+    await settle();
+    expect(dialogElement()?.textContent).toContain("Подарил «Наушники»?");
+    expect(dialogElement()?.textContent).toContain("Отменить это действие будет нельзя.");
+    expect(actionCalls()).toHaveLength(0);
+
+    await click(dialogControl("Подарил"));
     await settle();
 
     const calls = actionCalls();
@@ -450,7 +459,7 @@ describe("деталь желания: действия держателя", () 
     expect(text()).toContain("Подарено");
     expect(control("Подарил")).toBeUndefined();
     expect(control("Продлить до…")).toBeUndefined();
-    expect(switchNamed("Купил")).toBeDefined();
+    expect(control("Купил")).toBeDefined();
   });
 
   /**
@@ -467,11 +476,16 @@ describe("деталь желания: действия держателя", () 
     expect(control("Подарил")).toBeUndefined();
   });
 
-  it("«Купил» шлёт одно действие и берёт карточку из ответа", async () => {
+  it("«Купил» шлёт одно действие после подтверждения и берёт карточку из ответа", async () => {
     respond(gift(), undefined, { ok: true, data: reservationCard({ bought: true }) });
     await mount();
 
-    await click(switchNamed("Купил"));
+    await click(control("Купил"));
+    await settle();
+    expect(dialogElement()?.textContent).toContain("Купил «Наушники»?");
+    expect(actionCalls()).toHaveLength(0);
+
+    await click(dialogControl("Купил"));
     await settle();
 
     const calls = actionCalls();
@@ -480,8 +494,25 @@ describe("деталь желания: действия держателя", () 
       method: "PATCH",
       body: { action: "bought", value: true },
     });
-    expect(switchNamed("Купил")?.getAttribute("aria-checked")).toBe("true");
+    // D-80: отметка ставится один раз — кнопки и переключателя снятия больше нет.
+    expect(control("Купил")).toBeUndefined();
+    expect(switchNamed("Купил")).toBeUndefined();
     expect(text()).toContain("Куплено");
+  });
+
+  it("«Отмена» в подтверждении «Купил» ничего не отправляет", async () => {
+    respond(gift());
+    await mount();
+
+    await click(control("Купил"));
+    await settle();
+    await click(dialogControl("Отмена"));
+    await settle(300);
+
+    expect(dialogElement()).toBeNull();
+    expect(actionCalls()).toHaveLength(0);
+    expect(control("Купил")).toBeDefined();
+    expect(text()).not.toContain("Куплено");
   });
 
   it("двойное нажатие «Купил» не отправляет два запроса", async () => {
@@ -500,26 +531,31 @@ describe("деталь желания: действия держателя", () 
     });
     await mount();
 
-    await click(switchNamed("Купил"));
-    await click(switchNamed("Купил"));
+    await click(control("Купил"));
+    await settle();
+    const confirm = dialogControl("Купил");
+    await click(confirm);
+    await click(confirm);
     expect(actionCalls()).toHaveLength(1);
 
     await act(async () => {
       answer({ ok: true, data: reservationCard({ bought: true }) });
     });
     await settle();
-    expect(switchNamed("Купил")?.getAttribute("aria-checked")).toBe("true");
+    expect(text()).toContain("Куплено");
   });
 
   it("сеть на действии: общий тост, карточка не меняется", async () => {
     respond(gift(), undefined, { ok: false, network: true });
     await mount();
 
-    await click(switchNamed("Купил"));
+    await click(control("Купил"));
+    await settle();
+    await click(dialogControl("Купил"));
     await settle();
 
     expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
-    expect(switchNamed("Купил")?.getAttribute("aria-checked")).toBe("false");
+    expect(control("Купил")).toBeDefined();
     expect(text()).not.toContain("Куплено");
   });
 
@@ -531,7 +567,9 @@ describe("деталь желания: действия держателя", () 
     });
     await mount();
 
-    await click(switchNamed("Купил"));
+    await click(control("Купил"));
+    await settle();
+    await click(dialogControl("Купил"));
     await settle();
 
     expect(text()).toContain("Конфликт данных. Обновите страницу и повторите.");
@@ -630,7 +668,8 @@ describe("деталь желания: действия держателя", () 
     expect(text()).toContain("Подарено");
     expect(control("Продлить до…")).toBeUndefined();
     expect(control("Подарил")).toBeUndefined();
-    expect(switchNamed("Купил")).toBeDefined();
+    expect(control("Купил")).toBeDefined();
+    expect(switchNamed("Купил")).toBeUndefined();
     expect(switchNamed("Показывать другим гостям, что дарю я")).toBeDefined();
     expect(control("Снять бронь")).toBeDefined();
   });
@@ -736,20 +775,24 @@ describe("деталь желания: одно действие за раз", (
     const resolvePending = respondPending();
     await mount();
 
-    await click(switchNamed("Купил"));
+    await click(control("Купил"));
+    await settle();
+    await click(dialogControl("Купил"));
     await settle(10);
     expect(actionCalls()).toHaveLength(1);
     expect(control("Снять бронь")?.getAttribute("aria-disabled")).toBe("true");
 
     await click(control("Снять бронь"));
     await settle(10);
-    expect(dialogElement()).toBeNull();
+    // Подтверждение «Купил» ещё открыто и занято, а снятие не открыло второе окно.
+    expect(dialogElement()?.textContent).toContain("Купил «Наушники»?");
     expect(releaseCalls()).toHaveLength(0);
 
     await act(async () => {
       resolvePending({ ok: true, data: reservationCard({ bought: true }) });
     });
     await settle();
+    expect(dialogElement()).toBeNull();
     expect(control("Снять бронь")?.getAttribute("aria-disabled")).not.toBe("true");
   });
 
@@ -763,7 +806,10 @@ describe("деталь желания: одно действие за раз", (
     await settle(10);
     expect(releaseCalls()).toHaveLength(1);
 
-    await click(switchNamed("Купил"));
+    // D-80: «Купил» — кнопка, и она занята вместе с остальными действиями держателя.
+    const bought = control("Купил");
+    expect(bought?.getAttribute("aria-disabled")).toBe("true");
+    await click(bought);
     await click(control("Продлить до…"));
     await settle(10);
     expect(actionCalls()).toHaveLength(0);
@@ -1086,6 +1132,40 @@ describe("фокус после закрытия слоёв", () => {
 
     expect(dialogElement()).toBeNull();
     expect(document.activeElement).toBe(cta);
+  });
+
+  it("«Купил»: «Отмена» возвращает фокус на «Купил» и ничего не меняет", async () => {
+    respond(gift());
+    await mount();
+
+    const cta = opener("Купил");
+    await click(cta);
+    await settle();
+    expect(dialogElement()).not.toBeNull();
+
+    await click(dialogControl("Отмена"));
+    await settle(300);
+
+    expect(dialogElement()).toBeNull();
+    expect(document.activeElement).toBe(cta);
+    expect(actionCalls()).toHaveLength(0);
+  });
+
+  it("«Подарил»: «Отмена» возвращает фокус на «Подарил» и ничего не меняет", async () => {
+    respond(gift());
+    await mount();
+
+    const cta = opener("Подарил");
+    await click(cta);
+    await settle();
+    expect(dialogElement()).not.toBeNull();
+
+    await click(dialogControl("Отмена"));
+    await settle(300);
+
+    expect(dialogElement()).toBeNull();
+    expect(document.activeElement).toBe(cta);
+    expect(actionCalls()).toHaveLength(0);
   });
 });
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ComponentRef, type ReactNode } from "react";
 import type { PageScrollView } from "./field-scroll.types";
 import { registerPageScroll } from "./field-scroll";
+import { pageScrollStyle } from "./page-scroll-style";
 import { ScrollView, type ScrollViewProps } from "./scroll";
 
 export type PageScrollProps = {
@@ -63,6 +64,7 @@ export function PageScroll({
     <ScrollView
       testID={testID}
       ref={scroller}
+      style={pageScrollStyle}
       onLayout={handleLayout}
       onScroll={onScroll}
       scrollEventThrottle={scrollEventThrottle}

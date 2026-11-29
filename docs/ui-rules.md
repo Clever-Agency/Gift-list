@@ -95,6 +95,7 @@
 - **Не делай:** считать ширину карточки в JS по `ResizeObserver` и раздавать пиксели с дробью; пересчитывать сетку на каждый кадр ресайза.
 - **Почему:** замер отстаёт на кадр, дробные ширины с зазорами дают на доли пикселя больше контейнера, и последняя карточка «мигает» между рядами.
 - **Как проверить:** автотест — при ширине 359–1440 px число рядов не меняется, пока число колонок прежнее; вручную — плавный ресайз без перескока последней карточки.
+- **Реализовано в `apps/mobile/src/ui`:** `CardGridList` — на web `display: grid`, `grid-template-columns` из `CARD_GRID_TEMPLATE` (`packages/ui/src/grid.ts`: `repeat(2, minmax(0, 1fr))` и `repeat(3, …)` от ключа `expanded`), `gap: $grid-gap`, карточка `width="100%"`; телефонный вариант — `card-grid-list.native.tsx`, прежний перенос строки с шириной из `cardGrid`. `useCardGrid` на web отдаёт `"100%"` и ничего не измеряет. `PageScroll` на web ставит `scrollbar-gutter: stable` (`page-scroll-style.ts`, телефонная половина — пустая). То же в `LoadingCards` (скелеты в той же сетке). Тесты: `src/ui/card-grid-list.test.tsx`, `src/ui/use-card-grid.test.tsx`, тесты экранов. Story: `App/CardGridList`.
 - **Пункт ревью:** п. 18.
 
 ## Статусы

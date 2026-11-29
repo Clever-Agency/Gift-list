@@ -121,14 +121,12 @@ export default function MyWishlistScreen() {
   // W12.19: the page gutter is the Tamagui media clause
   // `$page-gutter medium:$page-gutter-lg`, so the browser lays it out with a CSS
   // media query and the phone reads the same theme key.
-  // W12.23: the column count and the card width (`DESIGN.md` → Layout → columns) are
-  // grid math, so on the web they follow the measured content area, not the window:
-  // a classic scrollbar makes the window wider than this section by its own width.
-  // The container is measured before it is painted; until then the hook keeps
-  // `cardGrid(windowWidth, insets)` — the phone's numbers.
+  // D-84 п. 18: the web grid is a CSS grid (`CardGridList`) — the columns are a
+  // media clause and a card fills its cell, so `cardWidth` is `"100%"` and nothing
+  // measures the section. The phone keeps `cardGrid(windowWidth, insets)` numbers.
   // Destructured: React's `refs` lint rule treats an object that holds a ref callback
   // as a ref, and a member read of it during render is an error.
-  const { cardWidth, attachContainer } = useCardGrid();
+  const { cardWidth } = useCardGrid();
   const params = useLocalSearchParams<{ toast?: string }>();
   const [state, setState] = useState<ScreenState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -909,7 +907,6 @@ export default function MyWishlistScreen() {
 
               <YStack
                 testID="wishlist-content"
-                ref={attachContainer}
                 flexGrow={1}
                 paddingTop="$2"
                 paddingBottom="$section-gap"
@@ -1147,7 +1144,7 @@ function ArchiveSection({
   expanded: boolean;
   onToggle: () => void;
   gifts: readonly GiftCard[];
-  cardWidth: number;
+  cardWidth: number | string;
   onOpenMenu: (gift: GiftCard) => void;
 }) {
   const t = useTranslations("app");

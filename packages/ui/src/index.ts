@@ -20,6 +20,7 @@ export {
   type TypographyRole,
 } from "./tokens";
 export { createGiftListConfig, type FontFamilies, type GiftListConfig } from "./config";
+export { CARD_GRID_TEMPLATE, GRID_COLUMNS, gridTemplateColumns } from "./grid";
 export { GiftListProvider, type GiftListProviderProps } from "./provider";
 
 export { Column, PageContainer, Screen, View, XStack, YStack, ZStack } from "./layout";

@@ -4,29 +4,23 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { declarationsFor, findByPaint, paintedSpace, paintedValue } from "@/test/tamagui-css";
-import { observeContentWidth, type SimulatedContent } from "@/test/layout";
-import { cardGrid, cardGridForContent, pageGutter } from "@/ui/card-grid";
+import { pageGutter } from "@/ui/card-grid";
 import { SessionLoadingScreen } from "@/ui/session-loading-screen";
 
 /**
- * W12.15 (the last screen of the per-screen migration W12.12–W12.14): the gutter
- * is the Tamagui media clause `$page-gutter medium:$page-gutter-lg`, so the
- * browser turns it into a CSS media query and the phone uses the same key.
+ * D-84 п. 18: the gutter is the Tamagui media clause `$page-gutter
+ * medium:$page-gutter-lg`, so the browser turns it into a CSS media query and the
+ * phone uses the same key.
  *
  * A form skeleton no longer takes a number: it is `width="100%"` of the column
  * content box, and that box still adds up to the old
- * `min(window, max-form) − 2·gutter`. The wide grid keeps `cardGrid` — its column
- * count is grid math (`DESIGN.md` → Layout → columns), not a CSS breakpoint — so
- * the window width is still read for it, and the grid and the CSS gutter are
- * checked to agree on the same 600 boundary.
+ * `min(window, max-form) − 2·gutter`. The wide skeleton stands in the same CSS grid
+ * as the cards (`LoadingCards`): two columns up to `bp-expanded`, three from it, no
+ * pixel width from JS.
  *
  * Widths come from the CSS Tamagui actually generated (see `@/test/tamagui-css`),
  * not from a browser layout: real rendering on a phone and in a browser is a
  * manual check.
- *
- * W12.23 moved the wide numbers to the measured content area: this DOM never lays
- * anything out, so these tests see the `cardGrid(width)` fallback, and the measured
- * path has its own suite below.
  */
 
 /** The window width the screen sees; `calls` proves the probe hits this mock. */
@@ -70,8 +64,7 @@ vi.mock("react-native-safe-area-context", async () => {
   return {
     SafeAreaView: ({ children }: { children?: React.ReactNode }) =>
       React.createElement("div", null, children),
-    // W12.23: `useCardGrid` subtracts the insets before the first measurement; the
-    // browser mock has no notch, so the grid maths falls back to the plain window.
+    // The browser mock has no notch: the grid reads the window width only.
     useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
   };
 });
@@ -80,8 +73,6 @@ vi.mock("react-native-safe-area-context", async () => {
 
 let root: Root;
 let container: HTMLElement;
-/** W12.23: the content width a browser would report for the column. */
-let measuredLayout: SimulatedContent;
 
 async function mount(element: ReactNode) {
   await act(async () => {
@@ -92,7 +83,6 @@ async function mount(element: ReactNode) {
 beforeEach(() => {
   viewport.width = 1024;
   viewport.calls = 0;
-  measuredLayout = observeContentWidth();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -101,7 +91,6 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
-  measuredLayout.restore();
 });
 
 describe("SessionLoadingScreen", () => {
@@ -111,6 +100,9 @@ describe("SessionLoadingScreen", () => {
     const page = container.querySelector<HTMLElement>('[data-testid="session-loading-page"]');
     expect(page).not.toBeNull();
     expect(getComputedStyle(page as Element).overflowY).toBe("auto");
+    // D-84 п. 18: a stable gutter keeps the column from narrowing when the scrollbar
+    // appears, so the grid never re-flows because of it.
+    expect(page?.getAttribute("style") ?? "").toContain("scrollbar-gutter: stable");
 
     const region = container.querySelector<HTMLElement>('[data-testid="session-loading"]');
     expect(region).not.toBeNull();
@@ -173,9 +165,18 @@ function oldFormCardWidth(width: number): number {
   return Math.max(0, Math.min(width, spacing["max-form"]) - pageGutter(width) * 2);
 }
 
-/** The width the skeleton card is painted with, as a number (`100%` has none). */
-function paintedCardWidth(width: number): number {
-  return Number.parseFloat(paintedValue(card(), "width", width) ?? "");
+/** The number of tracks of a `grid-template-columns` value (`repeat(N, …)`). */
+function columnsOf(element: Element, width: number): number | undefined {
+  const value = paintedValue(element, "grid-template-columns", width);
+  const found = value?.match(/repeat\(\s*(\d+)\s*,/);
+  return found == null ? undefined : Number(found[1]);
+}
+
+/** The live region of the skeleton: on the web it is the CSS grid of the cards. */
+function loadingRegion(): HTMLElement {
+  const node = container.querySelector<HTMLElement>('[data-testid="session-loading"]');
+  expect(node, "область скелетона").not.toBeNull();
+  return node as HTMLElement;
 }
 
 /**
@@ -251,13 +252,15 @@ describe("W12.15: SessionLoadingScreen на медиа-пропсах", () => {
   );
 
   it.each([360, 600, 1024, 1280])(
-    "wide на %ipx: ширина карточки — прежняя формула cardGrid",
+    "wide на %ipx: скелетоны в CSS-сетке карточек, карточка на всю ячейку",
     async (width) => {
       await mountAt(width, "wide");
 
-      // The grid is the one place that still needs the window: the count and the
-      // width of its cards come from `cardGrid`, not from a CSS breakpoint.
-      expect(paintedCardWidth(width)).toBeCloseTo(cardGrid(width).cardWidth, 5);
+      expect(paintedValue(loadingRegion(), "display", width)).toBe("grid");
+      expect(columnsOf(loadingRegion(), width)).toBe(
+        width >= breakpoints.expanded ? 3 : 2,
+      );
+      expect(paintedValue(card(), "width", width)).toBe("100%");
     },
   );
 
@@ -276,13 +279,21 @@ describe("W12.15: SessionLoadingScreen на медиа-пропсах", () => {
     ).toEqual(narrowRules);
   });
 
-  it("контроль: у wide ширина окна до карточки доходит", async () => {
-    await mountAt(360, "wide");
-    const narrowCard = card().className;
+  it("контроль: у wide число колонок меняется на bp-expanded", async () => {
+    await mountAt(breakpoints.expanded - 1, "wide");
+    expect(columnsOf(loadingRegion(), breakpoints.expanded - 1)).toBe(2);
 
-    await remountAt(1280, "wide");
+    await remountAt(breakpoints.expanded, "wide");
+    expect(columnsOf(loadingRegion(), breakpoints.expanded)).toBe(3);
+  });
 
-    expect(card().className).not.toBe(narrowCard);
+  it("форма: один скелетон на всю колонку, а не первая ячейка сетки", async () => {
+    await mountAt(1280, "form");
+
+    expect(paintedValue(loadingRegion(), "grid-template-columns", 1280)).toBe(
+      "minmax(0, 1fr)",
+    );
+    expect(paintedValue(card(), "width", 1280)).toBe("100%");
   });
 
   it("число карточек скелета: одна для формы, три для wide", async () => {
@@ -306,53 +317,39 @@ describe("W12.15: SessionLoadingScreen на медиа-пропсах", () => {
     expect(paintedSpace(region, "gap", 1024)).toBe(spacing["grid-gap"]);
   });
 
-  it.each([breakpoints.medium - 1, breakpoints.medium])(
-    "на границе %ipx сетка и CSS-отступ согласованы: карточка с отступами не шире колонки",
-    async (width) => {
-      await mountAt(width, "wide");
-      const cssGutter = paintedSpace(column(), "padding-inline", width) ?? 0;
+  it("на ширинах 359…1440 число колонок меняется только на bp-expanded", async () => {
+    await mountAt(360, "wide");
+    const rules = declarationsFor(loadingRegion(), "grid-template-columns");
+    const transitions: number[] = [];
 
-      // One and the same 600 boundary in `cardGrid` and in the media clause.
-      expect(cssGutter).toBe(pageGutter(width));
-      expect(paintedCardWidth(width)).toBeCloseTo(cardGrid(width).cardWidth, 5);
+    function columnsAtWidth(width: number): number {
+      let columns = 0;
+      for (const rule of rules) {
+        if (rule.minWidth !== null && width < rule.minWidth) continue;
+        columns = Number(/repeat\(\s*(\d+)\s*,/.exec(rule.value)?.[1] ?? 0);
+      }
+      return columns;
+    }
 
-      const columnWidth = Math.min(width, spacing["max-wide"]);
-      expect(cardGrid(width).cardWidth + cssGutter * 2).toBeLessThanOrEqual(columnWidth);
-    },
-  );
-});
+    let previous = columnsAtWidth(359);
+    for (let width = 360; width <= 1440; width += 1) {
+      const current = columnsAtWidth(width);
+      if (current !== previous) transitions.push(width);
+      previous = current;
+    }
 
-describe("W12.23: широкий скелетон по ширине контента", () => {
-  it("окно 600 px, колонка 537 px: две карточки скелетона, ряд влезает в колонку", async () => {
-    await mountAt(600, "wide");
-    await measuredLayout.measure(537);
-
-    const cssGutter = paintedSpace(column(), "padding-inline", 600) ?? 0;
-    const cardWidth = paintedCardWidth(600);
-
-    expect(cssGutter).toBe(spacing["page-gutter-lg"]);
-    expect(cardWidth).toBeCloseTo(cardGridForContent(537).cardWidth, 5);
-    expect(cardGridForContent(537).columns).toBe(2);
-    // Two cards and the gap fill the 537 px column exactly.
-    expect(cardWidth * 2 + spacing["grid-gap"]).toBeCloseTo(537, 5);
-    expect(cardWidth * 2 + spacing["grid-gap"] + cssGutter * 2).toBe(585);
+    expect(transitions).toEqual([breakpoints.expanded]);
   });
 
-  it.each([
-    { width: 360, content: 328 },
-    { width: 600, content: 552 },
-    { width: 1024, content: 976 },
-    { width: 1280, content: 1072 },
-  ])(
-    "окно $width px без скроллбара, контент $content px: прежние числа",
-    async ({ width, content }) => {
-      await mountAt(width, "wide");
-      await measuredLayout.measure(content);
+  it("на границе bp-medium отступ и сетка согласованы: карточка с отступами не шире колонки", async () => {
+    for (const width of [breakpoints.medium - 1, breakpoints.medium]) {
+      await remountAt(width, "wide");
+      const cssGutter = paintedSpace(column(), "padding-inline", width) ?? 0;
 
-      expect(paintedCardWidth(width)).toBeCloseTo(cardGridForContent(content).cardWidth, 5);
-      // The content area of a window without a scrollbar is the window minus the
-      // gutter, so the measured grid is the numbers `cardGrid` gave before W12.23.
-      expect(paintedCardWidth(width)).toBeCloseTo(cardGrid(width).cardWidth, 5);
-    },
-  );
+      expect(cssGutter).toBe(pageGutter(width));
+      // The skeleton fills its cell; the cell is never wider than the column.
+      expect(paintedValue(card(), "width", width)).toBe("100%");
+      expect(cssGutter * 2).toBeLessThanOrEqual(Math.min(width, spacing["max-wide"]));
+    }
+  });
 });

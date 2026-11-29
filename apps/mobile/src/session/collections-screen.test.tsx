@@ -57,11 +57,11 @@ vi.mock("react-native-safe-area-context", async function safeArea() {
   };
 });
 
-// The measured grid needs a layout; a card width is enough for the card content.
+// D-84 п. 18: the web grid is a CSS grid, so a card fills its cell (`"100%"`).
 vi.mock("@/ui/use-card-grid", function cardGrid() {
   return {
     useCardGrid: function useCardGrid() {
-      return { columns: 2, cardWidth: 160, attachContainer: function attach() {} };
+      return { cardWidth: "100%" };
     },
   };
 });

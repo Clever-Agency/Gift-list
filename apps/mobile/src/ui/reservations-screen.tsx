@@ -89,9 +89,8 @@ export function ReservationsScreen({
   const tGift = useTranslations("app.gift");
   const common = useTranslations("common");
   const brand = getBrandName();
-  // W12.23: the browser measures the column the cards stand in, so a classic
-  // scrollbar cannot push the right column past the gutter (`DESIGN.md` → Layout).
-  const { cardWidth, attachContainer } = useCardGrid();
+  // D-84 п. 18: the web grid is CSS grid, so a card fills its cell.
+  const { cardWidth } = useCardGrid();
 
   let content: ReactNode;
   if (state.status === "loading") {
@@ -195,7 +194,6 @@ export function ReservationsScreen({
               </XStack>
               <YStack
                 testID="reservations-content"
-                ref={attachContainer}
                 paddingTop="$2"
                 paddingBottom="$section-gap"
                 gap="$grid-gap"

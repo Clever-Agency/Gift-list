@@ -30,7 +30,8 @@ export function PublicGiftCard({
   listToken,
 }: {
   gift: GiftCardData;
-  width: number;
+  /** Pixels on the phone, the grid cell on the web (`useCardGrid`). */
+  width: number | string;
   /** When set, the page and «Куплю сам» return here with `?reserve=` after auth. */
   listToken?: string;
 }) {

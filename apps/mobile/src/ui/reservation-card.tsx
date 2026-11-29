@@ -48,7 +48,7 @@ export type ReservationCardProps = {
   menuExpanded?: boolean;
   /** «Продлить до…», so the screen's dialog can return focus to it. */
   extendRef?: (node: FocusTarget | null) => void;
-  /** The card width: the «Мои брони» grid passes the measured column (`useCardGrid`). */
+  /** The card width: the grid passes the column in pixels or the cell (`"100%"`). */
   width?: number | string;
   testID?: string;
 };

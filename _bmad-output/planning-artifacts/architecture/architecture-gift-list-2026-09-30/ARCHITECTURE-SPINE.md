@@ -580,7 +580,7 @@ flowchart TB
 | Бронь: отметки | `bought` только `false → true`, `given` необратим; автоснятие cron — не отмена отметки (AD-8, AD-9) |
 | Правила интерфейса | `docs/ui-rules.md` — обязательный документ UI-задач и ревью; компонент меняется вместе со stories (AD-34) |
 | Фон | Декоративный `StarfieldBackground` в каркасе страницы `Screen`: общее ядро + веб-половина `.tsx` / `.native.tsx`, `pointer-events: none`, пауза в фоне, неподвижность при reduced motion, формы — `subtle`, админка — `starfield={false}` (AD-2, П10) |
-| Карточка брони | `titleSnapshot`, `ownerNick`, `dueAt`, `phase`, `bought`, `holderVisibleToOthers`, `priceAmount` (текущая цена), `priceCurrency`, `photoUrl` (null до фото), `canOpenGift` (AD-12) |
+| Карточка брони | `titleSnapshot`, `ownerNick`, `dueAt`, `phase`, `bought`, `holderVisibleToOthers`, `description` (текущее описание, `null` без доступа), `priceAmount` (текущая цена), `priceCurrency`, `photoUrl` (null до фото), `canOpenGift` (AD-12) |
 
 ## Stack
 

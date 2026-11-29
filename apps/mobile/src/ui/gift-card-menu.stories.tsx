@@ -86,6 +86,64 @@ export const ReservationMenu: Story = {
   },
 };
 
+/** После «Купил»: пункта «Купил» в меню нет, на карточке — чип «Куплено» (D-80). */
+export const ReservationMenuBought: Story = {
+  tags: ["!dev"],
+  args: {
+    title: "Плед из шерсти мериноса",
+    actions: [
+      { key: "given", label: "Подарил", onPress: noop },
+      { key: "extend", label: "Продлить до…", onPress: noop },
+      {
+        key: "visibility",
+        kind: "switch",
+        label: "Показывать другим гостям, что дарю я",
+        checked: false,
+        onChange: noop,
+      },
+    ],
+  },
+};
+
+/** `GIVEN`: «Подарил» и продления нет — остаются «Купил» и видимость (Story 5.7/5.9). */
+export const ReservationMenuGiven: Story = {
+  tags: ["!dev"],
+  args: {
+    title: "Плед из шерсти мериноса",
+    actions: [
+      { key: "bought", label: "Купил", onPress: noop },
+      {
+        key: "visibility",
+        kind: "switch",
+        label: "Показывать другим гостям, что дарю я",
+        checked: true,
+        onChange: noop,
+      },
+    ],
+  },
+};
+
+/** Запрос карточки в полёте: пункты и переключатель заняты, меню не обещает нажатия. */
+export const ReservationMenuBusy: Story = {
+  tags: ["!dev"],
+  args: {
+    title: "Плед из шерсти мериноса",
+    actions: [
+      { key: "bought", label: "Купил", onPress: noop, disabled: true },
+      { key: "given", label: "Подарил", onPress: noop, disabled: true },
+      { key: "extend", label: "Продлить до…", onPress: noop, disabled: true },
+      {
+        key: "visibility",
+        kind: "switch",
+        label: "Показывать другим гостям, что дарю я",
+        checked: true,
+        onChange: noop,
+        disabled: true,
+      },
+    ],
+  },
+};
+
 /** Длинное название желания на 360 px: заголовок слоя переносится. */
 export const NarrowLongTitle: Story = {
   tags: ["!dev"],

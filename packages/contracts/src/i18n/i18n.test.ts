@@ -456,8 +456,8 @@ describe("closing copy", () => {
 /**
  * Story 5.5: «Мои брони» — экран держателя. Тексты из epics (Story 5.5),
  * EXPERIENCE (Empty states, Reservation actions, Подписи брони) и DESIGN
- * (ReservationCard), дословно. Три строки новых, без утверждения в UX:
- * `pageTitle`, `loading`, `openGift` (Open Questions спеки 5.5, п. 5).
+ * (ReservationCard), дословно. Две строки новых, без утверждения в UX:
+ * `pageTitle` и `loading` (Open Questions спеки 5.5, п. 5).
  */
 describe("reservation copy", () => {
   it("keeps the card, empty and action texts verbatim and not empty", () => {
@@ -470,7 +470,6 @@ describe("reservation copy", () => {
     expect(reservations.emptyText).toBe(
       "Нажмите «Куплю сам» у желания друга — бронь появится здесь.",
     );
-    expect(reservations.openGift).toBe("Открыть желание «{title}»");
     expect(reservations.owner).toBe("для @{nick}");
     expect(reservations.due).toBe("до {date}");
     expect(reservations.bought).toBe("Купил");
@@ -507,9 +506,6 @@ describe("reservation copy", () => {
 
     expect(reservations.due.replace("{date}", "08.12")).toBe("до 08.12");
     expect(reservations.owner.replace("{nick}", "anna")).toBe("для @anna");
-    expect(reservations.openGift.replace("{title}", "Наушники")).toBe(
-      "Открыть желание «Наушники»",
-    );
     expect(reservations.extendCaption.replace("{max}", "20.12.2026")).toBe(
       "Не позже 20.12.2026",
     );
@@ -522,12 +518,11 @@ describe("reservation copy", () => {
   });
 
   /** New texts of 5.5 that no source in epics/EXPERIENCE/DESIGN approved. */
-  it("marks the three new texts of Story 5.5", () => {
+  it("marks the two new texts of Story 5.5", () => {
     const reservations = getMessages("ru").app.reservations;
 
     expect(reservations.pageTitle.endsWith("{brand}")).toBe(true);
     expect(reservations.loading).toBe("Загружаем брони");
-    expect(reservations.openGift).toContain("«{title}»");
   });
 
   /**

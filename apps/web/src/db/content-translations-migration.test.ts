@@ -9,7 +9,7 @@ function readMigration(): string {
   return readFileSync(
     new URL(`./migrations/${MIGRATION_NAME}/migration.sql`, import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
 }
 
 /**

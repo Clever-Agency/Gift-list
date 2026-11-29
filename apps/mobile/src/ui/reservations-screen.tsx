@@ -44,7 +44,7 @@ export type ReservationsScreenProps = {
    */
   onBack?: () => void;
   onOpenGift: (card: ReservationCardData) => void;
-  /** Opens the ⋮ menu of the card: «Купил», «Подарил», «Продлить», видимость. */
+  /** Opens the ⋮ menu of the card: «Купил», «Подарил», «Продлить до…», видимость. */
   onMenu: (card: ReservationCardData) => void;
   /** «Снять бронь» — the one visible action of the card; the confirm belongs to the screen. */
   onRelease: (card: ReservationCardData) => void;

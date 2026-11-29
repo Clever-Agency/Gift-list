@@ -54,6 +54,15 @@
     "expired": "Сессия закончилась, войдите снова",
     "accountDeleted": "Аккаунт удалён"
   },
+  "community": {
+    "navLabel": "Разделы сообщества",
+    "pageTitle": "{title} — {brand}",
+    "friends": "Друзья",
+    "following": "Я подписан",
+    "followers": "Мои подписчики",
+    "requests": "Запросы",
+    "search": "Поиск"
+  },
   "nav": {
     "sections": "Разделы",
     "home": "Главная",

@@ -212,6 +212,33 @@ describe("support link copy", () => {
  * множественного числа badge — новые, без утверждения в UX (Open Questions 6.2,
  * п. 13). Шаблон badge повторяет «Сообщество, N запроса».
  */
+/**
+ * CLE-153/П5.1, D-68, D-81: подписи страниц «Сообщества» — дословно из
+ * `EXPERIENCE.md` → «Сообщество» и `DESIGN.md` → NavTabs. Счётчик `(N)` в
+ * каталог не входит: его дорисовывает `NavTabs` справа от подписи.
+ */
+describe("community section copy", () => {
+  it("names the five pages and the row label verbatim", () => {
+    expect(getMessages("ru").app.community).toEqual({
+      navLabel: "Разделы сообщества",
+      pageTitle: "{title} — {brand}",
+      friends: "Друзья",
+      following: "Я подписан",
+      followers: "Мои подписчики",
+      requests: "Запросы",
+      search: "Поиск",
+    });
+  });
+
+  it("builds a page title from the page name and the brand", () => {
+    const community = getMessages("ru").app.community;
+
+    expect(community.pageTitle.replace("{title}", community.following).replace("{brand}", PRODUCT_NAME)).toBe(
+      `Я подписан — ${PRODUCT_NAME}`,
+    );
+  });
+});
+
 describe("navigation copy", () => {
   /** The ICU plural of the catalog, resolved the way next-intl does for Russian. */
   function communityBadge(count: number): string {

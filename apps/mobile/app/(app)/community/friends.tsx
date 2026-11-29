@@ -44,6 +44,8 @@ import { acceptFriendInvite, rejectFriendInvite, sendFriendInvite } from "@/api/
 import { subscribeToNick, unsubscribeFromNick } from "@/api/subscription";
 import { NotificationBell } from "@/ui/notification-bell";
 import { getBrandName } from "@/config/env";
+import { CommunityNav } from "@/community/community-nav";
+import type { CommunityCounts, CommunitySectionKey } from "@/community/sections";
 import { appendCirclePage, focusNeighbour, isNearListEnd } from "@/friends/circle-list";
 import { findContactsRoute } from "@/friends/find-contacts-route";
 import {
@@ -114,13 +116,23 @@ type FailedRequest =
   | Exclude<ClientResult<unknown>, { ok: true }>;
 
 /**
- * «Друзья» `/community/friends` (Story 4.3, EXPERIENCE «Друзья»; the address is
- * Story 6.9 / CLE-152/П4.6): the session gate is the same as on search and
+ * «Друзья» `/community/friends` (Story 4.3, EXPERIENCE «Сообщество»; the address
+ * is Story 6.9 / CLE-152/П4.6): the session gate is the same as on search and
  * settings. An anonymous visitor leaves for login with a return here; the lists
  * start only after `/me` answers, so the screen never reads as a stranger. The
  * old `/friends` tab now redirects here.
+ *
+ * CLE-153/П5.1: the same screen answers the five addresses of the section until
+ * П5.3–П5.5 split it into pages — `section` picks the list and the current link
+ * of `CommunityNav`. `/community/following` and `/community/followers` open the
+ * subscriptions list on their own half; `/community/requests` opens the requests.
  */
-export default function FriendsScreen() {
+export type FriendsScreenProps = {
+  /** The page of the section this address shows. */
+  section?: CommunitySectionKey;
+};
+
+export default function FriendsScreen({ section = "friends" }: FriendsScreenProps = {}) {
   const auth = useAuth();
   const [sessionExpired, setSessionExpired] = useState(false);
 
@@ -131,12 +143,12 @@ export default function FriendsScreen() {
         router.replace({
           pathname: "/login",
           params: sessionExpired
-            ? { next: "/community/friends", reason: "session_expired" }
-            : { next: "/community/friends" },
+            ? { next: `/community/${section}`, reason: "session_expired" }
+            : { next: `/community/${section}` },
         });
       }
     },
-    [auth.state.status, sessionExpired],
+    [auth.state.status, sessionExpired, section],
   );
 
   function handleSessionExpired(expired: boolean) {
@@ -149,19 +161,28 @@ export default function FriendsScreen() {
 
   if (auth.state.status !== "ready") return <SessionLoadingScreen />;
 
-  return <FriendsContent user={auth.state.user} onSessionExpired={handleSessionExpired} />;
+  return (
+    <FriendsContent
+      user={auth.state.user}
+      section={section}
+      onSessionExpired={handleSessionExpired}
+    />
+  );
 }
 
 FriendsScreen.displayName = "FriendsScreen";
 
 function FriendsContent({
   user,
+  section,
   onSessionExpired,
 }: {
   user: Me;
+  section: CommunitySectionKey;
   onSessionExpired: (expired: boolean) => void;
 }) {
   const app = useTranslations("app");
+  const community = useTranslations("app.community");
   const friends = useTranslations("app.friends");
   const profile = useTranslations("app.profile");
   const common = useTranslations("common");
@@ -176,7 +197,13 @@ function FriendsContent({
   // accessor keeps the screen mountable without the shell (unit tests).
   const inviteBadge = useInviteBadgeOptional();
 
-  const [tab, setTab] = useState<TabKey>("friends");
+  // П5.1: the address picks the list. «Я подписан» and «Мои подписчики» open the
+  // subscriptions list on their own half; П5.4 gives each half its own page.
+  const fixedView: SubscriptionView | null =
+    section === "following" ? "subscribed" : section === "followers" ? "subscribers" : null;
+  const [tab, setTab] = useState<TabKey>(
+    section === "requests" ? "requests" : section === "friends" ? "friends" : "subscriptions",
+  );
   const [toast, setToast] = useState<ToastState | null>(null);
 
   // Friends: the pinned search field, its debounced answer and the pages.
@@ -189,8 +216,9 @@ function FriendsContent({
   const allFriendsTotal = useRef<number | null>(null);
 
   // Subscriptions: two lists, each with its own count and cursor.
-  const [subscriptionView, setSubscriptionView] =
-    useState<SubscriptionView>(DEFAULT_SUBSCRIPTION_VIEW);
+  const [subscriptionView, setSubscriptionView] = useState<SubscriptionView>(
+    fixedView ?? DEFAULT_SUBSCRIPTION_VIEW,
+  );
   const [subscribedList, setSubscribedList] = useState<PageState>({ status: "idle" });
   const [subscribersList, setSubscribersList] = useState<PageState>({ status: "idle" });
   const subscribedRequest = useRef(0);
@@ -384,9 +412,12 @@ function FriendsContent({
   }
 
   // The switch is remembered per person: a device shared by two accounts does not
-  // hand one of them the other's choice.
+  // hand one of them the other's choice. A section page keeps its own half: the
+  // address says «Я подписан» or «Мои подписчики», so a stored choice does not
+  // move it (П5.1; П5.4 gives each half a page of its own).
   useEffect(
     function restoreSubscriptionView() {
+      if (fixedView !== null) return;
       let live = true;
       void readSubscriptionView(user.nick).then(function applyStoredView(stored) {
         if (live && stored !== null) setSubscriptionView(stored);
@@ -395,26 +426,26 @@ function FriendsContent({
         live = false;
       };
     },
-    [user.nick],
+    [user.nick, fixedView],
   );
 
   // The two subscription lists load together on the first visit: both segment
-  // labels carry their full counts (`EXPERIENCE.md` → Followers). An `idle` half
-  // renders as skeletons, so the effect only starts the reads.
+  // labels carry their full counts (`EXPERIENCE.md` → Followers), and the section
+  // row above every page counts «Я подписан (N)» and «Мои подписчики (N)» (П5.1).
+  // An `idle` half renders as skeletons, so the effect only starts the reads.
   useEffect(
     function loadSubscriptionLists() {
-      if (tab !== "subscriptions") return;
       if (subscribedList.status === "idle") {
         void loadSubscribed(++subscribedRequest.current);
       }
       if (subscribersList.status === "idle") {
         void loadSubscribers(++subscribersRequest.current);
       }
-      // The request helpers read the latest auth callbacks; the tab and the idle
-      // halves are the triggers.
+      // The request helpers read the latest auth callbacks; the idle halves are
+      // the triggers.
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tab, subscribedList.status, subscribersList.status],
+    [subscribedList.status, subscribersList.status],
   );
 
   function changeTab(next: TabKey) {
@@ -1108,11 +1139,29 @@ function FriendsContent({
   const badge =
     invites.status === "ready" && invites.incomingCount > 0 ? invites.incomingCount : undefined;
 
+  // П5.1: the counters of the section row come from the lists this screen already
+  // reads — no second read of the circle. A list that has not answered yet has no
+  // count, so the row never shows a guess as zero.
+  const counts: CommunityCounts = {
+    friends:
+      allFriendsTotal.current ??
+      (friendsList.status === "ready" ? friendsList.total : undefined),
+    following: subscribedList.status === "ready" ? subscribedList.total : undefined,
+    followers: subscribersList.status === "ready" ? subscribersList.total : undefined,
+    requests: invites.status === "ready" ? invites.incomingCount : undefined,
+  };
+
+  // The page title names the page, not the section: «Я подписан — WishMoon».
+  const pageTitle =
+    section === "friends"
+      ? friends("pageTitle", { brand })
+      : community("pageTitle", { title: community(section), brand });
+
   return (
     <Screen>
       {/* A tab root: the bottom bar holds the home indicator (spec 6.2). */}
       <SafeArea>
-        <Stack.Screen options={{ title: friends("pageTitle", { brand }) }} />
+        <Stack.Screen options={{ title: pageTitle }} />
         <PageScroll
           testID="friends-page"
           keyboardShouldPersistTaps="handled"
@@ -1133,8 +1182,8 @@ function FriendsContent({
                     {common("brandName", { brand })}
                   </Text>
                   {/*
-                    D-51: no visible page title over the tabs. The `h1` stays for the
-                    screen reader only and keeps the focus target of «Куда уходит фокус».
+                    D-51: no visible page title over the sections. The `h1` stays for
+                    the screen reader only and keeps the focus target of «Куда уходит фокус».
                   */}
                   <View
                     ref={headingNode as never}
@@ -1148,11 +1197,17 @@ function FriendsContent({
                     opacity={0}
                     pointerEvents="none"
                   >
-                    <Heading level={1}>{friends("title")}</Heading>
+                    <Heading level={1}>
+                      {section === "friends" ? friends("title") : community(section)}
+                    </Heading>
                   </View>
                   <XStack justifyContent="flex-end" alignItems="center">
                     <NotificationBell />
                   </XStack>
+                  {/* П5.1: the section row of five addresses with their counters. The
+                      old segments stay inside the page until П5.3–П5.5 move each list
+                      to its own page; then this `SegmentTabs` row goes away. */}
+                  <CommunityNav active={section} counts={counts} />
                   <SegmentTabs
                     label={friends("tabs.label")}
                     value={tab}

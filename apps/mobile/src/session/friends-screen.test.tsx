@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { subscriptionViewKey } from "@/friends/subscription-view.types";
 import { InviteBadgeProvider } from "@/navigation/invite-badge";
 import { AuthProvider } from "@/session/auth-context";
+import FollowersScreen from "../../app/(app)/community/followers";
+import FollowingScreen from "../../app/(app)/community/following";
 import FriendsScreen from "../../app/(app)/community/friends";
+import RequestsScreen from "../../app/(app)/community/requests";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 const circle = vi.hoisted(() => ({
@@ -250,10 +253,15 @@ async function settle(ms = 0) {
 }
 
 async function mount() {
+  await mountScreen(FriendsScreen);
+}
+
+/** One page of the section mounted under the session gate, like the app does. */
+async function mountScreen(Screen: () => ReactElement | null) {
   await act(async () => {
     root.render(
       <AuthProvider>
-        <FriendsScreen />
+        <Screen />
       </AuthProvider>,
     );
   });
@@ -1086,5 +1094,100 @@ describe("друзья: блокировка (Story 4.5)", () => {
     expect(testId("friends-row-gleb")).toBeNull();
     expect(text()).toContain("Глеб заблокирован");
     expect(invites.acceptFriendInvite).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * CLE-153/П5.1: «Сообщество» — пять страниц со своими адресами. Каждая страница
+ * показывает строку ссылок-разделов, отмечает себя в ней и подписывает свой `h1`;
+ * счётчики строки берутся из уже прочитанных списков, а не из второго запроса.
+ */
+describe("разделы сообщества: адрес, заголовок и счётчики (П5.1)", () => {
+  function navLink(href: string): HTMLElement {
+    const nav = testId("community-nav");
+    expect(nav, "строка ссылок-разделов «Сообщества»").not.toBeNull();
+    const node = nav?.querySelector<HTMLElement>(`a[href="${href}"]`);
+    expect(node, `пункт «${href}»`).not.toBeNull();
+    return node as HTMLElement;
+  }
+
+  function pageTitle(): string {
+    return document.querySelector<HTMLElement>('[role="heading"][aria-level="1"]')?.textContent ?? "";
+  }
+
+  it("«Друзья» — своя страница, свой h1 и все пять ссылок", async () => {
+    signedIn();
+    await mount();
+
+    expect(pageTitle()).toBe("Друзья");
+    expect(navLink("/community/friends").getAttribute("aria-current")).toBe("page");
+  });
+
+  it("«Я подписан» — адрес и заголовок страницы, подписки открыты на своей половине", async () => {
+    signedIn();
+    circle.fetchSubscriptions.mockResolvedValue(page([alena]));
+    await mountScreen(FollowingScreen);
+
+    expect(pageTitle()).toBe("Я подписан");
+    expect(navLink("/community/following").getAttribute("aria-current")).toBe("page");
+    expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(text()).toContain("Алёна");
+  });
+
+  it("«Мои подписчики» — адрес и заголовок страницы", async () => {
+    signedIn();
+    circle.fetchSubscribers.mockResolvedValue(page([oleg]));
+    await mountScreen(FollowersScreen);
+
+    expect(pageTitle()).toBe("Мои подписчики");
+    expect(navLink("/community/followers").getAttribute("aria-current")).toBe("page");
+  });
+
+  it("«Запросы» — адрес, заголовок и входящие первыми", async () => {
+    signedIn();
+    circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], [ivan]));
+    await mountScreen(RequestsScreen);
+
+    expect(pageTitle()).toBe("Запросы");
+    expect(navLink("/community/requests").getAttribute("aria-current")).toBe("page");
+    expect(text()).toContain("Входящие");
+  });
+
+  it("счётчики строки — из прочитанных списков, у «Поиска» числа нет", async () => {
+    signedIn();
+    circle.fetchFriends.mockResolvedValue(page([fedor, alena], { total: 7 }));
+    circle.fetchSubscriptions.mockResolvedValue(page([alena], { total: 2 }));
+    circle.fetchSubscribers.mockResolvedValue(page([oleg], { total: 1 }));
+    circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], [], 4));
+    await mount();
+
+    expect(navLink("/community/friends").textContent).toBe("Друзья(7)");
+    expect(navLink("/community/following").textContent).toBe("Я подписан(2)");
+    expect(navLink("/community/followers").textContent).toBe("Мои подписчики(1)");
+    expect(navLink("/community/requests").textContent).toBe("Запросы(4)");
+    expect(navLink("/community/search").textContent).toBe("Поиск");
+  });
+
+  it("пока списки не ответили, счётчиков нет, а не ноль", async () => {
+    signedIn();
+    circle.fetchFriends.mockReturnValue(new Promise(() => {}));
+    circle.fetchSubscriptions.mockReturnValue(new Promise(() => {}));
+    circle.fetchSubscribers.mockReturnValue(new Promise(() => {}));
+    circle.fetchInvites.mockReturnValue(new Promise(() => {}));
+    await mount();
+
+    expect(navLink("/community/friends").children).toHaveLength(1);
+    expect(navLink("/community/following").children).toHaveLength(1);
+    expect(navLink("/community/requests").children).toHaveLength(1);
+  });
+
+  it("аноним с нового адреса уходит на вход с возвратом на этот адрес", async () => {
+    api.apiRequest.mockResolvedValue({ ok: false, code: "UNAUTHENTICATED", message: "" });
+    await mountScreen(RequestsScreen);
+
+    expect(navigation.replace).toHaveBeenCalledWith({
+      pathname: "/login",
+      params: { next: "/community/requests" },
+    });
   });
 });

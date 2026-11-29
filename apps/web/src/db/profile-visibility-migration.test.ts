@@ -43,10 +43,13 @@ describe("profile visibility migration (Story 7.7, AD-7, AD-29)", () => {
     expect(sql).not.toMatch(/\bDROP\s+COLUMN\b/i);
   });
 
-  it("backfills the old switch: true becomes FRIENDS, false becomes NOBODY", () => {
-    expect(sql).toMatch(/UPDATE "User"\s+SET "profileVisibility" = CASE/);
-    expect(sql).toContain('WHEN "profileVisibleToFriends" THEN \'FRIENDS\'::"ProfileVisibility"');
-    expect(sql).toContain('ELSE \'NOBODY\'::"ProfileVisibility"');
+  it("backfills only the switched-off accounts: false becomes NOBODY, true stays FRIENDS", () => {
+    // The added column already defaults to FRIENDS, so a row with the switch on
+    // needs no write and keeps its xmin. Only the switched-off rows are updated.
+    expect(sql).toMatch(
+      /UPDATE "User"\s+SET "profileVisibility" = 'NOBODY'::"ProfileVisibility"\s+WHERE "profileVisibleToFriends" = false/,
+    );
+    expect(sql).not.toContain("CASE");
   });
 
   it("refuses a year before 1900 and a year after the current one", () => {

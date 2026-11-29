@@ -16,7 +16,10 @@
  * old `profileVisibleToFriends` switch set to true and false, and only then
  * applies the new migration. It asserts the backfill, the `FRIENDS` default for
  * a new account, the year CHECK (1899 and next year refused, 1900, the current
- * year and null accepted) and that the old column is still there.
+ * year and null accepted) and that the old column is still there. It also keeps
+ * the backfill honest about untouched rows: an account that kept the switch on
+ * already has FRIENDS from the column default, so the migration must not write
+ * to it — its `xmin` stays the same (the search suite relies on that too).
  *
  * Required process-local environment (PowerShell example, no `.env` edit):
  *
@@ -74,6 +77,8 @@ let serverEncoding = "";
 const evidence: string[] = [];
 let visibleUserId = "";
 let hiddenUserId = "";
+let visibleVersionBefore = "";
+let hiddenVersionBefore = "";
 
 function record(line: string): void {
   evidence.push(`- ${line}`);
@@ -184,6 +189,19 @@ async function readVisibility(id: string): Promise<string> {
   return result.rows[0]?.profileVisibility ?? "";
 }
 
+/**
+ * `xmin` is the transaction that last wrote the row. A migration that rewrites
+ * a row that already holds the right value bumps it, so comparing the value
+ * before and after the deploy shows whether the row was written at all.
+ */
+async function readVersion(id: string): Promise<string> {
+  const result = await client.query<{ version: string }>(
+    `SELECT xmin::text AS version FROM "User" WHERE "id" = $1`,
+    [id],
+  );
+  return result.rows[0]?.version ?? "";
+}
+
 async function expectPostgresError(
   sql: string,
   values: readonly unknown[],
@@ -292,10 +310,12 @@ describe.sequential("profile visibility migration (Story 7.7, AD-7, AD-29)", () 
 
     visibleUserId = await insertLegacyUser(true);
     hiddenUserId = await insertLegacyUser(false);
+    visibleVersionBefore = await readVersion(visibleUserId);
+    hiddenVersionBefore = await readVersion(hiddenUserId);
     record("legacy rows inserted: profileVisibleToFriends true and false");
   });
 
-  it("creates the enum and the columns, and backfills true → FRIENDS, false → NOBODY", async () => {
+  it("creates the enum and the columns, and backfills only the switched-off accounts", async () => {
     cpSync(
       join(MIGRATIONS_DIR, MIGRATION_NAME),
       join(tempMigrations, MIGRATION_NAME),
@@ -318,6 +338,13 @@ describe.sequential("profile visibility migration (Story 7.7, AD-7, AD-29)", () 
     expect(await readVisibility(visibleUserId)).toBe("FRIENDS");
     expect(await readVisibility(hiddenUserId)).toBe("NOBODY");
     record("backfill: profileVisibleToFriends=true → FRIENDS, false → NOBODY");
+
+    // The switch was on: the value comes from the column default, so the
+    // backfill must not have written the row at all.
+    expect(await readVersion(visibleUserId)).toBe(visibleVersionBefore);
+    // The switch was off: this row is exactly the one the backfill updates.
+    expect(await readVersion(hiddenUserId)).not.toBe(hiddenVersionBefore);
+    record("backfill: the row with the switch on was not rewritten (same xmin), the switched-off one was");
 
     const column = await client.query<{ is_nullable: string; column_default: string | null }>(
       `SELECT is_nullable, column_default

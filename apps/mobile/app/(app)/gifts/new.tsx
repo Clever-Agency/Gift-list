@@ -75,8 +75,9 @@ type GiftSourceState =
  * a collection (`from=collection-item:<id>` + `collectionId`) or a wish
  * (`from=gift:<id>`). The source is read through the same API the viewer already
  * sees and the values are handed to the form once, before it mounts. A source
- * that vanished, a draft or a broken link opens the form empty and silently
- * (`EXPERIENCE.md` → Flow 19); extra tags are dropped with a visible hint.
+ * that vanished, a draft or a broken link opens the form empty with a muted line
+ * saying the prefill failed (`EXPERIENCE.md` → Flow 19); extra tags are dropped
+ * with a visible hint.
  */
 export default function NewGiftScreen() {
   const t = useTranslations("app");
@@ -331,6 +332,18 @@ export default function NewGiftScreen() {
                   </Text>
                 ) : (
                   <YStack flexGrow={1} gap="$2">
+                    {prefill.status === "unavailable" ? (
+                      // Flow 19: the source is gone or unreadable. The form still
+                      // opens empty, but says why it is not prefilled — a silent
+                      // empty form reads as a broken heart.
+                      <Text
+                        kind="body-sm"
+                        tone="muted"
+                        testID="gift-source-unavailable"
+                      >
+                        {giftForm("sourceUnavailable")}
+                      </Text>
+                    ) : null}
                     {prefill.status === "ready" && prefill.tagsTrimmed ? (
                       // D-75 / rule 8: the source had more tags than a wish may hold.
                       <Text

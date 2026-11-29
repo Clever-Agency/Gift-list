@@ -767,6 +767,7 @@ describe("новое желание: предзаполнение из исто�
     expect(field("Цена (необязательно)").value).toBe("25");
     expect(text()).toContain("мечта");
     expect(container.querySelector('[data-testid="gift-source-tags-trimmed"]')).toBeNull();
+    expect(container.querySelector('[data-testid="gift-source-unavailable"]')).toBeNull();
   });
 
   it("чужое желание: источник читается тем же ответом, который видит зритель", async () => {
@@ -843,7 +844,7 @@ describe("новое желание: предзаполнение из исто�
     expect(container.querySelector('input[aria-label="Название"]')).toBeNull();
   });
 
-  it("источник стал недоступен: форма открывается пустой, без ошибки", async () => {
+  it("источник стал недоступен: строка-подсказка над пустой формой, сохранение обычное", async () => {
     route.params = { from: "collection-item:i1", collectionId: "c1" };
     api.apiRequest.mockImplementation((requestPath: string) =>
       Promise.resolve(
@@ -854,9 +855,25 @@ describe("новое желание: предзаполнение из исто�
     );
     await mount();
 
+    const hint = container.querySelector('[data-testid="gift-source-unavailable"]');
+    expect(hint?.textContent).toBe("Не удалось подтянуть данные — заполните вручную");
     expect(field("Название").value).toBe("");
-    expect(text()).not.toContain("Не получилось взять");
     expect(container.querySelector('[data-testid="gift-source-loading"]')).toBeNull();
+    expect(text()).not.toContain("Не получилось взять");
+
+    // Flow 19: the form stays a plain create form and saves as usual.
+    gifts.createGift.mockResolvedValue({ ok: true, gift: created });
+    await type("Название", "Наушники");
+    await press("Добавить желание");
+
+    expect(gifts.createGift).toHaveBeenCalledTimes(1);
+    expect(gifts.createGift).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Наушники" }),
+    );
+    expect(navigation.dismissTo).toHaveBeenCalledWith({
+      pathname: "/",
+      params: { toast: "gift_created" },
+    });
   });
 
   it("адрес без подборки: идею не читает и открывает пустую форму", async () => {
@@ -868,6 +885,14 @@ describe("новое желание: предзаполнение из исто�
       "/api/v1/collections/c1/items/i1",
     );
     expect(field("Название").value).toBe("");
+    expect(container.querySelector('[data-testid="gift-source-unavailable"]')).not.toBeNull();
+  });
+
+  it("без источника формы строка о недоступном источнике не появляется", async () => {
+    signedIn();
+    await mount();
+
+    expect(container.querySelector('[data-testid="gift-source-unavailable"]')).toBeNull();
   });
 
   it("аноним возвращается после входа к тому же источнику", async () => {

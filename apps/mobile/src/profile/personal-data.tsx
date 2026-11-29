@@ -1,9 +1,10 @@
 import {
   ABOUT_MAX,
+  BIRTH_YEAR_MIN,
   COUNTRY_CODES,
   DISPLAY_NAME_MAX,
   NICK_MAX,
-  isValidBirthDate,
+  latestBirthYear,
   nickIssue,
   type Gender,
   type Me,
@@ -12,6 +13,7 @@ import {
 } from "@gift-list/contracts";
 import {
   Avatar,
+  BirthdayPicker,
   Button,
   Choice,
   ChoiceList,
@@ -19,8 +21,8 @@ import {
   Heading,
   Switch,
   Text,
-  XStack,
   YStack,
+  type BirthdayValue,
 } from "@gift-list/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
@@ -29,7 +31,7 @@ import { getMyProfile, updateMyProfile, updateName, updateNick } from "@/api/me"
 import { EmailChangeSection } from "@/profile/email-change";
 import { useAuth } from "@/session/auth-context";
 import { formIssue, mutationErrorMessage, nickErrorText, nickFieldText } from "@/session/form-issue";
-import { MONTH_DAYS, dayOptions, monthOptions } from "@/ui/date-options";
+import { monthOptions } from "@/ui/date-options";
 import { OptionField, type PickerOption } from "@/ui/option-field";
 import { TextField } from "@/ui/text-field";
 
@@ -422,10 +424,17 @@ function countryOptions(locale: string): PickerOption[] {
 
 type AboutErrors = {
   birthday?: string;
+  birthYear?: string;
   gender?: string;
   country?: string;
   about?: string;
 };
+
+/** The stored pair as the picker value; a half pair is treated as empty. */
+function birthdayValueOf(fields: ProfileFields): BirthdayValue | null {
+  if (fields.birthDay === null || fields.birthMonth === null) return null;
+  return { day: fields.birthDay, month: fields.birthMonth };
+}
 
 /** The loading and failure frames of «О себе»; the form itself loads its own values. */
 export function AboutSection({
@@ -476,12 +485,13 @@ export function AboutSection({
 AboutSection.displayName = "AboutSection";
 
 /**
- * «О себе» (CLE-129/T8.3, D-58, AD-29): the birthday pair without a year, the
- * gender, the country, «Обо мне» and the one switch that shows all of it to
- * accepted friends. The block has its own save (the name and the nick keep
- * theirs): one failed field must not undo another saved value. The birthday
- * always travels as a pair, because the server stores a day only together with
- * its month.
+ * «О себе» (CLE-129/T8.3, D-58, AD-29): the birthday without the year
+ * (`BirthdayPicker`), the separate optional year of birth, the gender, the
+ * country, «Обо мне» and the one switch that shows all of it to accepted
+ * friends. The block has its own save (the name and the nick keep theirs): one
+ * failed field must not undo another saved value. The birthday always travels as
+ * a pair, because the server stores a day only together with its month; the year
+ * is cleared on its own.
  */
 function AboutFields({
   fields,
@@ -501,8 +511,10 @@ function AboutFields({
   const aboutInput = useRef<TextInputInstance | null>(null);
   const savingRef = useRef(false);
 
-  const [day, setDay] = useState<number | null>(fields.birthDay);
-  const [month, setMonth] = useState<number | null>(fields.birthMonth);
+  const [birthday, setBirthday] = useState<BirthdayValue | null>(function readBirthday() {
+    return birthdayValueOf(fields);
+  });
+  const [birthYear, setBirthYear] = useState<number | null>(fields.birthYear);
   const [gender, setGender] = useState<Gender | null>(fields.gender);
   const [country, setCountry] = useState<string | null>(fields.country);
   const [about, setAbout] = useState(fields.about ?? "");
@@ -511,14 +523,28 @@ function AboutFields({
   const [saving, setSaving] = useState(false);
 
   const months = useMemo(function readMonths() {
-    return monthOptions(locale);
+    return monthOptions(locale).map(function monthName(option) {
+      return option.label;
+    });
   }, [locale]);
-  const days = useMemo(
-    function readDays() {
-      return dayOptions(month);
+  // «29 февраля»: the saved pair as a phrase, so the month is declined like a date.
+  const formatBirthday = useMemo(
+    function readBirthdayFormat() {
+      const format = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" });
+      return function formatBirthdayValue(value: BirthdayValue) {
+        // 2000 is a leap year, so 29 February formats like any other day.
+        return format.format(new Date(Date.UTC(2000, value.month - 1, value.day)));
+      };
     },
-    [month],
+    [locale],
   );
+  const years = useMemo(function readYears() {
+    const latest = latestBirthYear();
+    return Array.from({ length: latest - BIRTH_YEAR_MIN + 1 }, function makeYear(_, index) {
+      const year = latest - index;
+      return { value: String(year), label: String(year) };
+    });
+  }, []);
   const countries = useMemo(
     function readCountries() {
       return countryOptions(locale);
@@ -533,8 +559,8 @@ function AboutFields({
   }
 
   function applyProfile(next: ProfileFields) {
-    setDay(next.birthDay);
-    setMonth(next.birthMonth);
+    setBirthday(birthdayValueOf(next));
+    setBirthYear(next.birthYear);
     setGender(next.gender);
     setCountry(next.country);
     setAbout(next.about ?? "");
@@ -546,24 +572,14 @@ function AboutFields({
     focusField(aboutInput.current);
   }
 
-  /** One choice clears the pair: a day without a month is never stored (AD-29). */
-  function changeDay(next: string | null) {
+  function changeBirthday(next: BirthdayValue | null) {
     clearError("birthday");
-    const value = next === null ? null : Number(next);
-    setDay(value);
-    if (value === null) setMonth(null);
+    setBirthday(next);
   }
 
-  /** A smaller month drops a day that no longer exists; the person picks it again. */
-  function changeMonth(next: string | null) {
-    clearError("birthday");
-    const value = next === null ? null : Number(next);
-    setMonth(value);
-    if (value === null) {
-      setDay(null);
-      return;
-    }
-    if (day !== null && day > (MONTH_DAYS[value - 1] ?? 31)) setDay(null);
+  function changeBirthYear(next: string | null) {
+    clearError("birthYear");
+    setBirthYear(next === null ? null : Number(next));
   }
 
   function changeGender(next: Gender | null) {
@@ -589,16 +605,10 @@ function AboutFields({
     if (savingRef.current) return;
 
     const next: AboutErrors = {};
-    if ((day === null) !== (month === null)) {
-      next.birthday = profile("birthdayPair");
-    } else if (day !== null && month !== null && !isValidBirthDate(day, month)) {
-      next.birthday = profile("birthdayInvalid");
-    }
     if (aboutCount > ABOUT_MAX) {
       next.about = profile("aboutTooLong", { max: ABOUT_MAX });
     }
     setErrors(next);
-    if (next.birthday !== undefined) return;
     if (next.about !== undefined) {
       focusAbout();
       return;
@@ -612,8 +622,9 @@ function AboutFields({
     setSaving(true);
 
     const body: ProfileUpdateBody = {
-      birthDay: day,
-      birthMonth: month,
+      birthDay: birthday === null ? null : birthday.day,
+      birthMonth: birthday === null ? null : birthday.month,
+      birthYear,
       gender,
       country,
       about: about.trim() === "" ? null : about.trim(),
@@ -640,6 +651,10 @@ function AboutFields({
     }
     if (result.code === "UNAUTHENTICATED") {
       await onExpired();
+      return;
+    }
+    if (result.field === "birthYear") {
+      setErrors({ birthYear: profile("birthYearInvalid") });
       return;
     }
     if (result.field === "birthDay" || result.field === "birthMonth") {
@@ -681,34 +696,38 @@ function AboutFields({
 
   return (
     <YStack gap="$grid-gap">
-      <YStack gap="$grid-gap">
-        <Text kind="label">{profile("birthday")}</Text>
-        <XStack gap="$3" alignItems="flex-start">
-          <OptionField
-            label={profile("birthDay")}
-            accessibleLabel={profile("birthDayLabel")}
-            value={day === null ? null : String(day)}
-            emptyLabel={profile("none")}
-            options={days}
-            onChange={changeDay}
-            testID="profile-birth-day"
-          />
-          <OptionField
-            label={profile("birthMonth")}
-            accessibleLabel={profile("birthMonthLabel")}
-            value={month === null ? null : String(month)}
-            emptyLabel={profile("none")}
-            options={months}
-            onChange={changeMonth}
-            testID="profile-birth-month"
-          />
-        </XStack>
-        {errors.birthday ? (
-          <Text kind="caption" tone="destructive" role="alert">
-            {errors.birthday}
-          </Text>
-        ) : null}
-      </YStack>
+      <BirthdayPicker
+        label={profile("birthday")}
+        value={birthday}
+        onChange={changeBirthday}
+        months={months}
+        emptyLabel={profile("birthdayEmpty")}
+        monthLabel={profile("birthMonth")}
+        dayLabel={profile("birthDay")}
+        monthFirstLabel={profile("birthdayMonthFirst")}
+        doneLabel={profile("birthdayDone")}
+        clearLabel={profile("birthdayClear")}
+        closeLabel={t("toast.close")}
+        formatValue={formatBirthday}
+        error={errors.birthday}
+        testID="profile-birthday"
+      />
+      <OptionField
+        label={profile("birthYear")}
+        value={birthYear === null ? null : String(birthYear)}
+        emptyLabel={profile("birthYearNone")}
+        options={years}
+        onChange={changeBirthYear}
+        hint={profile("birthYearHint")}
+        error={errors.birthYear}
+        search={{
+          label: profile("birthYearSearch"),
+          placeholder: profile("birthYearSearchPlaceholder"),
+          clearLabel: profile("birthYearSearchClear"),
+          empty: profile("birthYearSearchEmpty"),
+        }}
+        testID="profile-birth-year"
+      />
       <ChoiceList
         label={profile("gender")}
         heading={profile("gender")}

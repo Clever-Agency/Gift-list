@@ -6,7 +6,8 @@ import { OptionField } from "./option-field";
  * shows the chosen value, and the `Dialog` with a `radiogroup` of `Choice` rows
  * makes the choice. With `search` the layer gets a field over the rows; without
  * `emptyLabel` the value is always set (the time zone), so there is no «not set»
- * row. The open layer is shown on Docs in its own iframe.
+ * row. With `hint` a permanent line sits under the field (the birth year, P6.5);
+ * an error replaces it. The open layer is shown on Docs in its own iframe.
  */
 const meta = {
   title: "App/OptionField",
@@ -44,6 +45,24 @@ export const Playground: Story = {};
 /** A required picker (D-84): the contrast `*` follows the visible label. */
 export const Required: Story = {
   args: { required: true },
+};
+
+/** A permanent hint under the field (P6.5): the birth year, which nobody sees. */
+export const WithHint: Story = {
+  tags: ["!dev"],
+  globals: { viewport: { value: "w360" } },
+  args: {
+    label: "Год рождения",
+    value: null,
+    emptyLabel: "Не указан",
+    options: [
+      { value: "2026", label: "2026" },
+      { value: "1990", label: "1990" },
+      { value: "1958", label: "1958" },
+    ],
+    hint: "Год никому не показываем. Он может понадобиться для возрастных ограничений.",
+    search: { label: "Найти год", placeholder: "Например, 1990", clearLabel: "Очистить", empty: "Ничего не нашли" },
+  },
 };
 
 /** The real layer with the search field, opened by the story. */

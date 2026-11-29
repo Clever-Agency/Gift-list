@@ -255,7 +255,7 @@ describe("личные данные: страница (D-72)", () => {
     expect(container.querySelector('[data-testid="profile-email"]')?.textContent).toBe("a@b.test");
     expect(text()).toContain("@anya");
     expect(text()).toContain("О себе");
-    expect(container.querySelector('[data-testid="profile-birth-day"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="profile-birthday"]')).not.toBeNull();
   });
 
   it("дат, профильного меню и подборок здесь нет", async () => {
@@ -275,7 +275,7 @@ describe("личные данные: страница (D-72)", () => {
     await mount();
 
     expect(text()).toContain("Загружаем данные профиля");
-    expect(container.querySelector('[data-testid="profile-birth-day"]')).toBeNull();
+    expect(container.querySelector('[data-testid="profile-birthday"]')).toBeNull();
   });
 });
 

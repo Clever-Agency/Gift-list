@@ -1,5 +1,6 @@
 import { formatDate, type GiftCard, type GiftTagInput } from "@gift-list/contracts";
 import {
+  AddCard,
   Button,
   Column,
   DateField,
@@ -18,6 +19,7 @@ import {
 } from "@gift-list/ui";
 import { Link, router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
 import {
   closeGift,
@@ -42,6 +44,7 @@ import { EmptyState } from "@/ui/empty-state";
 import { focusInLayer, restoreFocus, type ChipNode, type FocusTarget } from "@/ui/focus";
 import { GiftCardMenu, type GiftCardMenuAction } from "@/ui/gift-card-menu";
 import { WishCard } from "@/ui/gift-card";
+import { pressLink } from "@/navigation/link-press";
 import { SessionErrorScreen } from "@/ui/session-error-screen";
 import { SessionLoadingScreen } from "@/ui/session-loading-screen";
 import { SiteFooter } from "@/ui/site-footer";
@@ -781,6 +784,27 @@ export default function MyWishlistScreen() {
   }
 
   /**
+   * D-84 п. 14 (`docs/ui-rules.md` §14): the first cell of the owner's grid is the
+   * «+» placeholder, and it is the only way to start a new wish — there is no
+   * «Добавить желание» button in the header or in the empty state. The browser keeps
+   * a real `<a href>`, and only a plain left click goes through the router
+   * (`pressLink`): Ctrl/Cmd/middle click opens the form in a new tab. The phone
+   * navigates from the press.
+   */
+  function renderAddCard() {
+    return (
+      <AddCard
+        key="add-wish"
+        label={wishlist("addWish")}
+        href="/gifts/new"
+        onPress={Platform.OS === "web" ? pressLink("/gifts/new") : openComposer}
+        width={cardWidth}
+        testID="wishlist-add-card"
+      />
+    );
+  }
+
+  /**
    * One card of the active grid or of «Получено (N)»: both open the wish page
    * `/gifts/{id}` (CLE-129, T4.4). The router's `Link` hands `href` and `onPress`
    * to the card, so the web gets a real `<a href>` — a new tab works — while a
@@ -842,13 +866,14 @@ export default function MyWishlistScreen() {
                 right). No breakpoint forces a layout here: `flexWrap` breaks the row only
                 when the title and the action group actually do not fit. Measured with the
                 shipped Manrope 600 metrics (see the W2 addendum): the title is ~116 px,
-                «Добавить желание» ~173 px, «Скопировать ссылку» ~187 px, the icon button
-                44 px, gaps 8 px — the row is one line from ~577 px of window (552 px of
-                content) with both buttons, and from ~395 px when the list is empty and
-                only «Скопировать ссылку» + its icon are shown. Story 4.7 adds
-                «Скопировать ссылку-приглашение» to the same row: it is a whole button,
-                so it wraps under the others when the row no longer fits. On phones the
-                buttons wrap under the title; they are never clipped, hidden or shrunk.
+                «Скопировать ссылку» ~187 px, the icon button 44 px, gaps 8 px — the row
+                is one line from ~395 px of window (370 px of content) with the copy
+                button and its icon. Story 4.7 adds «Скопировать ссылку-приглашение» to
+                the same row: it is a whole button, so it wraps under the others when the
+                row no longer fits. On phones the buttons wrap under the title; they are
+                never clipped, hidden or shrunk.
+                D-84 п. 14: there is no «Добавить желание» button here any more — the
+                first card of the grid is the «+» placeholder (`AddCard`).
               */}
               <XStack
                 testID="wishlist-header"
@@ -862,9 +887,6 @@ export default function MyWishlistScreen() {
                 {state.status === "ready" ? (
                   <YStack testID="wishlist-actions" gap="$1" alignItems="flex-start">
                     <XStack flexWrap="wrap" alignItems="center" gap="$2">
-                      {state.gifts.length > 0 ? (
-                        <Button label={wishlist("addWish")} onPress={openComposer} />
-                      ) : null}
                       {/* The icon explains the copy button: the two wrap as one pair, so
                           the icon is never left alone on a line of its own. */}
                       <XStack alignItems="center" gap="$2">
@@ -940,7 +962,6 @@ export default function MyWishlistScreen() {
                         body={wishlist("emptyText")}
                         action={
                           <YStack gap="$2" alignItems="center">
-                            <Button label={wishlist("addWish")} onPress={openComposer} />
                             <Button
                               label={collections("viewCollections")}
                               variant="ghost"
@@ -951,12 +972,16 @@ export default function MyWishlistScreen() {
                         }
                       />
                     ) : null}
-                    {activeGifts.length > 0 ? (
-                      // Review m5: the grid is a list for assistive tech.
-                      <CardGridList>
-                        {activeGifts.map(renderGiftCard)}
-                      </CardGridList>
-                    ) : null}
+                    {/*
+                      Review m5: the grid is a list for assistive tech.
+                      D-84 п. 14: the first cell is the «+» card (`AddCard`), so the
+                      empty wishlist is the same grid with one placeholder and the text
+                      above it — there is no separate «Добавить желание» button.
+                    */}
+                    <CardGridList>
+                      {renderAddCard()}
+                      {activeGifts.map(renderGiftCard)}
+                    </CardGridList>
                     {closedGifts.length > 0 ? (
                       <ClosedSection
                         label={t("gift.closed.sectionOwner", { count: closedGifts.length })}

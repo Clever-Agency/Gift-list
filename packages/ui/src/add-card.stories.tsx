@@ -31,6 +31,7 @@ The «+» placeholder of the wish grid: the same cell as \`WishCard\` — a 4:5 
 
 What is not a prop:
 
+- The real screen is «Мой вишлист» (\`apps/mobile/app/(app)/(tabs)/index.tsx\`): it puts the card in the first cell of \`CardGridList\`, passes the translated caption and opens \`/gifts/new\`; there is no other composer button on the screen.
 - The grid passes the width, as it does for every card of a row; without it the card fills its parent.
 - The whole card is one control: hover darkens the dashed frame to \`foreground\`, press dims it to 90 %, focus draws the \`$ring\` ring outside the plate.
 - \`href\` makes the card a real \`<a href>\` on the web; the phone takes \`onPress\` from the router.

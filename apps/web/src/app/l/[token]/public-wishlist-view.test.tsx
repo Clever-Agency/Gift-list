@@ -150,6 +150,38 @@ describe("PublicWishlistView: link page HTML", () => {
     expect(html).not.toContain("public-wish-detail");
   });
 
+  /**
+   * CLE-150: the link page uses the same card, so the photo carries two tag places:
+   * five tags read as the first tag and «+4», while the full list stays in the card
+   * name for a screen reader.
+   */
+  it("на карточке ссылки теги свёрнуты в два «места» и «+4» (CLE-150)", () => {
+    const html = render({
+      kind: "gifts",
+      owner,
+      gifts: [
+        card({
+          id: "g-open",
+          title: "Плед",
+          tags: [
+            { catalogId: "t1", label: "мечта" },
+            { catalogId: "t2", label: "нужно сейчас" },
+            { catalogId: "t3", label: "для дома" },
+            { catalogId: "t4", label: "когда-нибудь" },
+            { catalogId: "t5", label: "на праздник" },
+          ],
+        }),
+      ],
+    });
+
+    expect(html).toContain(">мечта<");
+    expect(html).toContain(">+4<");
+    expect(html).not.toContain(">нужно сейчас<");
+    expect(html).not.toContain(">для дома<");
+    // The hidden tags stay in the accessible name of the card.
+    expect(html).toContain("мечта, нужно сейчас, для дома, когда-нибудь, на праздник");
+  });
+
   it("называет карточку полной фразой: название, цена, статус и все теги (CLE-135)", () => {
     const html = render({
       kind: "gifts",

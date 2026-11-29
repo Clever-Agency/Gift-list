@@ -6,7 +6,8 @@ import { WishCard } from "./gift-card";
 
 /**
  * The owner's gift card (AD-12, `DESIGN.md` → WishCard): title, price, status pill and
- * up to three tags with «+N». Only an `onPress` or `href` makes the card a target:
+ * two tag places over the photo (one or two tags — every chip, three and more — the
+ * first tag and «+N», CLE-150). Only an `onPress` or `href` makes the card a target:
  * the app hands it the wish page `/gifts/{id}`, a real `<a href>` on the web
  * (CLE-129, T4.4). The stories use a fixture card: the server owns which fields a
  * viewer may see (`VisibilityPolicy`, AD-7).
@@ -122,7 +123,7 @@ export const WithoutPrice: Story = {
   },
 };
 
-/** More than three tags: the row shows three and the accessible name keeps all. */
+/** Five tags: the row shows the first tag and «+4», the accessible name keeps all. */
 export const ManyTags: Story = {
   tags: ["!dev"],
   args: {
@@ -145,16 +146,15 @@ export const ManyTags: Story = {
   },
 };
 
-/** A long title and long tags at 360 px: two lines, then the ellipsis. */
+/** A long title and a long first tag at 360 px: two lines for the title, the ellipsis in the chip. */
 export const LongCopyNarrow: Story = {
   tags: ["!dev"],
   args: {
     gift: giftCard({
       title: "Плед из шерсти мериноса с длинной бахромой и подогревом для холодных вечеров",
       tags: [
-        { catalogId: "tag-home", label: "Дом" },
         { catalogId: null, label: "Для уютных вечеров вдвоём" },
-        { catalogId: "tag-winter", label: "Зима" },
+        { catalogId: "tag-home", label: "Дом" },
       ],
     }),
     onPress: noop,

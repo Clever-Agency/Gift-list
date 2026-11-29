@@ -59,9 +59,9 @@ export const WishCard = forwardRef<ComponentRef<typeof UiWishCard>, WishCardProp
     // D-49: a reservation is never a fact for the owner. A stale card may still say
     // `RESERVED`; it is shown exactly like an open wish.
     const status = gift.status === "RESERVED" ? "OPEN" : gift.status;
-    // Story 2.5.7: labels are the server's, already ordered by the mapper. The
-    // visual row shows up to three chips; the accessible name keeps every tag so
-    // a screen reader hears tags that «+N» hides.
+    // Story 2.5.7, CLE-150: labels are the server's, already ordered by the mapper.
+    // The card has two tag places over the photo and shows «+N» for the rest; the
+    // accessible name keeps every tag so a screen reader hears tags that «+N» hides.
     const tagLabels = gift.tags.map(function labelOfTag(tag) {
       return tag.label;
     });

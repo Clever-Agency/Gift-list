@@ -165,6 +165,9 @@ export function PublicWishView({ view, locale, listPath, wishlistPath }: PublicW
           {tagLabels.length > 0 ? (
             <TagChipList
               labels={tagLabels}
+              // The wish page shows every tag (`DESIGN.md` → WishCard): the «+N»
+              // collapse of a card would hide what the page is for (CLE-150).
+              slots="all"
               moreLabel={moreTagLabel}
               moreAccessibilityLabel={moreTagAccessibilityLabel}
             />

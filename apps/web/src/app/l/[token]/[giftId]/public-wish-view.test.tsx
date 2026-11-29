@@ -96,6 +96,29 @@ describe("PublicWishView: страница желания по ссылке", ()
     expect(anchorOf(html, 'href="/l/tok-1"')).toContain(styles.link);
   });
 
+  /**
+   * CLE-150: the wish page shows every tag under the photo — the «+N» collapse is
+   * only for a card, so a long list is never hidden here.
+   */
+  it("показывает все теги развёрнуто, без «+N» (CLE-150)", () => {
+    const html = render(
+      view({
+        tags: [
+          { catalogId: "t1", label: "мечта" },
+          { catalogId: "t2", label: "нужно сейчас" },
+          { catalogId: "t3", label: "для дома" },
+          { catalogId: "t4", label: "когда-нибудь" },
+          { catalogId: "t5", label: "на праздник" },
+        ],
+      }),
+    );
+
+    for (const label of ["мечта", "нужно сейчас", "для дома", "когда-нибудь", "на праздник"]) {
+      expect(html).toContain(`>${label}<`);
+    }
+    expect(html).not.toContain(">+4<");
+  });
+
   it("ведёт «Куплю сам» в приложение с возвратом к списку, только для единичного открытого", () => {
     const html = render(view());
 

@@ -64,9 +64,9 @@ const READY_MENU = (
 
 /**
  * `WishCard` is the presentational gift card of v8: a vertical Pinterest card with a
- * 4:5 photo plate (the moon placeholder until a wish has a photo), the title and the
- * price under it on the page background, then the status pill, tags and the
- * reservation line. There is no frame around the cell and no text on the photo.
+ * 4:5 photo plate (the moon placeholder until a wish has a photo), the tags over its
+ * bottom edge, and the title and the price under it on the page background, then the
+ * status pill and the reservation line. There is no frame around the cell.
  *
  * The sandbox turns the strings, the states and the width in the panel; the status,
  * tags, menu and footer are ready-made samples behind handles.
@@ -79,10 +79,11 @@ const meta = {
     docs: {
       description: {
         component: `
-\`WishCard\` is the presentational gift card of v8: a vertical Pinterest card with a 4:5 photo plate (the moon placeholder until a wish has a photo), the title and the price under it on the page background, then the status pill, tags and the reservation line. There is no frame around the cell and no text on the photo.
+\`WishCard\` is the presentational gift card of v8: a vertical Pinterest card with a 4:5 photo plate (the moon placeholder until a wish has a photo), the tags over its bottom edge, and the title and the price under it on the page background, then the status pill and the reservation line. There is no frame around the cell.
 
 What is not a prop:
 
+- The tags ride on the photo: bottom inset \`$2\`, two places (one tag — one chip, two — two chips, three and more — the first tag and «+N»), a translucent chip plate and an ellipsis on a long label (CLE-150, \`docs/ui-rules.md\` → п. 8). The tag row is a slot: the app passes \`TagChipList\` with \`slots={2}\`.
 - There is no photo URL: a wish without a photo always draws the placeholder, and its tint is seeded by the title. A future photo prop would be a separate change.
 - The app builds the status pill, the tag row and the menu; they arrive as slots. The «есть теги», «есть меню» and «есть действия» handles stand ready-made samples in.
 - With \`onPress\` or \`href\` the whole card is one target and the plate's shadow lifts on hover of any part of it, while the title is underlined — the card is the Tamagui group. With \`href\` the target is a real \`<a>\` (CLE-129, T4.4).
@@ -123,7 +124,7 @@ What is not a prop:
     }),
     tags: propDoc({
       description:
-        "The tag row, e.g. the app's `TagChipList`. A slot: «есть теги» stands a ready-made row in.",
+        "The tag row over the photo, e.g. the app's `TagChipList` with `slots={2}`. A slot: «есть теги» stands a ready-made row in; «+N» and the ellipsis live inside the row.",
       type: "ReactNode",
       control: false,
     }),
@@ -361,7 +362,7 @@ export const WithFooter: Story = {
   },
 };
 
-/** A plain open wish: the photo placeholder, the title, the price, the status and the tags. */
+/** A plain open wish: the photo placeholder with tags over it, the title, the price and the status. */
 export const Open: Story = {
   tags: ["!dev"],
   render: function OpenStory(args) {
@@ -371,6 +372,46 @@ export const Open: Story = {
       </CardGrid>
     );
   },
+};
+
+/**
+ * Tags over the photo (CLE-150): two places mean one tag — one chip, two — two chips,
+ * three and more — the first tag and «+N». The second card starts with a long custom
+ * tag: it is cut with an ellipsis instead of stretching the row.
+ */
+export const TagsOverPhoto: Story = {
+  tags: ["!dev"],
+  args: {
+    tags: (
+      <TagChipList
+        labels={["мечта", "нужно сейчас", "для дома", "когда-нибудь", "на праздник"]}
+        moreLabel={function moreLabel(count) {
+          return `+${count}`;
+        }}
+      />
+    ),
+  },
+  render: function TagsOverPhotoStory(args) {
+    return (
+      <CardGrid>
+        <WishCardPreview {...args} width="calc(50% - 8px)" />
+        <WishCardPreview
+          {...args}
+          title="Свеча с ароматом хвои"
+          tags={
+            <TagChipList
+              labels={["очень длинный собственный тег владельца", "мечта"]}
+              moreLabel={function moreLabel(count) {
+                return `+${count}`;
+              }}
+            />
+          }
+          width="calc(50% - 8px)"
+        />
+      </CardGrid>
+    );
+  },
+  globals: { viewport: { value: "w360" } },
 };
 
 /** No photo yet: the v8 placeholder — a calm tinted plate with the moon, no text. */

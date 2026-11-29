@@ -315,18 +315,41 @@ describe("WishCard", () => {
     expect(menu.compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("теги идут между статусом и бронью — до трёх и «+N», без лишних кнопок", async () => {    const { container, render } = mounted();
+  /**
+   * CLE-150 / `DESIGN.md` → WishCard: the tags ride on the photo plate's bottom
+   * (`$2` inset) and never stand in the text block under the photo. The rule is two
+   * places, so four tags read as the first tag and «+3».
+   */
+  it("теги стоят поверх фото снизу, а не в текстовой части карточки", async () => {
+    const { container, render } = mounted();
     await render(
       <WishCard
+        testID="card"
         title="Плед"
         status={<StatusPill status="reserved" label="Забронировано" />}
-        tags={<TagChipList labels={["мечта", "нужно сейчас", "когда-нибудь", "своё"]} moreLabel={plusHidden} />}
+        tags={
+          <TagChipList
+            labels={["мечта", "нужно сейчас", "когда-нибудь", "своё"]}
+            moreLabel={plusHidden}
+          />
+        }
         reservation="Забронировал Аня"
       />,
     );
 
     const card = container.querySelector("[role='listitem']") as HTMLElement;
-    expect(card.textContent).toBe("ПледЗабронированомечтанужно сейчаскогда-нибудь+1Забронировал Аня");
+    const photo = container.querySelector("[data-testid='card-photo']") as HTMLElement;
+    const row = container.querySelector("[data-testid='card-tags']") as HTMLElement;
+    expect(row).not.toBeNull();
+    // The row is a child of the plate, so the plate's rounded corners clip it.
+    expect(photo.contains(row)).toBe(true);
+    expect(photo.textContent).toContain("мечта");
+    expect(photo.textContent).toContain("+3");
+    expect(row.textContent).not.toContain("своё");
+    expect(getComputedStyle(row).position).toBe("absolute");
+    // Under the photo the card keeps the title and the reservation line only.
+    expect(card.textContent).toContain("Плед");
+    expect(card.textContent).toContain("Забронировал Аня");
     expect(card.querySelector("[role='button']")).toBeNull();
     expect(card.querySelector("[role='checkbox']")).toBeNull();
   });

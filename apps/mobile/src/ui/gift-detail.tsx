@@ -85,6 +85,9 @@ export function GiftDetail({ gift, viewer, children, actions }: GiftDetailProps)
           labels={gift.tags.map(function tagLabel(tag) {
             return tag.label;
           })}
+          // The wish page shows every tag under the photo (`DESIGN.md` → WishCard);
+          // only the card collapses the row into «+N» (CLE-150).
+          slots="all"
           moreLabel={function moreTags(count: number) {
             return tGift("tagsMore", { count });
           }}

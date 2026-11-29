@@ -43,6 +43,20 @@ const Photo = styled(YStack, {
 });
 
 /**
+ * The tag row over the photo plate: bottom inset `$2`, as `DESIGN.md` → WishCard
+ * says. It is part of the plate — not of the text block under it — so the row is
+ * clipped by the plate's rounded corners and always rides on the picture.
+ */
+const TagsOverPhoto = styled(YStack, {
+  name: "GLWishCardTags",
+  position: "absolute",
+  left: "$2",
+  right: "$2",
+  bottom: "$2",
+  alignItems: "flex-start",
+});
+
+/**
  * No photo yet: the v8 placeholder (`blocks/14-photo-placeholders.png`) — a calm
  * themed panel with a soft light spot and the moon of the product, no text and no
  * image. Its tint is derived from the title, so the same wish always looks the same
@@ -56,7 +70,7 @@ export type WishCardProps = {
   price?: string | null;
   /** The StatusPill. */
   status: ReactNode;
-  /** The tag row, e.g. the app's `TagChipList` (`DESIGN.md` → WishCard). */
+  /** The tag row over the photo, e.g. the app's `TagChipList` (`DESIGN.md` → WishCard). */
   tags?: ReactNode;
   /**
    * The reservation line, «Подписи брони» in `EXPERIENCE.md`. A string is drawn
@@ -112,12 +126,13 @@ export type WishCardProps = {
  * card first. With `href` the press zone is a real `<a>` to the wish page
  * (CLE-129, T4.4), so the web opens it in a new tab like any link.
  *
- * v8 layout: the 4:5 photo plate on top (placeholder until a wish has a photo),
- * then the title (two lines, ellipsis), the price, the status pill, the tags and the
- * reservation line — all below the photo on the page background, never as text on
- * the photo. There is no heart and no gifted-progress bar. D-54: there is no
- * visibility chip either — visibility changes only in the wish form. A `footer`
- * makes an action block of the caller (`ReservationCard`).
+ * v8 layout: the 4:5 photo plate on top (placeholder until a wish has a photo), with
+ * the tag row over its bottom (`$2` inset, CLE-150: two places and «+N»); then the
+ * title (two lines, ellipsis), the price, the status pill and the reservation line —
+ * all below the photo on the page background, never as text on the photo. There is
+ * no heart and no gifted-progress bar. D-54: there is no visibility chip either —
+ * visibility changes only in the wish form. A `footer` makes an action block of the
+ * caller (`ReservationCard`).
  */
 export const WishCard = forwardRef<ComponentRef<typeof Pressable>, WishCardProps>(
   function WishCard(
@@ -158,6 +173,11 @@ export const WishCard = forwardRef<ComponentRef<typeof Pressable>, WishCardProps
           testID={testID ? `${testID}-photo` : undefined}
         >
           <PhotoPlaceholder seed={title} />
+          {tags ? (
+            <TagsOverPhoto testID={testID ? `${testID}-tags` : undefined}>
+              {tags}
+            </TagsOverPhoto>
+          ) : null}
         </Photo>
         <YStack
           gap="$1"
@@ -180,7 +200,6 @@ export const WishCard = forwardRef<ComponentRef<typeof Pressable>, WishCardProps
             </Text>
           ) : null}
           {status}
-          {tags ? <View>{tags}</View> : null}
         </YStack>
       </>
     );

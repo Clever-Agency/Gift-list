@@ -172,7 +172,7 @@ export const ReservedLongNameNarrow: Story = {
   globals: { viewport: { value: "w360" } },
 };
 
-/** More than three tags collapse into «+N», like on the owner's card. */
+/** Two tag places over the photo: four tags read as the first tag and «+3», like on the owner's card. */
 export const ManyTags: Story = {
   tags: ["!dev"],
   args: {
@@ -194,15 +194,15 @@ export const ManyTags: Story = {
   },
 };
 
-/** A long title and long tags at 360 px: the visitor's card wraps like the owner's. */
+/** A long title and a long first tag at 360 px: the visitor's card wraps like the owner's. */
 export const LongCopyNarrow: Story = {
   tags: ["!dev"],
   args: {
     gift: publicGift({
       title: "Плед из шерсти мериноса с длинной бахромой и подогревом для холодных вечеров",
       tags: [
-        { catalogId: "tag-home", label: "Дом" },
         { catalogId: null, label: "Для уютных вечеров вдвоём" },
+        { catalogId: "tag-home", label: "Дом" },
       ],
     }),
   },

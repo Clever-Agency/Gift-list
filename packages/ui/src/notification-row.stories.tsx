@@ -16,13 +16,15 @@ type NotificationRowCatalogProps = NotificationRowProps & { withActions: boolean
 
 const BELL = <Bell size={20} />;
 
+const FRIEND_INVITE = "Анна Ковалёва хочет добавить вас в друзья";
+
 /** The ready-made action of the «есть действие» handle: a reservation notice. */
 const WAITING_ACTION = <Button variant="secondary" label="Подарил" busy />;
 
 /**
- * One row of the notifications list: the unread dot, the section glyph, the
- * message, the subtitle, the time and the optional actions. The sandbox turns the
- * props and keeps the slots behind handles.
+ * One row of the notifications list: the unread dot, the person's avatar or the
+ * section glyph, the message, the subtitle, the time and the optional actions.
+ * The sandbox turns the props and keeps the slots behind handles.
  */
 const meta = {
   title: "UI/NotificationRow",
@@ -32,11 +34,12 @@ const meta = {
     docs: {
       description: {
         component: `
-One row of the notifications list (\`EXPERIENCE.md\` → Notifications): the unread dot, the section glyph, a three-line message, an optional subtitle, the time and the optional actions. The unread row takes the \`body-strong\` weight, so the state is not colour alone.
+One row of the notifications list (\`EXPERIENCE.md\` → Notifications): the unread dot, the person's avatar or the section glyph, a three-line message, an optional subtitle, the time and the optional actions. The unread row takes the \`body-strong\` weight, so the state is not colour alone.
 
 What is not a prop:
 
-- The glyph is a slot: the screen passes its own icon, and the row hides it from screen readers (\`aria-hidden\`) because the message already says what happened.
+- The leading slot is either a person or a glyph. A notice about a person (\`FRIEND_*\`, \`DATE_FRIEND\`, \`DATE_CUSTOM\`) passes \`personName\`: the row then shows the \`Avatar\` with the initials of the name — not of the nick — and a contrast ring. The avatar is decorative (\`aria-hidden\`), because the message already names the person.
+- Without \`personName\` the row shows the section \`icon\` the screen passes, and hides it from screen readers (\`aria-hidden\`) because the message already says what happened.
 - The actions are a slot too — a row that waits for the person gets a button under the copy. The «есть действие» handle stands a ready-made one in.
 - Without \`onPress\` the copy is a plain group with a composed accessible name; with it the copy becomes one button (\`role="button"\`) of at least 44 px.
 - \`selected\` only paints the \`muted\` background of the row picked in a two-pane list.
@@ -76,11 +79,16 @@ What is not a prop:
       required: true,
       control: "text",
     }),
+    personName: propDoc({
+      description:
+        "Имя человека, о котором уведомление (`personName`): слева появляется аватар с инициалами имени и контрастной обводкой вместо значка раздела. Пусто — виден значок `icon`.",
+      type: "string",
+      control: "text",
+    }),
     icon: propDoc({
       description:
-        "The section glyph, drawn by the app and decorative (`aria-hidden`). The catalog shows a ready-made bell.",
+        "The section glyph, drawn by the app and decorative (`aria-hidden`). Ignored while `personName` is set. The catalog shows a ready-made bell.",
       type: "ReactNode",
-      required: true,
       control: false,
     }),
     actions: propDoc({
@@ -147,12 +155,27 @@ function NotificationRowPreview({
 
 NotificationRowPreview.displayName = "NotificationRowPreview";
 
-/**
- * The sandbox: write the message, the subtitle and the time, flip `unread` and
- * «есть действие». The glyph stays a ready-made bell, as the screen passes its own.
- */
+/** The sandbox: write the message, the subtitle and the time, flip `unread` and
+ * «есть действие». An empty `personName` keeps the ready-made bell; a name turns
+ * the leading slot into the avatar of that person. */
 export const Playground: Story = {
   render: function PlaygroundStory(args) {
+    return <NotificationRowPreview {...args} />;
+  },
+};
+
+/**
+ * A notice about a person: the avatar with the initials of the name, not an icon
+ * of the «люди» kind. The same row serves a friend request, a birthday reminder
+ * and a personal date.
+ */
+export const FriendRequest: Story = {
+  args: {
+    message: FRIEND_INVITE,
+    personName: "Анна Ковалёва",
+    time: "Сегодня, 09:15",
+  },
+  render: function FriendRequestBody(args) {
     return <NotificationRowPreview {...args} />;
   },
 };
@@ -187,6 +210,34 @@ export const Selected: Story = {
   tags: ["!dev"],
   args: { selected: true },
   render: function SelectedStory(args) {
+    return <NotificationRowPreview {...args} />;
+  },
+};
+
+/** A long two-word Cyrillic name: the initials take the first letter of each word. */
+export const LongCyrillicName: Story = {
+  tags: ["!dev"],
+  args: {
+    message: "Александра Константинопольская приняла запрос в друзья",
+    personName: "Александра Константинопольская",
+    unread: false,
+    subtitle: "Теперь вы друзья",
+    time: "Вчера, 21:40",
+  },
+  render: function LongCyrillicNameStory(args) {
+    return <NotificationRowPreview {...args} />;
+  },
+};
+
+/** A name without letters — an emoji: the user glyph instead of an empty plate. */
+export const NameWithoutLetters: Story = {
+  tags: ["!dev"],
+  args: {
+    message: "😀 хочет добавить вас в друзья",
+    personName: "😀",
+    time: "Позавчера, 12:05",
+  },
+  render: function NameWithoutLettersStory(args) {
     return <NotificationRowPreview {...args} />;
   },
 };

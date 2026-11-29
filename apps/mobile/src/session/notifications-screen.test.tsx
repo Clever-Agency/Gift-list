@@ -438,6 +438,37 @@ it("показывает день рождения друга и открыва�
 });
 
 /**
+ * CLE-155 (D-79, Story 6.10): the notice about a person shows the person — the
+ * avatar with the initials of `personName` — and not the «люди» glyph. The
+ * screen still opens the person's profile by the row.
+ */
+it("показывает инициалы человека в уведомлении о дружбе", async function friendInitials() {
+  mocks.session.ready = true;
+  mocks.params.id = undefined;
+  mocks.fetchFeed.mockResolvedValue({
+    items: [{
+      id: "friend-invite",
+      createdAt: "2026-11-24T13:30:00.000Z",
+      readAt: null,
+      href: "/u/anna",
+      event: { kind: "FRIEND_INVITE", personName: "Анна Ковалёва", personNick: "anna" },
+    }],
+    nextCursor: null,
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async function show() { root.render(render()); });
+    expect(container.textContent).toContain("Анна Ковалёва хочет добавить вас в друзья");
+    expect(container.textContent).toContain("АК");
+  } finally {
+    await act(async function remove() { root.unmount(); });
+    container.remove();
+  }
+});
+
+/**
  * Story 7.6 (FR-38): the personal-date reminder names the Friend, the owner's
  * label and the day without a year, and opens the Friend's profile.
  */

@@ -4,36 +4,72 @@
 // and normalizes the values into the shape the row writer needs.
 import {
   ABOUT_MAX,
+  BIRTH_YEAR_MIN,
   isCountryCode,
   isValidBirthDate,
+  latestBirthYear,
   type ProfileUpdateBody,
+  type ProfileVisibility,
 } from "@gift-list/contracts";
 
 /** The columns `PATCH /api/v1/me/profile` may write; absent key = no change. */
 export type ProfileWrite = {
   birthDay?: number | null;
   birthMonth?: number | null;
+  birthYear?: number | null;
   gender?: "MALE" | "FEMALE" | null;
   country?: string | null;
   about?: string | null;
+  /** CLE-154: the source-of-truth visibility column. */
+  profileVisibility?: ProfileVisibility;
+  /** The transitional column; written together with `profileVisibility`. */
   profileVisibleToFriends?: boolean;
 };
 
+/**
+ * The stored visibility a legacy write is applied to. A build that predates the
+ * radio sends only the boolean; the write has to keep its meaning without
+ * silently narrowing «Все» to «Друзья».
+ */
+export type ProfileFieldsCurrent = { readonly profileVisibility: ProfileVisibility };
+
 export type ProfileWriteResult =
   | { readonly ok: true; readonly data: ProfileWrite }
-  | { readonly ok: false; readonly field: "birthDay" | "country" | "about" };
+  | { readonly ok: false; readonly field: "birthDay" | "birthYear" | "country" | "about" };
+
+/**
+ * AD-29 (D-74): the legacy switch maps onto the three levels. Off hides the
+ * fields from everybody but the owner; on keeps «Все» if it was already chosen,
+ * otherwise opens them to friends. That is «на» in the old wording, and it
+ * never narrows a wider setting by accident.
+ */
+function legacyVisibility(
+  visible: boolean,
+  current: ProfileFieldsCurrent | undefined,
+): ProfileVisibility {
+  if (!visible) return "NOBODY";
+  return current?.profileVisibility === "EVERYONE" ? "EVERYONE" : "FRIENDS";
+}
 
 /**
  * Turns a contract-valid body into the update payload.
  *
  * The birthday is a pair and is validated again here: half a pair and a day
  * that does not exist in that month (30 February) are refused on `birthDay`;
- * 29 February is valid because no year is stored (AD-23). The country is
- * trimmed and upper-cased (`"by"` → `"BY"`) before the ISO list is checked.
- * An empty or blank «Обо мне» becomes `null`, and the 500-character cap is
- * measured after trimming.
+ * 29 February is valid because no year is stored (AD-23). The year is separate,
+ * optional, and checked against the database CHECK range (1900…current year).
+ * The country is trimmed and upper-cased (`"by"` → `"BY"`) before the ISO list
+ * is checked. An empty or blank «Обо мне» becomes `null`, and the 500-character
+ * cap is measured after trimming.
+ *
+ * CLE-154: `profileVisibility` is written into the new column and mirrored into
+ * the transitional boolean; a legacy boolean writes both too. The server always
+ * writes both columns and reads the new one (AD-29, expand-then-contract).
  */
-export function profileFieldsForWrite(input: ProfileUpdateBody): ProfileWriteResult {
+export function profileFieldsForWrite(
+  input: ProfileUpdateBody,
+  current?: ProfileFieldsCurrent,
+): ProfileWriteResult {
   const dayGiven = input.birthDay !== undefined;
   const monthGiven = input.birthMonth !== undefined;
   if (dayGiven || monthGiven) {
@@ -45,9 +81,17 @@ export function profileFieldsForWrite(input: ProfileUpdateBody): ProfileWriteRes
     }
   }
 
+  if (input.birthYear !== undefined && input.birthYear !== null) {
+    const year = input.birthYear;
+    if (!Number.isInteger(year) || year < BIRTH_YEAR_MIN || year > latestBirthYear()) {
+      return { ok: false, field: "birthYear" };
+    }
+  }
+
   const data: ProfileWrite = {};
   if (dayGiven) data.birthDay = input.birthDay ?? null;
   if (monthGiven) data.birthMonth = input.birthMonth ?? null;
+  if (input.birthYear !== undefined) data.birthYear = input.birthYear;
   if (input.gender !== undefined) data.gender = input.gender;
 
   if (input.country !== undefined) {
@@ -70,8 +114,12 @@ export function profileFieldsForWrite(input: ProfileUpdateBody): ProfileWriteRes
     }
   }
 
-  if (input.profileVisibleToFriends !== undefined) {
+  if (input.profileVisibility !== undefined) {
+    data.profileVisibility = input.profileVisibility;
+    data.profileVisibleToFriends = input.profileVisibility !== "NOBODY";
+  } else if (input.profileVisibleToFriends !== undefined) {
     data.profileVisibleToFriends = input.profileVisibleToFriends;
+    data.profileVisibility = legacyVisibility(input.profileVisibleToFriends, current);
   }
   return { ok: true, data };
 }

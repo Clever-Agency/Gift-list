@@ -22,11 +22,16 @@ const unauthenticated = {
  * fields of the current user and answers the whole `MyProfile`, so the screen
  * puts the server value in place without a reload.
  *
- * The contract already checked the body; the domain repeats the pair and the
- * calendar rules for direct callers, then names the offending field for the
- * screen. A body that changes nothing is a successful no-op and writes no row.
- * The name, the nick and the email are not touched here: they keep their own
- * routes (D-59, T7).
+ * CLE-154 (D-74): the body may carry the three-level `profileVisibility` and the
+ * optional `birthYear`; the transitional boolean is still accepted and mapped
+ * onto the levels with the stored value as the floor. Both columns are written,
+ * the new one is the source of truth (expand-then-contract).
+ *
+ * The contract already checked the body; the domain repeats the pair, calendar
+ * and year-range rules for direct callers, then names the offending field for
+ * the screen. A body that changes nothing is a successful no-op and writes no
+ * row. The name, the nick and the email are not touched here: they keep their
+ * own routes (D-59, T7).
  */
 export async function updateProfile(
   input: ProfileUpdateBody,
@@ -41,7 +46,7 @@ export async function updateProfile(
   if (!row) return unauthenticated;
 
   const current = myProfileFromRow(row);
-  const prepared = profileFieldsForWrite(input);
+  const prepared = profileFieldsForWrite(input, { profileVisibility: current.profileVisibility });
   if (!prepared.ok) {
     return { ok: false, code: "VALIDATION", message: "Invalid input", field: prepared.field };
   }

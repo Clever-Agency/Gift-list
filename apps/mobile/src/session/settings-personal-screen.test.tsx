@@ -120,9 +120,11 @@ const profile: MyProfile = {
   ...user,
   birthDay: 12,
   birthMonth: 3,
+  birthYear: null,
   gender: "FEMALE",
   country: "BY",
   about: null,
+  profileVisibility: "FRIENDS",
   profileVisibleToFriends: true,
 };
 

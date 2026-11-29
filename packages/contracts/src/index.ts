@@ -219,19 +219,25 @@ export type MyProfile = z.infer<typeof myProfileSchema>;
 
 export {
   ABOUT_MAX,
+  BIRTH_YEAR_MIN,
   COUNTRY_CODES,
+  DEFAULT_PROFILE_VISIBILITY,
   GENDERS,
+  PROFILE_VISIBILITIES,
   genderSchema,
   isCountryCode,
   isValidBirthDate,
+  latestBirthYear,
   profileDetailsSchema,
   profileFieldsSchema,
   profileUpdateBodySchema,
+  profileVisibilitySchema,
   visibleProfileDetailsSchema,
   type Gender,
   type ProfileDetails,
   type ProfileFields,
   type ProfileUpdateBody,
+  type ProfileVisibility,
   type VisibleProfileDetails,
 } from "./profile";
 
@@ -385,12 +391,13 @@ export const listDataSchema = z.strictObject({
    */
   subscribed: z.boolean().optional(),
   /**
-   * AD-7 ред. 2026-11-26 / AD-29: the owner's profile fields — a birthday pair
-   * without a year, gender, country and «Обо мне». Only `/u/:nick` adds the
-   * block, and only for the owner (with the switch) or an accepted friend of an
-   * owner who opened `profileVisibleToFriends`. Every other viewer gets no key
-   * at all, so neither `/l/:token`, search, notifications nor a stranger's
-   * answer can tell that the fields even exist.
+   * AD-7 ред. 2026-11-29 (D-74) / AD-29: the owner's profile fields — a birthday
+   * pair without a year, gender, country and «Обо мне». Only `/u/:nick` adds the
+   * block, and only for the owner (with the legacy switch) or a viewer the
+   * owner's `profileVisibility` lets in: an accepted friend for `FRIENDS`, any
+   * signed-in viewer who can open the profile for `EVERYONE`. Every other viewer
+   * gets no key at all, so neither `/l/:token`, search, notifications nor a
+   * stranger's answer can tell that the fields even exist.
    */
   details: profileDetailsSchema.optional(),
   /**

@@ -25,7 +25,7 @@ const { state, prisma, getSession } = vi.hoisted(() => {
       gender: "MALE" | "FEMALE" | null;
       country: string | null;
       about: string | null;
-      profileVisibleToFriends: boolean;
+      profileVisibility: "NOBODY" | "FRIENDS" | "EVERYONE";
     },
     friendships: new Set<string>(),
     invitations: [] as { fromUserId: string; toUserId: string }[],
@@ -172,7 +172,7 @@ beforeEach(() => {
   getSession.mockClear();
   state.actor = null;
   state.users = [{ id: OWNER, name: "Анна", nick: "Anna", nickNormalized: "anna" }];
-  state.owner = { ...ANNA_DETAILS, profileVisibleToFriends: true };
+  state.owner = { ...ANNA_DETAILS, profileVisibility: "FRIENDS" };
   state.friendships = new Set<string>();
   state.invitations = [];
   state.blocks = [];
@@ -180,20 +180,20 @@ beforeEach(() => {
 });
 
 describe("AD-7 (профиль) — поля профиля не утекают посторонним", () => {
-  it("сам видит поля всегда и вместе с переключателем", async () => {
+  it("сам видит поля всегда и вместе с переходным переключателем", async () => {
     const open = expectOk(await openProfile(OWNER));
 
     expect(open.details).toEqual({ ...ANNA_DETAILS, profileVisibleToFriends: true });
     expect(Object.keys(open.details ?? {}).sort()).toEqual(OWN_KEYS);
 
     if (state.owner === null) throw new Error("expected an owner fixture");
-    state.owner.profileVisibleToFriends = false;
+    state.owner.profileVisibility = "NOBODY";
     const closed = expectOk(await openProfile(OWNER));
 
     expect(closed.details).toEqual({ ...ANNA_DETAILS, profileVisibleToFriends: false });
   });
 
-  it("друг при включённом переключателе видит пять полей и не видит переключатель", async () => {
+  it("друг при «Друзьях» видит пять полей и не видит переключатель", async () => {
     addFriendship(VIEWER, OWNER);
 
     const data = expectOk(await openProfile());
@@ -203,16 +203,36 @@ describe("AD-7 (профиль) — поля профиля не утекают 
     expect(JSON.stringify(data)).not.toContain("profileVisibleToFriends");
   });
 
-  it("друг при выключенном переключателе не получает блока", async () => {
+  it("друг при «Никто» не получает блока", async () => {
     addFriendship(VIEWER, OWNER);
     if (state.owner === null) throw new Error("expected an owner fixture");
-    state.owner.profileVisibleToFriends = false;
+    state.owner.profileVisibility = "NOBODY";
 
     const data = expectOk(await openProfile());
 
     expect(data).not.toHaveProperty("details");
     expect(JSON.stringify(data)).not.toContain(ANNA_DETAILS.about);
     expect(JSON.stringify(data)).not.toContain("profileVisibleToFriends");
+  });
+
+  it("«Все» открывает поля подписчику и незнакомому, но не анониму", async () => {
+    if (state.owner === null) throw new Error("expected an owner fixture");
+    state.owner.profileVisibility = "EVERYONE";
+    state.subscriptions = [{ subscriberId: VIEWER, targetId: OWNER }];
+
+    const subscriber = expectOk(await openProfile());
+    expect(subscriber.details).toEqual(ANNA_DETAILS);
+
+    const stranger = expectOk(await openProfile(VIEWER));
+    expect(stranger.details).toEqual(ANNA_DETAILS);
+
+    const anonymous = await openProfile(null);
+    expect(anonymous).toEqual({
+      ok: false,
+      code: "UNAUTHENTICATED",
+      message: "Authentication required",
+    });
+    expect(JSON.stringify(anonymous)).not.toContain(ANNA_DETAILS.about);
   });
 
   it("подписчик без дружбы не получает полей", async () => {

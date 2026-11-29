@@ -74,10 +74,80 @@ describe("profileFieldsForWrite (CLE-129/T8.1, D-58, AD-29)", () => {
     });
   });
 
-  it("passes the visibility switch through", () => {
+  it("passes the visibility switch through and mirrors it into the three levels", () => {
     expect(profileFieldsForWrite({ profileVisibleToFriends: false })).toEqual({
       ok: true,
-      data: { profileVisibleToFriends: false },
+      data: { profileVisibleToFriends: false, profileVisibility: "NOBODY" },
+    });
+    expect(profileFieldsForWrite({ profileVisibleToFriends: true })).toEqual({
+      ok: true,
+      data: { profileVisibleToFriends: true, profileVisibility: "FRIENDS" },
+    });
+  });
+
+  it("keeps «Все» when a legacy switch is turned on again", () => {
+    expect(
+      profileFieldsForWrite(
+        { profileVisibleToFriends: true },
+        { profileVisibility: "EVERYONE" },
+      ),
+    ).toEqual({
+      ok: true,
+      data: { profileVisibleToFriends: true, profileVisibility: "EVERYONE" },
+    });
+    expect(
+      profileFieldsForWrite({ profileVisibleToFriends: true }, { profileVisibility: "NOBODY" }),
+    ).toEqual({
+      ok: true,
+      data: { profileVisibleToFriends: true, profileVisibility: "FRIENDS" },
+    });
+  });
+
+  it("writes the three levels into both columns, the new one winning", () => {
+    for (const visibility of ["NOBODY", "FRIENDS", "EVERYONE"] as const) {
+      expect(profileFieldsForWrite({ profileVisibility: visibility })).toEqual({
+        ok: true,
+        data: {
+          profileVisibility: visibility,
+          profileVisibleToFriends: visibility !== "NOBODY",
+        },
+      });
+    }
+    expect(
+      profileFieldsForWrite({ profileVisibility: "EVERYONE", profileVisibleToFriends: false }),
+    ).toEqual({
+      ok: true,
+      data: { profileVisibility: "EVERYONE", profileVisibleToFriends: true },
+    });
+  });
+
+  it("writes the year on its own, clears it, and refuses a year outside 1900..current", () => {
+    expect(profileFieldsForWrite({ birthYear: 1990 })).toEqual({
+      ok: true,
+      data: { birthYear: 1990 },
+    });
+    expect(profileFieldsForWrite({ birthYear: null })).toEqual({
+      ok: true,
+      data: { birthYear: null },
+    });
+    expect(profileFieldsForWrite({ birthYear: 1900 }).ok).toBe(true);
+    expect(profileFieldsForWrite({ birthYear: new Date().getUTCFullYear() }).ok).toBe(true);
+    expect(profileFieldsForWrite({ birthYear: 1899 })).toEqual({
+      ok: false,
+      field: "birthYear",
+    });
+    expect(profileFieldsForWrite({ birthYear: new Date().getUTCFullYear() + 1 })).toEqual({
+      ok: false,
+      field: "birthYear",
+    });
+    expect(profileFieldsForWrite({ birthYear: 1990.5 })).toEqual({
+      ok: false,
+      field: "birthYear",
+    });
+    // The year does not need the day-and-month pair.
+    expect(profileFieldsForWrite({ birthDay: null, birthMonth: null, birthYear: 2000 })).toEqual({
+      ok: true,
+      data: { birthDay: null, birthMonth: null, birthYear: 2000 },
     });
   });
 });

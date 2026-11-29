@@ -63,12 +63,13 @@ const unauthenticated = {
  * widens `readWishlist`: the subscriber still sees `PUBLIC` only (AD-19).
  *
  * CLE-129/T8.2 (AD-7 ред. 2026-11-26, AD-29) adds the optional `details` block.
- * `canSeeProfileDetails` decides from the accepted `Friendship` alone: the owner
- * always gets their fields plus the switch, an accepted friend gets them only
- * while `profileVisibleToFriends` is on, and every other viewer gets no key at
- * all. A Block is already the closed 404, so it never reaches the block. The
- * relation is taken from the raw relationship read, not from the cooldown-adjusted
- * button facts: a live rejection cooldown is a button state, not a lost friendship.
+ * CLE-154 (D-74) decides it from the owner's three-level `profileVisibility`:
+ * the owner always gets their fields plus the legacy switch, an accepted friend
+ * gets them for `FRIENDS`, any signed-in viewer for `EVERYONE`, and nobody else
+ * gets a key at all. A Block is already the closed 404, so it never reaches the
+ * block. The relation is taken from the raw relationship read, not from the
+ * cooldown-adjusted button facts: a live rejection cooldown is a button state,
+ * not a lost friendship.
  *
  * CLE-141/Story 7.5 (AD-23) adds the visible personal dates through the same
  * one profile read. The stored rows come from `readPersonalDates`, and
@@ -95,13 +96,15 @@ export async function getProfileByNick(
       name: true,
       nick: true,
       // AD-29: read here and nowhere else for `/u/:nick`; the policy below decides
-      // whether they travel. The switch itself is answered only to the owner.
+      // whether they travel. The setting itself and the year of birth are not
+      // part of another viewer's answer; the legacy switch is answered only to
+      // the owner and is mirrored from `profileVisibility`.
       birthDay: true,
       birthMonth: true,
       gender: true,
       country: true,
       about: true,
-      profileVisibleToFriends: true,
+      profileVisibility: true,
     },
   });
   if (owner === null) return notFoundError();
@@ -130,7 +133,7 @@ export async function getProfileByNick(
   // AD-7 / AD-29: `undefined` keeps the key out of the answer entirely.
   const details = profileDetailsFor(
     { id: session.user.id },
-    { id: owner.id, profileVisibleToFriends: owner.profileVisibleToFriends },
+    { id: owner.id, profileVisibility: owner.profileVisibility },
     // An accepted `Friendship` is exactly what `readProfileRelationship` reports
     // before the cooldown composition; a pending invite never is a friendship.
     { friend: relationship === "FRIENDS" },

@@ -142,9 +142,11 @@ const profile: MyProfile = {
   ...user,
   birthDay: null,
   birthMonth: null,
+  birthYear: null,
   gender: null,
   country: null,
   about: null,
+  profileVisibility: "FRIENDS",
   profileVisibleToFriends: true,
 };
 
@@ -842,6 +844,7 @@ describe("профиль: «О себе»", () => {
       gender: "FEMALE",
       country: "BY",
       about: "Люблю книги",
+      profileVisibility: "NOBODY",
       profileVisibleToFriends: false,
     };
     account.updateMyProfile.mockResolvedValue({ ok: true, data: saved });

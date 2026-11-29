@@ -1,4 +1,4 @@
-import FriendsScreen from "./friends";
+import { CircleScreen } from "@/community/circle-screen";
 
 /**
  * «Запросы» `/community/requests` (CLE-153/П5.1, D-68, D-81): its own address of
@@ -7,7 +7,7 @@ import FriendsScreen from "./friends";
  * screen; the address, the title and the counter are already this page's.
  */
 export default function CommunityRequestsScreen() {
-  return <FriendsScreen section="requests" />;
+  return <CircleScreen section="requests" />;
 }
 
 CommunityRequestsScreen.displayName = "CommunityRequestsScreen";

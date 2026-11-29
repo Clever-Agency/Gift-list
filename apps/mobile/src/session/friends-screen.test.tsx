@@ -377,8 +377,9 @@ describe("друзья: шапка", () => {
       container.querySelectorAll<HTMLElement>('button, [role="button"], [role="link"]'),
     ).filter((node) => (node.textContent ?? "").trim() === "Назад");
     expect(back).toHaveLength(0);
-    // The screen itself stays: the segment still names the place.
-    expect(testId("friends-tabs")?.textContent).toContain("Друзья");
+    // The section row names the place; the old inner segment row is gone.
+    expect(testId("friends-tabs")).toBeNull();
+    expect(testId("community-nav")?.textContent).toContain("Друзья");
   });
 
   /**
@@ -407,28 +408,39 @@ describe("друзья: шапка", () => {
   });
 });
 
-describe("друзья: вкладки и входящие", () => {
-  it("рисует три вкладки и badge входящих, а в списке друзей не повторяет chip «Друзья»", async () => {
+describe("друзья: ссылки-разделы и список", () => {
+  it("нет старых сегментов: счётчик запросов стоит в строке разделов, чип «Друзья» в списке не повторяется", async () => {
     circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], [], 2));
     signedIn();
     await mount();
 
-    expect(testId("friends-tabs")?.textContent).toContain("Друзья");
-    expect(testId("friends-tabs")?.textContent).toContain("Подписки");
-    expect(control("Запросы, 2")).not.toBeNull();
+    // П5.3: «Друзья» — своя страница, старый ряд «Друзья · Подписки · Запросы» снят.
+    expect(testId("friends-tabs")).toBeNull();
+    expect(testId("community-nav")?.textContent).toContain("Запросы(2)");
     // v8 row: the decorative avatar adds the initials, then the name and the nick.
     const row = testId("friends-row-fedor")?.textContent ?? "";
     expect(row).toBe("ФФёдор@fedor");
-    // No chip in the friends list: only «important» things carry one.
-    expect(testId("friends-row-fedor")?.textContent).not.toContain("Друзья");
+    // DESIGN.md: in a list where the relation is obvious, the chip is not repeated.
+    expect(row).not.toContain("Друзья");
+  });
+
+  it("строка друга — ссылка на профиль, а ⋮ — сосед ссылки, не её потомок", async () => {
+    signedIn();
+    await mount();
+
+    const link = testId("friends-row-fedor");
+    expect(link?.tagName).toBe("A");
+    expect(link?.getAttribute("href")).toBe("/u/fedor");
+
+    const menu = testId("friends-menu-fedor");
+    expect(menu).not.toBeNull();
+    expect(link?.contains(menu as Node)).toBe(false);
   });
 
   it("«Запросы» — входящие сверху, исходящие ниже", async () => {
     circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], [ivan]));
     signedIn();
-    await mount();
-
-    await openTab("Запросы, 1");
+    await mountScreen(RequestsScreen);
 
     const panel = testId("requests-panel");
     expect(panel?.textContent).toContain("Входящие");
@@ -604,14 +616,12 @@ describe("друзья: бесконечный список", () => {
   });
 });
 
-describe("друзья: подписки", () => {
+describe("подписки: страница «Я подписан»", () => {
   it("переключатель «Я подписан (N) · Мои подписчики (N)» помнит выбор локально", async () => {
     signedIn();
     circle.fetchSubscriptions.mockResolvedValue(page([alena]));
     circle.fetchSubscribers.mockResolvedValue(page([oleg]));
-    await mount();
-
-    await openTab("Подписки");
+    await mountScreen(FollowingScreen);
     await settle(0);
 
     expect(text()).toContain("Я подписан (1)");
@@ -628,7 +638,7 @@ describe("друзья: подписки", () => {
     window.localStorage.setItem(subscriptionViewKey("anya"), "subscribers");
     signedIn();
     circle.fetchSubscribers.mockResolvedValue(page([alena]));
-    await mount();
+    await mountScreen(RequestsScreen);
     await settle(0);
 
     await openTab("Подписки");
@@ -641,8 +651,7 @@ describe("друзья: подписки", () => {
   it("«Отписаться» — без confirm, строка исчезает, toast «Вы отписались»", async () => {
     signedIn();
     circle.fetchSubscriptions.mockResolvedValue(page([alena]));
-    await mount();
-    await openTab("Подписки");
+    await mountScreen(FollowingScreen);
 
     await openMenu("Алёна");
     await press(controlByText("Отписаться"));
@@ -657,10 +666,7 @@ describe("друзья: подписки", () => {
     signedIn();
     circle.fetchSubscriptions.mockResolvedValue(page([]));
     circle.fetchSubscribers.mockResolvedValue(page([alena]));
-    await mount();
-    await openTab("Подписки");
-    await press(control("Мои подписчики (1)"));
-    await settle(0);
+    await mountScreen(FollowersScreen);
 
     await openMenu("Алёна");
     await press(controlByText("Убрать подписчика"));
@@ -680,12 +686,11 @@ describe("друзья: подписки", () => {
   });
 });
 
-describe("друзья: запросы", () => {
+describe("запросы: страница «Запросы»", () => {
   it("«Принять» принимает приглашение и показывает toast", async () => {
     circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], []));
     signedIn();
-    await mount();
-    await openTab("Запросы, 1");
+    await mountScreen(RequestsScreen);
 
     // v8: the answer is an icon button — a 32 px filled circle inside the 44 px target.
     const accept = control("Принять: Глеб");
@@ -707,8 +712,7 @@ describe("друзья: запросы", () => {
   it("«Отклонить» убирает входящее и не показывает «Отклонено» на этом экране", async () => {
     circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], []));
     signedIn();
-    await mount();
-    await openTab("Запросы, 1");
+    await mountScreen(RequestsScreen);
 
     await press(control("Отклонить: Глеб"));
     await settle(0);
@@ -721,9 +725,8 @@ describe("друзья: запросы", () => {
   it("«Отменить» убирает исходящее и показывает «Приглашение отменено»", async () => {
     circle.fetchInvites.mockResolvedValue(invitesAnswer([], [ivan]));
     signedIn();
-    await mount();
+    await mountScreen(RequestsScreen);
 
-    await openTab("Запросы");
     await press(control("Отменить: Иван"));
     await settle(0);
 
@@ -733,10 +736,9 @@ describe("друзья: запросы", () => {
     expect(text()).not.toContain("Отклонено");
   });
 
-  it("пустая вкладка — EmptyState «Запросов нет»", async () => {
+  it("пустая страница — EmptyState «Запросов нет»", async () => {
     signedIn();
-    await mount();
-    await openTab("Запросы");
+    await mountScreen(RequestsScreen);
 
     expect(text()).toContain("Запросов нет");
     expect(text()).toContain("Здесь появятся приглашения в друзья.");
@@ -754,7 +756,7 @@ describe("друзья: запросы", () => {
       root.render(
         <AuthProvider>
           <InviteBadgeProvider>
-            <FriendsScreen />
+            <RequestsScreen />
           </InviteBadgeProvider>
         </AuthProvider>,
       );
@@ -763,7 +765,6 @@ describe("друзья: запросы", () => {
 
     // The mount read of the screen and the one of the badge provider.
     const before = circle.fetchInvites.mock.calls.length;
-    await openTab("Запросы, 1");
     await press(control("Принять: Глеб"));
     await settle(0);
 
@@ -771,28 +772,24 @@ describe("друзья: запросы", () => {
   });
 });
 
-describe("друзья: меню ⋮", () => {
-  it("в списке друзей destructive «Удалить из друзей», затем «Заблокировать»", async () => {
+describe("меню ⋮ строк человека", () => {
+  it("в списке друзей только destructive «Удалить из друзей», затем «Заблокировать»; «Открыть профиль» нет", async () => {
     signedIn();
     await mount();
 
     await openMenu("Фёдор");
 
     const menu = document.body.textContent ?? "";
-    expect(menu).toContain("Открыть профиль");
+    expect(menu).not.toContain("Открыть профиль");
     expect(menu).toContain("Удалить из друзей");
     expect(menu).toContain("Заблокировать");
-    expect(menu.indexOf("Открыть профиль")).toBeLessThan(menu.indexOf("Удалить из друзей"));
     expect(menu.indexOf("Удалить из друзей")).toBeLessThan(menu.indexOf("Заблокировать"));
   });
 
   it("в подписчиках есть «Убрать подписчика» и «Заблокировать», но нет «Удалить из друзей»", async () => {
     signedIn();
     circle.fetchSubscribers.mockResolvedValue(page([alena]));
-    await mount();
-    await openTab("Подписки");
-    await press(control("Мои подписчики (1)"));
-    await settle(0);
+    await mountScreen(FollowersScreen);
 
     await openMenu("Алёна");
 
@@ -804,8 +801,7 @@ describe("друзья: меню ⋮", () => {
   it("«Добавить в друзья» отправляет приглашение и оставляет строку", async () => {
     signedIn();
     circle.fetchSubscriptions.mockResolvedValue(page([alena]));
-    await mount();
-    await openTab("Подписки");
+    await mountScreen(FollowingScreen);
 
     await openMenu("Алёна");
     await press(controlByText("Добавить в друзья"));
@@ -820,8 +816,7 @@ describe("друзья: меню ⋮", () => {
     signedIn();
     circle.fetchSubscriptions.mockResolvedValue(page([alena]));
     subscription.unsubscribeFromNick.mockResolvedValue({ ok: false, network: true });
-    await mount();
-    await openTab("Подписки");
+    await mountScreen(FollowingScreen);
 
     await openMenu("Алёна");
     await press(controlByText("Отписаться"));
@@ -889,6 +884,10 @@ describe("друзья: удаление из друзей (Story 4.4)", () => {
     expect(testId("friends-row-alena")).not.toBeNull();
     expect(testId("friends-counter")?.textContent).toBe("3 из 3");
     expect(testId("friends-all-shown")?.textContent).toBe("Показаны все (3)");
+    // П5.1/П5.3: the section row counts the same circle, not the stale number.
+    expect(
+      testId("community-nav")?.querySelector('a[href="/community/friends"]')?.textContent,
+    ).toBe("Друзья(3)");
     expect(text()).toContain("Фёдор удалён из друзей");
   });
 
@@ -947,7 +946,7 @@ describe("друзья: удаление из друзей (Story 4.4)", () => {
     await settle(0);
   });
 
-  it("подписки человека не меняются: строка остаётся во вкладках подписок", async () => {
+  it("подписки человека не меняются: строка остаётся в «Я подписан»", async () => {
     signedIn();
     circle.fetchSubscriptions.mockResolvedValue(page([fedor]));
     await mount();
@@ -956,7 +955,7 @@ describe("друзья: удаление из друзей (Story 4.4)", () => {
     await press(controlByText("Удалить"));
     await settle(0);
 
-    await openTab("Подписки");
+    await mountScreen(FollowingScreen);
     await settle(0);
 
     expect(testId("friends-row-fedor")).not.toBeNull();
@@ -1064,8 +1063,7 @@ describe("друзья: блокировка (Story 4.5)", () => {
   it("в «Я подписан» тот же confirm убирает строку подписки", async () => {
     signedIn();
     circle.fetchSubscriptions.mockResolvedValue(page([alena]));
-    await mount();
-    await openTab("Подписки");
+    await mountScreen(FollowingScreen);
 
     await askBlock("Алёна");
     await press(confirmButton("Заблокировать"));
@@ -1079,8 +1077,7 @@ describe("друзья: блокировка (Story 4.5)", () => {
   it("в запросах «Заблокировать» стоит рядом с принять/отклонить и убирает строку", async () => {
     circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], []));
     signedIn();
-    await mount();
-    await openTab("Запросы, 1");
+    await mountScreen(RequestsScreen);
 
     await press(control("Заблокировать: Глеб"));
     await settle(300);

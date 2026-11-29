@@ -1,4 +1,4 @@
-import FriendsScreen from "./friends";
+import { CircleScreen } from "@/community/circle-screen";
 
 /**
  * «Я подписан» `/community/following` (CLE-153/П5.1, D-68, D-81): its own address
@@ -8,7 +8,7 @@ import FriendsScreen from "./friends";
  * half; the address, the title and the counter are already this page's.
  */
 export default function CommunityFollowingScreen() {
-  return <FriendsScreen section="following" />;
+  return <CircleScreen section="following" />;
 }
 
 CommunityFollowingScreen.displayName = "CommunityFollowingScreen";

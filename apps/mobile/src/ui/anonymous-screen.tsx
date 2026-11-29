@@ -25,7 +25,7 @@ export function AnonymousScreen({ title, children }: { title: string; children?:
   const t = useTranslations("common");
 
   return (
-    <Screen>
+    <Screen starfieldIntensity="subtle">
       <SafeArea>
         <AppShell skipLabel={t("skipToContent")} testID="anonymous-shell">
           <PageScroll testID="anonymous-page" keyboardShouldPersistTaps="handled">

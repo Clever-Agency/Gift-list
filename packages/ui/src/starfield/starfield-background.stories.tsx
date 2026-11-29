@@ -17,7 +17,7 @@ import { StarfieldBackground } from "./starfield-background";
  *
  * What is not a prop:
  *
- * - The layer is `position: fixed; inset: 0` behind the content, `pointer-events: none` and `aria-hidden`: the caller keeps its content above it (a positioned layer with a higher `z-index`), as `AppShell` does. The stories below show that frame. On a phone the layer is `position: absolute; inset: 0`, hidden from the screen reader, and the content above it is the caller's.
+ * - The layer is `position: fixed; inset: 0` behind the content, `pointer-events: none` and `aria-hidden`: the caller keeps its content above it (a positioned layer with a higher `z-index`). In the product that caller is the page frame `Screen` (`packages/ui/src/layout.tsx`, П10.4): it mounts the field once per page and keeps the content in a `position: relative; z-index: 1` layer. The stories below show that frame. On a phone the layer is `position: absolute; inset: 0`, hidden from the screen reader, and the content above it is the caller's.
  * - With less motion (`prefers-reduced-motion: reduce` on the web, the system setting on a phone) the field is a still picture; a hidden tab pauses the animations through `visibilitychange`, a backgrounded app through `AppState`. The `reduceMotion` prop is the story/test switch for the same still picture — Storybook cannot set an OS setting, so the «Уменьшить движение» story passes it.
  * - The backdrop is the `$background-space` token: the paper in the light theme, the night `#070913` in the dark one. The stars are `$star` and `$star-warm`, the halo of the big ones is `$star-glow`.
  * - The theme is the catalog toolbar, not a story prop: switch «Светлая / Тёмная» in the toolbar to compare the two skies.

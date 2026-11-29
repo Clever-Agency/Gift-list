@@ -74,6 +74,23 @@ describe("PublicPageFrame: общий каркас /l и /i", () => {
   });
 
   /**
+   * CLE-158 (П10.4, `DESIGN.md` → Звёздный фон): every public page is painted by
+   * the same `Screen` frame as the app, so the decorative web half is already in
+   * the first server HTML, behind the one `main` landmark. The field is inert:
+   * `pointer-events: none` and `aria-hidden` keep presses and the reader away.
+   */
+  it("получает звёздный фон под контентом и без нажатий", () => {
+    const html = body(render());
+    const fieldAt = at(html, 'data-testid="starfield-background"');
+    const openingTag = html.slice(html.lastIndexOf("<div", fieldAt), html.indexOf(">", fieldAt) + 1);
+
+    expect(fieldAt).toBeGreaterThan(-1);
+    expect(fieldAt).toBeLessThan(at(html, "<main"));
+    expect(openingTag).toContain('aria-hidden="true"');
+    expect(openingTag).toContain("pointer-events:none");
+  });
+
+  /**
    * CLE-135 (Story 6.4): the Tab stop of a raw `<a>` around `LinkText` is the
    * anchor itself, so the ring of `LinkText` inside never paints. The shell CSS
    * gives that anchor the same `DESIGN.md` → «Кольцо фокуса» state — `$ring`,

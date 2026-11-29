@@ -182,4 +182,21 @@ describe("W12.12: отступ анонимного экрана из медиа
     expect(headings[0]?.getAttribute("aria-level")).toBe("1");
     expect(headings[0]?.textContent).toBe("Вход");
   });
+
+  /**
+   * CLE-158 (П10.4, `DESIGN.md` → Звёздный фон): the anonymous screens get the
+   * same decorative field as the rest of the app — through the shared `Screen`
+   * frame — and it stays inert: no presses, nothing for the reader. The frame
+   * passes `starfieldIntensity="subtle"`, so the field is dimmer than on a page
+   * without a form.
+   */
+  it("рисует звёздный фон под формой, не перехватывая нажатия", async () => {
+    await mount();
+
+    const field = container.querySelector<HTMLElement>("[data-testid='starfield-background']");
+    expect(field).not.toBeNull();
+    expect(field?.getAttribute("aria-hidden")).toBe("true");
+    expect(field?.style.pointerEvents).toBe("none");
+    expect(dimensions.calls).toBe(0);
+  });
 });

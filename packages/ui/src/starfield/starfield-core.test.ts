@@ -20,7 +20,6 @@ import {
   STARFIELD_TWINKLE_MAX_MS,
   STARFIELD_TWINKLE_MIN_MS,
   starfieldLayerCounts,
-  starfieldMotion,
   starfieldState,
   starfieldTravelMs,
   type StarfieldStarColor,
@@ -176,11 +175,6 @@ describe("ядро звёздного фона: свечение, цвета и 
     for (const palette of [colors, colorsDark]) {
       expect(palette["star-glow"]).toMatch(/^rgba\(\d+,\d+,\d+,0\.\d+\)$/);
     }
-  });
-
-  it("reduce motion — статичная картинка: ни дрейфа, ни мерцания", () => {
-    expect(starfieldMotion(true)).toEqual({ drift: false, twinkle: false });
-    expect(starfieldMotion(false)).toEqual({ drift: true, twinkle: true });
   });
 
   it("скрытая вкладка и фон приложения — пауза, reduce — статика", () => {

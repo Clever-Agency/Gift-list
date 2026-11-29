@@ -5,10 +5,11 @@
  * between renders.
  *
  * No React and no platform API lives here. The two thin twins,
- * `starfield-background.web.tsx` (CSS keyframes on `transform`/`opacity`) and
- * `starfield-background.native.tsx` (Reanimated on the UI thread), turn this
- * data into animations. Colours are the names of theme tokens (`$star`,
- * `$star-warm`, `$background-space`), so nothing here asks which theme is on.
+ * `starfield-background.tsx` (the web half of the pair, CSS keyframes on
+ * `transform`/`opacity`) and `starfield-background.native.tsx` (Reanimated on
+ * the UI thread), turn this data into animations. Colours are the names of
+ * theme tokens (`$star`, `$star-warm`, `$background-space`), so nothing here
+ * asks which theme is on.
  *
  * Speeds: `speed ≈ size × 0.25` is the owner's script (t675u) — 0.25 px per
  * frame at 60 fps per px of size, i.e. `size × 15` px per second. A layer moves
@@ -141,14 +142,6 @@ export type StarfieldOptions = {
   intensity?: StarfieldIntensity;
 };
 
-/** The reduced-motion rule: `false` means both animations may run. */
-export type StarfieldMotion = {
-  /** The vertical drift. */
-  drift: boolean;
-  /** The opacity twinkle. */
-  twinkle: boolean;
-};
-
 /** `running` — visible and motion allowed; `paused` — hidden tab/app; `static` — reduce. */
 export type StarfieldState = "running" | "paused" | "static";
 
@@ -200,11 +193,6 @@ export function starfieldLayerCounts(total: number): number[] {
 /** One pass of a layer over `height` px at `speedPxPerSecond`, ms. */
 export function starfieldTravelMs(speedPxPerSecond: number, height = STARFIELD_TILE_HEIGHT): number {
   return Math.round((height / speedPxPerSecond) * 1000);
-}
-
-/** `false` (reduce motion) turns both the drift and the twinkle off. */
-export function starfieldMotion(reduceMotion: boolean): StarfieldMotion {
-  return { drift: !reduceMotion, twinkle: !reduceMotion };
 }
 
 /**

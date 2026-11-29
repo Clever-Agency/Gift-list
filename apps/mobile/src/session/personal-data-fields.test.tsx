@@ -14,9 +14,10 @@ import { ToastHost } from "@/ui/toast";
  * `/settings/dates` (CLE-129, D-58, D-59; addresses by D-72 and Story 6.9). The
  * old `/profile` tab is a redirect now, so the field rules mount the blocks
  * themselves: name, nick and email each with their own save, «О себе» (birthday,
- * gender, country, «Обо мне» and the friends switch, T8.3) and the personal
- * dates. The page around them — gate, title, `?emailChanged=1`, deletion — is
- * `settings-personal-screen.test.tsx`; the hub is `settings-screen.test.tsx`.
+ * gender, country, «Обо мне» and the three-level «Кто видит мои данные», T8.3)
+ * and the personal dates. The page around them — gate, title, `?emailChanged=1`,
+ * deletion — is `settings-personal-screen.test.tsx`; the hub is
+ * `settings-screen.test.tsx`.
  */
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 const account = vi.hoisted(() => ({
@@ -280,16 +281,14 @@ async function pickBirthday(month: string, day: number) {
   await settle(10);
 }
 
-/** A switch is a `role="switch"` press surface, outside the `CONTROLS` helpers. */
-function switchNode(label: string): HTMLElement | null {
-  return container.querySelector<HTMLElement>(
-    `[role="switch"][aria-label="${label}"]`,
-  );
+/** A radio of the «О себе» form itself, outside an open layer. */
+function inlineRadio(label: string): HTMLElement | null {
+  return container.querySelector<HTMLElement>(`[role="radio"][aria-label="${label}"]`);
 }
 
-async function pressSwitch(label: string) {
-  const node = switchNode(label);
-  expect(node, `переключатель «${label}»`).not.toBeNull();
+async function pressInlineRadio(label: string) {
+  const node = inlineRadio(label);
+  expect(node, `радио «${label}»`).not.toBeNull();
   await act(async () => {
     node?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
@@ -785,7 +784,7 @@ describe("профиль: смена email", () => {
 });
 
 describe("профиль: «О себе»", () => {
-  it("показывает все поля, счётчик и включённый переключатель", async () => {
+  it("показывает все поля, счётчик и выбранный уровень видимости", async () => {
     respond({ ok: true, data: user });
     await mount();
 
@@ -813,11 +812,27 @@ describe("профиль: «О себе»", () => {
     expect(area("Обо мне").value).toBe("");
     expect(areaText("Обо мне")).toContain("0 из 500");
 
-    const toggle = container.querySelector(
-      '[role="switch"][aria-label="Показывать мои данные друзьям"]',
+    const group = container.querySelector('[role="radiogroup"][aria-label="Кто видит мои данные"]');
+    expect(group, "группа «Кто видит мои данные»").not.toBeNull();
+    expect(
+      Array.from(group?.querySelectorAll('[role="radio"]') ?? []).map(
+        (node) => node.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Никто", "Друзья", "Все"]);
+    expect(inlineRadio("Друзья")?.getAttribute("aria-checked")).toBe("true");
+    expect(inlineRadio("Никто")?.getAttribute("aria-checked")).toBe("false");
+    expect(inlineRadio("Все")?.getAttribute("aria-checked")).toBe("false");
+    // The hint lists what the setting opens and is read with the group.
+    expect(text()).toContain(
+      "Касается дня рождения без года, пола, страны и «О себе».",
     );
-    expect(toggle?.getAttribute("aria-checked")).toBe("true");
-    expect(text()).toContain("Видят только друзья");
+    expect(text()).toContain("Друзья также получают напоминание о вашем дне рождения.");
+    expect(text()).toContain("Видимость «Моих дат» настраивается у каждой даты отдельно.");
+    const groupDescribedBy = group?.getAttribute("aria-describedby");
+    expect(groupDescribedBy).toBeTruthy();
+    expect(document.getElementById(groupDescribedBy ?? "")?.textContent).toContain(
+      "Касается дня рождения без года",
+    );
   });
 
   it("29 февраля допустим, 30 февраля выбрать нельзя", async () => {
@@ -878,7 +893,7 @@ describe("профиль: «О себе»", () => {
       gender: null,
       country: null,
       about: null,
-      profileVisibleToFriends: true,
+      profileVisibility: "FRIENDS",
     });
     expect(text()).toContain("Данные сохранены.");
   });
@@ -918,7 +933,7 @@ describe("профиль: «О себе»", () => {
     await pickOption("Год рождения", "1990");
     await press("Женский");
     await typeInto(area("Обо мне"), "  Люблю книги  ");
-    await pressSwitch("Показывать мои данные друзьям");
+    await pressInlineRadio("Никто");
     await pressLabel("Сохранить «О себе»");
 
     expect(account.updateMyProfile).toHaveBeenCalledWith({
@@ -928,19 +943,20 @@ describe("профиль: «О себе»", () => {
       gender: "FEMALE",
       country: "BY",
       about: "Люблю книги",
-      profileVisibleToFriends: false,
+      profileVisibility: "NOBODY",
     });
     expect(text()).toContain("Данные сохранены.");
   });
 
-  it("переключатель «Показывать мои данные друзьям» меняет состояние", async () => {
+  it("радио «Кто видит мои данные» меняет уровень", async () => {
     respond({ ok: true, data: user });
     await mount();
 
-    const toggle = () => switchNode("Показывать мои данные друзьям");
-    expect(toggle()?.getAttribute("aria-checked")).toBe("true");
-    await pressSwitch("Показывать мои данные друзьям");
-    expect(toggle()?.getAttribute("aria-checked")).toBe("false");
+    expect(inlineRadio("Друзья")?.getAttribute("aria-checked")).toBe("true");
+    await pressInlineRadio("Все");
+    expect(inlineRadio("Все")?.getAttribute("aria-checked")).toBe("true");
+    expect(inlineRadio("Друзья")?.getAttribute("aria-checked")).toBe("false");
+    expect(inlineRadio("Никто")?.getAttribute("aria-checked")).toBe("false");
   });
 
   it("ошибка страны от сервера показывается под полем", async () => {

@@ -10,6 +10,7 @@ import {
   type Me,
   type ProfileFields,
   type ProfileUpdateBody,
+  type ProfileVisibility,
 } from "@gift-list/contracts";
 import {
   Avatar,
@@ -19,7 +20,6 @@ import {
   ChoiceList,
   focusField,
   Heading,
-  Switch,
   Text,
   YStack,
   type BirthdayValue,
@@ -485,13 +485,15 @@ export function AboutSection({
 AboutSection.displayName = "AboutSection";
 
 /**
- * «О себе» (CLE-129/T8.3, D-58, AD-29): the birthday without the year
- * (`BirthdayPicker`), the separate optional year of birth, the gender, the
- * country, «Обо мне» and the one switch that shows all of it to accepted
- * friends. The block has its own save (the name and the nick keep theirs): one
- * failed field must not undo another saved value. The birthday always travels as
- * a pair, because the server stores a day only together with its month; the year
- * is cleared on its own.
+ * «О себе» (CLE-129/T8.3, D-58, AD-29; CLE-154/D-74): the birthday without the
+ * year (`BirthdayPicker`), the separate optional year of birth, the gender, the
+ * country, «Обо мне» and the three-level «Кто видит мои данные». The block has
+ * its own save (the name and the nick keep theirs): one failed field must not
+ * undo another saved value. The birthday always travels as a pair, because the
+ * server stores a day only together with its month; the year is cleared on its
+ * own. The visibility travels as `profileVisibility` only: the optional legacy
+ * boolean is what an older build still sends, and the server mirrors the new
+ * level into it.
  */
 function AboutFields({
   fields,
@@ -518,7 +520,7 @@ function AboutFields({
   const [gender, setGender] = useState<Gender | null>(fields.gender);
   const [country, setCountry] = useState<string | null>(fields.country);
   const [about, setAbout] = useState(fields.about ?? "");
-  const [visible, setVisible] = useState(fields.profileVisibleToFriends);
+  const [visibility, setVisibility] = useState<ProfileVisibility>(fields.profileVisibility);
   const [errors, setErrors] = useState<AboutErrors>({});
   const [saving, setSaving] = useState(false);
 
@@ -564,7 +566,7 @@ function AboutFields({
     setGender(next.gender);
     setCountry(next.country);
     setAbout(next.about ?? "");
-    setVisible(next.profileVisibleToFriends);
+    setVisibility(next.profileVisibility);
     setErrors({});
   }
 
@@ -597,8 +599,8 @@ function AboutFields({
     setAbout(next);
   }
 
-  function changeVisible(next: boolean) {
-    setVisible(next);
+  function changeVisible(next: ProfileVisibility) {
+    setVisibility(next);
   }
 
   function saveFields() {
@@ -628,7 +630,7 @@ function AboutFields({
       gender,
       country,
       about: about.trim() === "" ? null : about.trim(),
-      profileVisibleToFriends: visible,
+      profileVisibility: visibility,
     };
     const result = await updateMyProfile(body);
 
@@ -692,6 +694,18 @@ function AboutFields({
 
   function chooseNoGender() {
     changeGender(null);
+  }
+
+  function chooseNobody() {
+    changeVisible("NOBODY");
+  }
+
+  function chooseFriends() {
+    changeVisible("FRIENDS");
+  }
+
+  function chooseEveryone() {
+    changeVisible("EVERYONE");
   }
 
   return (
@@ -779,12 +793,31 @@ function AboutFields({
         inputRef={aboutInput}
         input={{ placeholder: profile("aboutPlaceholder") }}
       />
-      <Switch
-        label={profile("visibleToFriends")}
-        hint={profile("visibleToFriendsHint")}
-        checked={visible}
-        onChange={changeVisible}
-      />
+      <ChoiceList
+        label={profile("visibilityTitle")}
+        heading={profile("visibilityTitle")}
+        variant="row"
+        description={profile("visibilityHint")}
+      >
+        <Choice
+          variant="row"
+          label={profile("visibilityNobody")}
+          selected={visibility === "NOBODY"}
+          onPress={chooseNobody}
+        />
+        <Choice
+          variant="row"
+          label={profile("visibilityFriends")}
+          selected={visibility === "FRIENDS"}
+          onPress={chooseFriends}
+        />
+        <Choice
+          variant="row"
+          label={profile("visibilityEveryone")}
+          selected={visibility === "EVERYONE"}
+          onPress={chooseEveryone}
+        />
+      </ChoiceList>
       <Button
         label={profile("save")}
         ariaLabel={profile("saveAbout")}

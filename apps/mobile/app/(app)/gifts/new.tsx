@@ -59,9 +59,9 @@ type GiftSourceState =
  * a network failure never loses the draft, so the form stays exactly as it was and
  * only a toast reports it.
  *
- * A successful save leaves for the list with `?toast=gift_created`: this screen
- * unmounts on the way back, so a toast set here would never be seen (the same
- * hand-over as the login screen's `?reason=`).
+ * A successful save leaves for the owner's wishlist `/u/{nick}` with
+ * `?toast=gift_created`: this screen unmounts on the way back, so a toast set here
+ * would never be seen (the same hand-over as the login screen's `?reason=`).
  *
  * «Отмена» leaves immediately on a clean form and asks «Сохранить изменения?»
  * once the draft differs from what the screen opened with (`EXPERIENCE.md` →
@@ -183,6 +183,22 @@ export default function NewGiftScreen() {
 
   if (auth.state.status !== "ready") return <SessionLoadingScreen size="form" />;
 
+  /** The owner's nick of the ready session: every exit of the form leads to `/u/{nick}`. */
+  const ownNick = auth.state.user.nick;
+
+  /**
+   * П4.3 (D-70): `/` is the home showroom now, so the saved wish, its «Добавлено в
+   * вишлист» notice and the way out lead to the owner's wishlist `/u/{nick}` — the
+   * list that handed the «+» card over. The notice travels in `?toast=` because this
+   * screen unmounts on the way back.
+   */
+  function leaveForWishlist(toast?: "gift_created") {
+    router.dismissTo({
+      pathname: "/u/[nick]",
+      params: toast === undefined ? { nick: ownNick } : { nick: ownNick, toast },
+    });
+  }
+
   async function save(values: GiftFormValues) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -195,12 +211,13 @@ export default function NewGiftScreen() {
     setSubmitting(false);
 
     if (result.ok) {
-      // `dismissTo` pops back to the list without leaving a duplicate behind, and
-      // replaces this screen when a direct link left nothing to pop. The list shows
-      // the confirmation from the param and refetches on focus. The saved draft is
-      // gone with the request, so this exit must never be met with the question.
+      // `dismissTo` pops back to the wishlist without leaving a duplicate behind,
+      // and replaces this screen when a direct link left nothing to pop. The list
+      // shows the confirmation from the param and refetches on focus. The saved
+      // draft is gone with the request, so this exit must never be met with the
+      // question.
       guard.allowNextLeave();
-      router.dismissTo({ pathname: "/", params: { toast: "gift_created" } });
+      leaveForWishlist("gift_created");
       return;
     }
     if ("network" in result) {
@@ -245,7 +262,7 @@ export default function NewGiftScreen() {
     void save(values);
   }
 
-  /** Leaves the form: back when something is behind, the list otherwise. */
+  /** Leaves the form: back when something is behind, the owner's wishlist otherwise. */
   function leave() {
     // The user accepted the loss (or lost nothing): the guard lets this exit pass.
     guard.allowNextLeave();
@@ -253,7 +270,7 @@ export default function NewGiftScreen() {
       router.back();
       return;
     }
-    router.dismissTo({ pathname: "/" });
+    leaveForWishlist();
   }
 
   /** System back asked to leave a dirty draft: the question opens. */

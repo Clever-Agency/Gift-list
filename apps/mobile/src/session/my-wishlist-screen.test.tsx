@@ -8,7 +8,19 @@ import { AuthProvider, useAuth } from "@/session/auth-context";
 import { controls, dialogElement, settle } from "@/test/dom";
 import { declarationsFor, findByPaint, paintedSpace, paintedValue } from "@/test/tamagui-css";
 import { pageGutter } from "@/ui/card-grid";
-import MyWishlistScreen from "../../app/(app)/(tabs)/index";
+import { OwnerWishlist } from "@/wishlist/owner-wishlist";
+
+/**
+ * П4.3 (D-70): `/` is the home showroom now, and this file covers the whole-page
+ * mode of the owner list (`mode="screen"`), not the route. The mode is kept until
+ * the cleanup that removes it together with these tests; `/u/{nick}` renders the
+ * embedded mode and has its own profile-screen tests.
+ */
+function MyWishlistScreen() {
+  return <OwnerWishlist mode="screen" />;
+}
+
+MyWishlistScreen.displayName = "MyWishlistScreen";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 const store = vi.hoisted(() => ({ clearSessionToken: vi.fn() }));

@@ -211,6 +211,21 @@ export default function EditGiftScreen() {
     return <SessionLoadingScreen size="form" />;
   }
 
+  /** The owner's nick of the ready session: every exit of the form leads to `/u/{nick}`. */
+  const ownNick = auth.state.user.nick;
+
+  /**
+   * П4.3 (D-70): `/` is the home showroom now, so every exit of the form leads to
+   * the owner's wishlist `/u/{nick}` — the list that opened the wish. The notice
+   * travels in `?toast=` because this screen unmounts on the way back.
+   */
+  function leaveForWishlist(toast?: "gift_updated" | "gift_deleted") {
+    router.dismissTo({
+      pathname: "/u/[nick]",
+      params: toast === undefined ? { nick: ownNick } : { nick: ownNick, toast },
+    });
+  }
+
   function retry() {
     setToast(null);
     setState({ status: "loading" });
@@ -218,12 +233,12 @@ export default function EditGiftScreen() {
   }
 
   function backToList() {
-    // `dismissTo` pops back to the list without leaving a duplicate behind, and
-    // replaces this screen when a direct link left nothing to pop. The form is
+    // `dismissTo` pops back to the wishlist without leaving a duplicate behind,
+    // and replaces this screen when a direct link left nothing to pop. The form is
     // already gone (missing wish), so a draft the user can no longer see must not
     // hold this exit: the bypass goes on like any other deliberate way out.
     guard.allowNextLeave();
-    router.dismissTo({ pathname: "/" });
+    leaveForWishlist();
   }
 
   /**
@@ -257,11 +272,11 @@ export default function EditGiftScreen() {
     setSubmitting(false);
 
     if (result.ok) {
-      // The list shows the confirmation from the param and refetches on focus.
-      // The saved draft is gone with the request, so this exit must never be met
-      // with the question.
+      // The owner's wishlist shows the confirmation from the param and refetches on
+      // focus. The saved draft is gone with the request, so this exit must never be
+      // met with the question.
       guard.allowNextLeave();
-      router.dismissTo({ pathname: "/", params: { toast: "gift_updated" } });
+      leaveForWishlist("gift_updated");
       return;
     }
     if ("network" in result) {
@@ -341,7 +356,7 @@ export default function EditGiftScreen() {
     setAttempt((value) => value + 1);
   }
 
-  /** Leaves the form: back when something is behind, the list otherwise. */
+  /** Leaves the form: back when something is behind, the owner's wishlist otherwise. */
   function leave() {
     // The user accepted the loss (or lost nothing): the guard lets this exit pass.
     guard.allowNextLeave();
@@ -349,7 +364,7 @@ export default function EditGiftScreen() {
       router.back();
       return;
     }
-    router.dismissTo({ pathname: "/" });
+    leaveForWishlist();
   }
 
   /** System back asked to leave a dirty draft: the question opens. */
@@ -410,7 +425,7 @@ export default function EditGiftScreen() {
       // and the draft guard must not hold that exit.
       pendingDeleteFocus.current = false;
       guard.allowNextLeave();
-      router.dismissTo({ pathname: "/", params: { toast: "gift_deleted" } });
+      leaveForWishlist("gift_deleted");
       return;
     }
     if ("network" in result) {

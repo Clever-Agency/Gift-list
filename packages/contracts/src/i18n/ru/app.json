@@ -112,6 +112,18 @@
     "search": "Поиск",
     "friends": "Друзья"
   },
+  "home": {
+    "pageTitle": "Главная — {brand}",
+    "greeting": "Привет, {name}",
+    "greetingNoName": "Привет!",
+    "collections": "Подборки",
+    "allCollections": "Все подборки",
+    "ideas": "Идеи для вас",
+    "loading": "Загружаем главную",
+    "loadError": "Не получилось загрузить. Проверьте сеть.",
+    "loadErrorGeneric": "Не получилось загрузить. Попробуйте ещё раз.",
+    "retry": "Повторить"
+  },
   "collections": {
     "title": "Подборки",
     "pageTitle": "Подборки — {brand}",

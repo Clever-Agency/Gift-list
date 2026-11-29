@@ -243,3 +243,34 @@ export const NameWithoutLetters: Story = {
     return <NotificationRowPreview {...args} />;
   },
 };
+
+/** A one-word name: the initials are its single letter, not an empty plate. */
+export const SingleWordName: Story = {
+  tags: ["!dev"],
+  args: {
+    message: "Аня приняла запрос в друзья",
+    personName: "Аня",
+    time: "Сегодня, 08:40",
+  },
+  render: function SingleWordNameStory(args) {
+    return <NotificationRowPreview {...args} />;
+  },
+};
+
+/**
+ * A birthday reminder about a Friend: the avatar of the person, the day in the
+ * message and the count of open wishes in the subtitle (Story 7.3).
+ */
+export const BirthdayReminder: Story = {
+  tags: ["!dev"],
+  args: {
+    message: "У Ани день рождения 14 марта",
+    personName: "Аня",
+    subtitle: "Открытых желаний: 4",
+    time: "Вчера, 10:00",
+  },
+  render: function BirthdayReminderStory(args) {
+    return <NotificationRowPreview {...args} />;
+  },
+};
+

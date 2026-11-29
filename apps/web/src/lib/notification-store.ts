@@ -358,10 +358,15 @@ export async function projectNotification(
       href = "/reservations";
     }
   } else if (row.kind === "DATE_OWN") {
-    // Story 7.4 (FR-35): in the app the owner's own birthday reminder opens
-    // «Мой вишлист», the main owner screen (`/`); a letter sends the same root
-    // to the browser (the root is not an App Link path). The payload stays empty.
-    href = "/";
+    // Story 7.4 (FR-35), Story 6.9 (CLE-152/П4.6): the owner's own birthday
+    // reminder opens «Мой вишлист» at the person's own address `/u/{nick}`, both
+    // in the app and in the letter. The payload stays empty; a missing nick (a
+    // deleted account) leaves the row without a link rather than sending it home.
+    const owner = await prisma.user.findUnique({
+      where: { id: row.recipientId },
+      select: { nick: true },
+    });
+    href = owner?.nick ? `/u/${owner.nick}` : null;
   } else if (row.kind === "DATE_FRIEND") {
     // Story 7.3 (FR-34, AD-7, AD-29): the birthday is visible only to an
     // accepted Friend whose profile switch is still on. A block, a lost

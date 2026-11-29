@@ -17,10 +17,12 @@ import type { RequireContext } from "expo-router/build/types";
  * a file outside the tree is a route the browser cannot open. The screen tests
  * (`src/session/*-screen.test.tsx`) mount those same files.
  *
- * The list is the app's own: five tabs, the signed-in screens, the auth screens,
- * the public wishlist and «Найти знакомых» (Story 6.5). `/l/:token` and
+ * The list is the app's own: the sections, the signed-in screens, the auth
+ * screens, the public wishlist and «Найти знакомых» (Story 6.5). `/l/:token` and
  * `/i/:token` are Next-owned App Link doubles (AD-26) and their resolution is
- * covered by `app-link-routes.test.tsx`.
+ * covered by `app-link-routes.test.tsx`. Story 6.9 keeps `/profile`, `/friends`,
+ * `/search` and `/friends/contacts` as redirect screens (where they land is
+ * `legacy-redirect.test.tsx`) and adds the real pages of «Сообщество».
  */
 type SpaRoute = {
   /** The path a browser may open or refresh. */
@@ -33,6 +35,7 @@ type SpaRoute = {
 
 const SPA_ROUTES: SpaRoute[] = [
   { path: "/", leaf: "index", file: "./(app)/(tabs)/index.tsx" },
+  // Story 6.9 / CLE-152/П4.6: the old addresses stay in the tree as redirects.
   { path: "/search", leaf: "search", file: "./(app)/(tabs)/search.tsx" },
   { path: "/friends", leaf: "friends", file: "./(app)/(tabs)/friends.tsx" },
   { path: "/friends/contacts", leaf: "friends/contacts", file: "./(app)/friends/contacts.tsx" },
@@ -40,6 +43,16 @@ const SPA_ROUTES: SpaRoute[] = [
     path: "/community/friends",
     leaf: "community/friends",
     file: "./(app)/community/friends.tsx",
+  },
+  {
+    path: "/community/search",
+    leaf: "community/search",
+    file: "./(app)/community/search.tsx",
+  },
+  {
+    path: "/community/contacts",
+    leaf: "community/contacts",
+    file: "./(app)/community/contacts.tsx",
   },
   { path: "/reservations", leaf: "reservations", file: "./(app)/(tabs)/reservations.tsx" },
   { path: "/profile", leaf: "profile", file: "./(app)/(tabs)/profile.tsx" },

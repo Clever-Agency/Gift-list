@@ -8,6 +8,6 @@ import { findContactsRoute } from "./find-contacts-route";
  */
 describe("find-contacts route (browser)", () => {
   it("opens the explanation screen", () => {
-    expect(findContactsRoute()).toBe("/friends/contacts");
+    expect(findContactsRoute()).toBe("/community/contacts");
   });
 });

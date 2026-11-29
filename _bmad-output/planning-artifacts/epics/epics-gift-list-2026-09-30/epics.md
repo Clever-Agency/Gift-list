@@ -1486,7 +1486,8 @@ So that разделы не путаются, а все старые адрес�
 **And** подборок в настройках нет
 
 **Given** старые адреса и ссылки
-**Then** `/profile` → `/settings/personal` с сохранением `?emailChanged=1` (поправлен `EMAIL_CHANGE_CALLBACK_URL`), `/friends` → `/community/friends`, `/search` → `/community/search`, `/friends/contacts` → `/community/contacts` — и в приложении (expo-router), и в `next.config.ts`; напоминание о своём ДР (`DATE_OWN`) ведёт на `/u/{ник}`
+**Then** `/profile` → `/settings/personal` с сохранением `?emailChanged=1` и `?error=…` (поправлен `EMAIL_CHANGE_CALLBACK_URL`), `/friends` → `/community/friends`, `/search` → `/community/search` с сохранением `?q=…`, `/friends/contacts` → `/community/contacts` — и в приложении (expo-router), и в `next.config.ts`; напоминание о своём ДР (`DATE_OWN`) ведёт на `/u/{ник}`
+**And** до Story 4.8 `/community/search` и `/community/contacts` показывают прежние экраны по новым адресам, чтобы старые ссылки не ломались
 **And** тесты: `sectionOf` для новых путей (`/u/{мой ник}` подсвечивает «Мой вишлист», `/u/{чужой}` — «Сообщество» или ничего), все редиректы, шапка профиля (нет «Это вы», меню по отношениям), пять пунктов настроек, регрессия письма смены email
 **And** stories: главная, шапка вишлиста, меню настроек, карточка «+», 360 px и широкий экран
 **And** документация: EXPERIENCE.md (карта экранов, навигация, редиректы), DESIGN.md (главная, шапка профиля, меню настроек), ARCHITECTURE-SPINE AD-26/AD-33 (маршруты), epics, `docs/ui-rules.md` пп. 3, 21; AGENTS.md — если упомянуты маршруты

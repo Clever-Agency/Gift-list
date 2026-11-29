@@ -44,22 +44,22 @@ const USER_CARD_FRAME = {
 
 /**
  * `DESIGN.md` → Навигация приложения: the user card at the bottom of the side
- * menu — the avatar, the full name and `@ник`. It is a link to «Профиль», where
- * the same actions (profile, settings, author, sign out) live as rows
- * (spec 6.2 → Open Question 4); the full popover menu is Story 6.3. Until Story
- * 6.9 adds the settings hub the address stays `/profile` and redirects to
- * `/settings/personal` there.
+ * menu — the avatar, the full name and `@ник`. It is a link to «Личные данные»
+ * `/settings/personal`, where the same actions (name, nick, email, «О себе»,
+ * deletion) live as a page (spec 6.2 → Open Question 4). Story 6.9 (CLE-152/П4.6)
+ * moved that screen from the old `/profile` tab and left `/profile` as a
+ * redirect, so the card points at the real address and makes no extra hop.
  *
  * The web half is a real `<a href>`; a plain left click goes through the router
  * (`pressLink`) so the SPA is not reloaded, while a modified click still opens
- * «Профиль» in a new tab. The phone navigates from the press. The name is not
- * clamped, so a long one wraps instead of losing its tail.
+ * «Личные данные» in a new tab. The phone navigates from the press. The name is
+ * not clamped, so a long one wraps instead of losing its tail.
  */
 function SidebarUserCard({ name, nick, testID }: SidebarUserCardProps) {
   const transition = useHoverTransition();
 
   function openProfile() {
-    router.navigate("/profile");
+    router.navigate("/settings/personal");
   }
 
   const content = (
@@ -77,8 +77,8 @@ function SidebarUserCard({ name, nick, testID }: SidebarUserCardProps) {
   if (Platform.OS === "web") {
     const link = {
       render: "a" as const,
-      href: "/profile",
-      onPress: pressLink("/profile"),
+      href: "/settings/personal",
+      onPress: pressLink("/settings/personal"),
     };
 
     return (

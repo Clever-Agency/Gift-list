@@ -1804,7 +1804,7 @@ describe("профиль: блокировка (Story 4.5)", () => {
     expect(navigation.replace).not.toHaveBeenCalled();
   });
 
-  it("прямая ссылка без истории уходит на /friends", async () => {
+  it("прямая ссылка без истории уходит на /community/friends", async () => {
     api.apiRequest.mockImplementation((path: string) => {
       if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
       if (path === "/api/v1/u/boris/block") {
@@ -1820,7 +1820,7 @@ describe("профиль: блокировка (Story 4.5)", () => {
     await settle(10);
     await closeToast();
 
-    expect(navigation.replace).toHaveBeenCalledWith("/friends");
+    expect(navigation.replace).toHaveBeenCalledWith("/community/friends");
     expect(navigation.back).not.toHaveBeenCalled();
   });
 

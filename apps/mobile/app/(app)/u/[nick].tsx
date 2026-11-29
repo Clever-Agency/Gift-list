@@ -169,7 +169,7 @@ type ProfileMenuAction = {
  * year, gender, country and «Обо мне») that the server sends only to the owner
  * and to a friend of an owner who opened the switch. The screen draws only that
  * block and never restores a hidden field; the own profile reads the same and
- * carries one extra «Изменить» link to `/profile`.
+ * carries one extra «Изменить» link to `/settings/personal`.
  *
  * П4.1 (D-71): `/u/:nick` is the shared wishlist screen. The own mode draws the
  * owner's list exactly as `/` did — the first «+» card, the ⋯ menu of every card,
@@ -397,7 +397,7 @@ export default function ProfileScreen() {
     if (!leaveAfterBlock) return;
     setLeaveAfterBlock(false);
     if (router.canGoBack()) router.back();
-    else router.replace("/friends");
+    else router.replace("/community/friends");
   }
 
   const ownProfile =
@@ -913,7 +913,7 @@ export default function ProfileScreen() {
    * Story 4.5 (FR-24, AD-10 step 4): a block cuts the friendship and both
    * subscriptions of the pair and hides each of them from the other (AD-7), so
    * the profile stops existing for this viewer: after the toast it leaves back
-   * (or to `/friends` when the route was opened directly). There is no
+   * (or to `/community/friends` when the route was opened directly). There is no
    * optimistic state to roll back — nothing on this screen survives the press.
    */
   async function blockAction() {

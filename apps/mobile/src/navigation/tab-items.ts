@@ -94,7 +94,9 @@ export function navHref(section: NavSection, nick?: string | null): string {
  * route's own state and the Android rule `backBehavior: "firstRoute"`; the first
  * route stays `/`, so «назад» on the root of any tab first reaches «Главная» and
  * then collapses the app. The legacy `search`, `friends` and `profile` routes stay
- * until the redirects of Story 6.9 remove them.
+ * as the navigator's screens because Story 6.9 turned their files into redirects
+ * to `/community/search`, `/community/friends` and `/settings/personal`: the
+ * address must still mount a screen, even one that immediately leaves.
  */
 export const TAB_TRIGGERS = [
   { type: "internal" as const, name: "wishlist", href: "/" },

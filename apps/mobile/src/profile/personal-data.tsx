@@ -43,7 +43,8 @@ export type ProfileFieldsStatus = "loading" | "ready" | "error";
  * The read of «О себе» for the owner (CLE-129, T8.3, D-58, AD-29): the session
  * answer carries no profile fields, so the screen asks `GET /api/v1/me/profile`.
  * The read lives in the hook, not in a screen, because «Личные данные»
- * `/settings/personal` and the old `/profile` show the same block.
+ * `/settings/personal` shows the same block; the old `/profile` is a redirect
+ * there (Story 6.9, CLE-152/П4.6).
  *
  * A dead session runs the caller's expiry path; a network or parse failure only
  * says «not loaded» and offers a retry. `accept` hands the saved answer back, so

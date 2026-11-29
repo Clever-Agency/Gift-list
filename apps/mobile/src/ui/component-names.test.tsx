@@ -71,6 +71,9 @@ vi.mock("expo-router", async () => {
   function Screen() {
     return null;
   }
+  function Redirect() {
+    return null;
+  }
   function Stack() {
     return null;
   }
@@ -90,7 +93,7 @@ vi.mock("expo-router", async () => {
     setParams() {},
   };
 
-  return { Link, router, Stack, useFocusEffect, useLocalSearchParams };
+  return { Link, Redirect, router, Stack, useFocusEffect, useLocalSearchParams };
 });
 
 vi.mock("expo-router/html", async () => {

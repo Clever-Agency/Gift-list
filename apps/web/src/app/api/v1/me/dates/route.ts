@@ -3,7 +3,7 @@ import { createMyDate, listMyDates } from "@/actions/personal-dates";
 import { notFoundResponse, parseJsonBody, toResponse } from "@/lib/api-v1";
 
 /**
- * Story 7.5 (FR-38, AD-23): the owner's personal dates on `/profile`.
+ * Story 7.5 (FR-38, AD-23): the owner's personal dates on `/settings/dates`.
  * `GET` answers every stored field, switches included; `POST` creates the next
  * date and answers 201 with the row (AD-12). The body is checked by the shared
  * contract, the use-case owns the session and the atomic limit of ten.

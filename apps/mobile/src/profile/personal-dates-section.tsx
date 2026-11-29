@@ -41,7 +41,7 @@ export type PersonalDatesSectionProps = {
   /** The answer says whether the row was removed; the screen owns the toast. */
   onDelete: (id: string) => Promise<boolean>;
   /**
-   * Draw the section title. The block keeps it on `/profile`, where it is a part
+   * Draw the section title. The block keeps it where it is a part of a longer
    * of a longer page; its own page `/settings/dates` is already named by the `h1`,
    * so a second «Мои даты» there would repeat the heading.
    */
@@ -87,7 +87,7 @@ function formFromDate(date: PersonalDate): FormState {
 }
 
 /**
- * «Мои даты» on `/profile` (Story 7.5, FR-38, AD-23): the owner's list, the
+ * «Мои даты» on `/settings/dates` (Story 7.5, FR-38, AD-23): the owner's list, the
  * inline add/edit form and the delete confirmation. The block is presentational:
  * the screen owns the requests and the toasts, so a story can show every state,
  * including a failed save, without a server. Rows show the title, the date (a

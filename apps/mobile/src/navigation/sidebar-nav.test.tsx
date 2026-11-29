@@ -277,7 +277,7 @@ describe("SidebarNav", () => {
     expect(link("/community/friends")?.getAttribute("aria-label")).toBeNull();
   });
 
-  it("карточка пользователя — ссылка в /profile, длинное имя не обрезается", async () => {
+  it("карточка пользователя — ссылка в /settings/personal, длинное имя не обрезается", async () => {
     const longName = "Александра-Екатерина Константинопольская";
     session.state = { status: "ready", user: { name: longName, nick: "alexandra" } };
     await mount();
@@ -285,7 +285,7 @@ describe("SidebarNav", () => {
     const node = card();
     expect(node).not.toBeNull();
     expect(node?.tagName).toBe("A");
-    expect(node?.getAttribute("href")).toBe("/profile");
+    expect(node?.getAttribute("href")).toBe("/settings/personal");
     expect(node?.textContent).toContain(longName);
     expect(node?.textContent).toContain("@alexandra");
 
@@ -331,13 +331,13 @@ describe("SidebarNav", () => {
     expect(navigation.navigate).not.toHaveBeenCalled();
   });
 
-  it("обычный клик по карточке пользователя — /profile в приложении", async () => {
+  it("обычный клик по карточке пользователя — /settings/personal в приложении", async () => {
     await mount();
 
     const event = await click(card() as HTMLElement);
 
     expect(event.defaultPrevented).toBe(true);
-    expect(navigation.navigate).toHaveBeenCalledWith("/profile");
+    expect(navigation.navigate).toHaveBeenCalledWith("/settings/personal");
   });
 
   it("Ctrl-клик по карточке пользователя — браузеру", async () => {

@@ -11,7 +11,7 @@ import SettingsPersonalScreen from "../../app/(app)/settings/personal";
  * «Личные данные» `/settings/personal` (CLE-152/П4.5, D-72): the identity block
  * and «О себе» of the old `/profile`, at their own address, with the destructive
  * «Удалить аккаунт» at the bottom. The rules of every field are tested with the
- * shared blocks (`my-profile-screen.test.tsx`); this file checks the page, the
+ * shared blocks (`personal-data-fields.test.tsx`); this file checks the page, the
  * session gate, the email-link outcome and the deletion.
  */
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));

@@ -87,7 +87,7 @@ describe("NAV_SECTIONS: пять разделов D-69", () => {
     expect(new Set(NAV_SECTIONS.map((item) => item.Icon)).size).toBe(NAV_SECTIONS.length);
   });
 
-  it("скрытый навигатор сохраняет старые маршруты и первый /", () => {
+  it("скрытый навигатор сохраняет маршруты-редиректы и первый /", () => {
     expect(TAB_TRIGGERS).toEqual([
       { type: "internal", name: "wishlist", href: "/" },
       { type: "internal", name: "search", href: "/search" },

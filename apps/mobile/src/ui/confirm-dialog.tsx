@@ -1,6 +1,7 @@
 import { Button, Dialog, spacing, useThemeColor, type FocusTarget } from "@gift-list/ui";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { useEffect, useRef } from "react";
+import { useTranslations } from "use-intl";
 
 /** `DESIGN.md` → BottomSheet / Dialog: the discard step's close cross. */
 const CLOSE_ICON = {
@@ -51,6 +52,25 @@ export type DestructiveConfirmDialogProps = ConfirmDialogBase & {
 };
 
 /**
+ * The irreversible confirmation (`DESIGN.md` → ConfirmDialog «необратимо», D-80):
+ * a question in the title («Купил «…»?»), the fixed sentence «Отменить это действие
+ * будет нельзя.» from the catalogue, a coral confirmation and «Отмена» with the
+ * initial focus. The screen still owns the wording of the question and the buttons.
+ */
+export type IrreversibleConfirmDialogProps = ConfirmDialogBase & {
+  variant: "irreversible";
+  /** The question, e.g. «Купил «Плед из шерсти мериноса»?». */
+  title: string;
+  /** «Купил», or «Отмечаем…» while the request is in flight. */
+  confirmLabel: string;
+  /** «Отмена». */
+  cancelLabel: string;
+  onConfirm: () => void;
+  /** «Отмена», Esc, Android back and a scrim press: nothing changes. */
+  onCancel: () => void;
+};
+
+/**
  * The step inside the form (`DESIGN.md` → BottomSheet / Dialog: confirm и
  * «Сохранить изменения?» внутри диалога — шаг в том же слое): «Сохранить»,
  * «Не сохранять» and a close cross.
@@ -69,12 +89,15 @@ export type DiscardConfirmDialogProps = ConfirmDialogBase & {
   onClose: () => void;
 };
 
-export type ConfirmDialogProps = DestructiveConfirmDialogProps | DiscardConfirmDialogProps;
+export type ConfirmDialogProps =
+  | DestructiveConfirmDialogProps
+  | IrreversibleConfirmDialogProps
+  | DiscardConfirmDialogProps;
 
 /**
  * The single dialog of a form (`DESIGN.md` → BottomSheet / Dialog), built on `Dialog`
- * from `@gift-list/ui`. It has two modes, picked by `variant` (a discriminated union,
- * so the props of one mode cannot leak into the other):
+ * from `@gift-list/ui`. It has three modes, picked by `variant` (a discriminated
+ * union, so the props of one mode cannot leak into the other):
  *
  * - `confirm` (the default) — a confirmation with two actions:
  *   `cancelLabel` + `onCancel` and `confirmLabel` + `onConfirm`, plus an optional
@@ -82,12 +105,17 @@ export type ConfirmDialogProps = DestructiveConfirmDialogProps | DiscardConfirmD
  *   not delete anything (WAI-ARIA APG alertdialog). The confirmation is coral
  *   (`confirmTone="destructive"`, the default) or a regular `primary` button when
  *   the action loses nothing — closing a wish, say.
+ * - `irreversible` — the irreversible action of `DESIGN.md` → ConfirmDialog
+ *   «необратимо» (D-80): a question in `title`, the fixed sentence «Отменить это
+ *   действие будет нельзя.» from the catalogue, a coral confirmation and
+ *   «Отмена» with the initial focus. It is what «Купил» and «Подарил» show.
  * - `discard` — «Сохранить изменения?» with three actions: `confirmLabel`
  *   («Сохранить»), `declineLabel` («Не сохранять») and a `closeLabel` cross.
  *   Initial focus lands on the title.
  *
  * `visible={false}` renders nothing. Esc, the scrim and the system «назад» on Android
- * all ask the screen to close via `onCancel` (`confirm`) or `onClose` (`discard`).
+ * all ask the screen to close via `onCancel` (`confirm` and `irreversible`) or
+ * `onClose` (`discard`).
  *
  * «Занято» is one prop for both modes: `busy`. While it is set the confirmation
  * is disabled and announced busy, and a second press in the same frame is
@@ -99,6 +127,7 @@ export type ConfirmDialogProps = DestructiveConfirmDialogProps | DiscardConfirmD
 export function ConfirmDialog(props: ConfirmDialogProps) {
   const { visible, title, busy = false, onClosed } = props;
   const discard = props.variant === "discard";
+  const common = useTranslations("common");
   const cancelRef = useRef<FocusTarget>(null);
   const iconColor = useThemeColor("foreground");
   // One answer per opening. `busy` follows a state update that lands after the
@@ -128,11 +157,21 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     props.onCancel();
   }
 
+  /**
+   * The layer's text: the irreversible sentence comes from the catalogue, a
+   * confirmation takes the caller's body and the discard step has none.
+   */
+  function description(): string | undefined {
+    if (props.variant === "irreversible") return common("irreversible");
+    if (props.variant === "discard") return undefined;
+    return props.body;
+  }
+
   return (
     <Dialog
       open={visible}
       title={title}
-      description={discard ? undefined : props.body}
+      description={description()}
       role={discard ? "dialog" : "alertdialog"}
       onClose={dismiss}
       onClosed={onClosed}
@@ -175,7 +214,11 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
             <Button
               label={props.confirmLabel}
               onPress={confirm}
-              variant={props.confirmTone ?? "destructive"}
+              variant={
+                props.variant === "irreversible"
+                  ? "destructive"
+                  : (props.confirmTone ?? "destructive")
+              }
               busy={busy}
             />
           </>

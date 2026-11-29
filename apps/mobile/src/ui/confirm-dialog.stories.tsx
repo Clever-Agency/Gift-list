@@ -2,13 +2,15 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { ConfirmDialog } from "./confirm-dialog";
 
 /**
- * The one dialog of a form (`DESIGN.md` → BottomSheet / Dialog), in two modes:
- * a confirmation (`alertdialog`, initial focus on «Отмена») and the discard step
- * inside the form («Сохранить» / «Не сохранять» / close cross). The confirmation is
- * coral (`confirmTone="destructive"`, the default) for a loss and a regular primary
+ * The one dialog of a form (`DESIGN.md` → BottomSheet / Dialog), in three modes:
+ * a confirmation (`alertdialog`, initial focus on «Отмена»), an irreversible action
+ * (the same alertdialog with the fixed sentence «Отменить это действие будет нельзя.»
+ * from the catalogue) and the discard step inside the form («Сохранить» /
+ * «Не сохранять» / close cross). The confirmation is coral
+ * (`confirmTone="destructive"`, the default) for a loss and a regular primary
  * button (`confirmTone="primary"`) for an action that loses nothing, e.g. closing a
- * wish. `visible={false}` renders nothing; `busy` disables the confirmation and drops
- * a second press in the same frame.
+ * wish; the irreversible variant is always coral. `visible={false}` renders nothing;
+ * `busy` disables the confirmation and drops a second press in the same frame.
  */
 const meta = {
   title: "App/ConfirmDialog",
@@ -39,6 +41,40 @@ export const DeleteConfirm: Story = {
     onCancel: noop,
     onClosed: noop,
   },
+};
+
+/**
+ * «Купил» (D-80): the irreversible mark. The question names the wish, the fixed
+ * sentence «Отменить это действие будет нельзя.» comes from the catalogue, and the
+ * coral confirmation sits next to «Отмена», which takes the initial focus.
+ */
+export const IrreversibleConfirm: Story = {
+  args: {
+    visible: true,
+    variant: "irreversible",
+    title: "Купил «Плед из шерсти мериноса»?",
+    confirmLabel: "Купил",
+    cancelLabel: "Отмена",
+    onConfirm: noop,
+    onCancel: noop,
+    onClosed: noop,
+  },
+};
+
+/** The irreversible step at 360 px: the question wraps, the sentence is not clipped. */
+export const IrreversibleNarrow: Story = {
+  tags: ["!dev"],
+  args: {
+    visible: true,
+    variant: "irreversible",
+    title: "Подарил «Плед из шерсти мериноса с длинной бахромой и подогревом»?",
+    confirmLabel: "Подарил",
+    cancelLabel: "Отмена",
+    onConfirm: noop,
+    onCancel: noop,
+    onClosed: noop,
+  },
+  globals: { viewport: { value: "w360" } },
 };
 
 /** The request is running: the confirm is busy and a second press is dropped. */

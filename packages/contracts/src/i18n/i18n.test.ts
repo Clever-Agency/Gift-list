@@ -182,6 +182,9 @@ describe("client and Next catalogs", () => {
     expect(next.web.skipToContent).toBe("Перейти к содержимому");
     expect(client.common.skipToContent).toBe("Перейти к содержимому");
     expect(client.common.buyMyself).toBe("Куплю сам");
+    // The fixed sentence of an irreversible action (D-80, `ConfirmDialog` variant
+    // «irreversible»); the screen never types it by hand.
+    expect(client.common.irreversible).toBe("Отменить это действие будет нельзя.");
   });
 
   it("falls back to ru for an unknown locale", () => {

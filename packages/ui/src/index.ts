@@ -132,6 +132,7 @@ export {
   type OverflowMenuProps,
 } from "./overflow-menu";
 export { SegmentTabs, type SegmentTab, type SegmentTabsProps } from "./segment-tabs";
+export { NavTabs, type NavTabItem, type NavTabsProps } from "./nav-tabs";
 export { EmptyState, type EmptyStateProps } from "./empty-state";
 export { Toast, type ToastProps, type ToastTone } from "./toast";
 export { Dialog, type DialogProps } from "./dialog";

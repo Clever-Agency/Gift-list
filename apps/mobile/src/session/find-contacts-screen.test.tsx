@@ -1,14 +1,21 @@
 // @vitest-environment happy-dom
 import type { Me } from "@gift-list/contracts";
-import { act, cloneElement, type ReactElement } from "react";
+import { act, cloneElement, useEffect, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetSectionPages } from "@/community/section-pages";
 import { AuthProvider } from "@/session/auth-context";
 import { controls, settle, typeInto } from "@/test/dom";
 
 let FindContactsScreen: typeof import("../../app/(app)/community/contacts").default;
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
+const circle = vi.hoisted(() => ({
+  fetchFriends: vi.fn(),
+  fetchInvites: vi.fn(),
+  fetchSubscribers: vi.fn(),
+  fetchSubscriptions: vi.fn(),
+}));
 const store = vi.hoisted(() => ({ clearSessionToken: vi.fn() }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
@@ -20,6 +27,7 @@ const navigation = vi.hoisted(() => ({
 const dimensions = vi.hoisted(() => ({ width: null as number | null }));
 
 vi.mock("@/api/client", () => api);
+vi.mock("@/api/circle", () => circle);
 vi.mock("@/platform/session-token", () => store);
 vi.mock("@/session/device-time-zone", () => ({ deviceTimeZone: () => "Europe/Minsk" }));
 // The shared layers draw their close cross with `expo-symbols`, which loads a
@@ -43,6 +51,9 @@ vi.mock("react-native", async (importOriginal) => {
 vi.mock("expo-router", () => ({
   router: navigation,
   Stack: { Screen: () => null },
+  useFocusEffect: function useFocusEffect(effect: () => void | (() => void)) {
+    useEffect(effect, [effect]);
+  },
   Link: function Link({
     href,
     asChild,
@@ -127,6 +138,24 @@ function signedIn() {
   api.apiRequest.mockResolvedValue({ ok: true, data: user });
 }
 
+function circlePage(total = 0) {
+  return { ok: true, page: { items: [], total, nextCursor: null } };
+}
+
+function answers() {
+  circle.fetchFriends.mockResolvedValue(circlePage());
+  circle.fetchSubscriptions.mockResolvedValue(circlePage());
+  circle.fetchSubscribers.mockResolvedValue(circlePage());
+  circle.fetchInvites.mockResolvedValue({
+    ok: true,
+    invites: {
+      incoming: { items: [], nextCursor: null, total: 0 },
+      outgoing: { items: [], nextCursor: null, total: 0 },
+      incomingCount: 0,
+    },
+  });
+}
+
 function text(): string {
   return document.body.textContent ?? "";
 }
@@ -153,9 +182,11 @@ async function press(label: string) {
 
 beforeEach(async () => {
   vi.resetAllMocks();
+  resetSectionPages();
   dimensions.width = null;
   window.localStorage.clear();
   navigation.canGoBack.mockReturnValue(false);
+  answers();
   ({ default: FindContactsScreen } = await import("../../app/(app)/community/contacts"));
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -188,6 +219,27 @@ describe("«Найти знакомых» в браузере", () => {
       "Сверка с контактами работает в приложении на телефоне. Здесь можно найти человека по нику или имени.",
     );
     expect(container.querySelector('[data-testid="find-contacts-search"]')).not.toBeNull();
+  });
+
+  /**
+   * CLE-153/П5.6: «Найти знакомых» — подстраница «Поиска», поэтому строка
+   * разделов отмечает «Поиск» и показывает счётчики общих первых страниц.
+   */
+  it("несёт строку разделов со счётчиками, «Поиск» активен", async () => {
+    circle.fetchFriends.mockResolvedValue(circlePage(2));
+    circle.fetchSubscriptions.mockResolvedValue(circlePage(3));
+    circle.fetchSubscribers.mockResolvedValue(circlePage(4));
+    signedIn();
+    await mount();
+
+    const nav = container.querySelector('[data-testid="community-nav"]');
+    expect(nav).not.toBeNull();
+    expect(nav?.querySelector('a[href="/community/search"]')?.getAttribute("aria-current")).toBe(
+      "page",
+    );
+    expect(nav?.textContent).toContain("Друзья(2)");
+    expect(nav?.textContent).toContain("Я подписан(3)");
+    expect(nav?.textContent).toContain("Мои подписчики(4)");
   });
 
   /** UX-DR11: below wide the hint is a card at the top of the screen. */

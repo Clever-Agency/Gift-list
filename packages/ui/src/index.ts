@@ -118,7 +118,7 @@ export {
   type TagChipVariant,
 } from "./tag-chip";
 export { StatusPill, type StatusPillProps, type StatusPillStatus } from "./status-pill";
-export { RelationshipChip, type RelationshipChipProps } from "./relationship-chip";
+export { RelationshipChip, type RelationshipChipProps, type RelationshipChipSize } from "./relationship-chip";
 // `VisibilityChip` is catalog-only as well: the app shows its own rows.
 export { WishCard, type WishCardProps } from "./wish-card";
 export { joinCardName } from "./card-name";

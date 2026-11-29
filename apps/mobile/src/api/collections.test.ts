@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  addCollectionItem,
   fetchCollection,
   fetchCollectionItem,
   fetchCollections,
@@ -63,25 +62,6 @@ const itemDetail = {
   priceAmount: null,
   priceCurrency: null,
   tags: [],
-};
-
-const card = {
-  id: "g1",
-  title: "Термос",
-  description: "Держит тепло сутки",
-  priceAmount: null,
-  priceCurrency: null,
-  linkUrl: "https://shop.example/termos",
-  visibility: "PUBLIC",
-  quantity: "SINGLE",
-  expiresOn: null,
-  archivedAt: null,
-  tags: [],
-  status: "OPEN",
-  reservedBy: null,
-  reservationLabel: null,
-  ownerAction: null,
-  undoUntil: null,
 };
 
 beforeEach(() => {
@@ -207,40 +187,5 @@ describe("fetchCollectionItem", () => {
       ok: false,
       network: true,
     });
-  });
-});
-
-describe("addCollectionItem", () => {  it("POSTs with no body and returns the created wish", async () => {
-    fetchMock.mockResolvedValue(respond({ ok: true, data: card }, 201));
-
-    await expect(addCollectionItem("c1", "i 1")).resolves.toEqual({ ok: true, gift: card });
-
-    const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
-    expect(url).toBe("https://api.test/api/v1/collections/c1/items/i%201/add");
-    expect(init.method).toBe("POST");
-    expect(init.body).toBeUndefined();
-  });
-
-  it("passes the refusal through, including a wish limit", async () => {
-    fetchMock.mockResolvedValue(
-      respond(
-        { ok: false, code: "VALIDATION", message: "Invalid input", field: "title" },
-        400,
-      ),
-    );
-    await expect(addCollectionItem("c1", "i1")).resolves.toEqual({
-      ok: false,
-      code: "VALIDATION",
-      message: "Invalid input",
-      field: "title",
-    });
-  });
-
-  it("rejects an answer that is not a wish card and reports a network failure", async () => {
-    fetchMock.mockResolvedValue(respond({ ok: true, data: { id: "g1" } }));
-    await expect(addCollectionItem("c1", "i1")).resolves.toEqual({ ok: false, invalid: true });
-
-    fetchMock.mockRejectedValue(new TypeError("offline"));
-    await expect(addCollectionItem("c1", "i1")).resolves.toEqual({ ok: false, network: true });
   });
 });

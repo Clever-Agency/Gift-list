@@ -38,7 +38,7 @@ export type CollectionScreenProps = {
 };
 
 /**
- * Story 10.1 / Story 3.6 (CLE-143, CLE-151, `EXPERIENCE.md` → «Подборки», D-75):
+ * Story 3.6 (CLE-143, CLE-151, `EXPERIENCE.md` → «Подборки», D-75):
  * one published collection as a grid of idea cards — `WishCard` with the picture or
  * the v8 stand-in, the title and the note in two lines each (rule 6 of
  * `docs/ui-rules.md`) and the round heart over the photo. The card opens the idea

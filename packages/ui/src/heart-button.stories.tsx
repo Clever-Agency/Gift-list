@@ -76,7 +76,7 @@ What is not a prop:
 
 \`\`\`tsx
 <HeartButton
-  label={t("gift.addToWishlist")}
+  label={t("addToWishlist")}
   href="/gifts/new?from=collection-item:42&collectionId=7"
   onPress={pressLink("/gifts/new?from=collection-item:42&collectionId=7")}
 />

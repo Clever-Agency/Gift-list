@@ -13,7 +13,7 @@ import { ToastHost } from "@/ui/toast";
 type ToastState = { message: string; tone: "info" | "error" };
 
 /**
- * `/collections/[id]` (Story 10.1, CLE-143; CLE-151): one published collection as a
+ * `/collections/[id]` (CLE-143; Story 3.6, CLE-151): one published collection as a
  * grid of idea cards. The route owns the session and the read; the screen draws the
  * state and the cards, and each card and its heart navigate by themselves (D-75). A
  * draft or an unknown id is the one `NOT_FOUND` page, so a deep link reveals nothing

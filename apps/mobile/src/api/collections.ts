@@ -2,12 +2,10 @@ import {
   editorialCollectionDetailSchema,
   editorialCollectionListSchema,
   editorialItemDetailSchema,
-  giftCardSchema,
   isNotFound,
   type EditorialCollectionDetail,
   type EditorialCollectionSummary,
   type EditorialItemDetail,
-  type GiftCard,
 } from "@gift-list/contracts";
 import { apiRequest, type ClientResult } from "@/api/client";
 
@@ -25,11 +23,6 @@ export type CollectionResult =
 export type CollectionItemResult =
   | { ok: true; item: EditorialItemDetail }
   | { ok: true; access: "not_found" }
-  | { ok: false; invalid: true }
-  | Exclude<ClientResult<unknown>, { ok: true }>;
-
-export type AddCollectionItemResult =
-  | { ok: true; gift: GiftCard }
   | { ok: false; invalid: true }
   | Exclude<ClientResult<unknown>, { ok: true }>;
 
@@ -88,26 +81,4 @@ export async function fetchCollectionItem(
   if (!parsed.success) return { ok: false, invalid: true };
 
   return { ok: true, item: parsed.data };
-}
-
-/**
- * Story 10.1 / ARCH-A17: «Добавить в мой вишлист». The server creates an
- * ordinary `OPEN` wish with the default `PUBLIC` visibility through the same
- * use-case as the composer, so the app sends no body — there is nothing for the
- * client to choose. The answer is the created wish card, re-checked here.
- */
-export async function addCollectionItem(
-  collectionId: string,
-  itemId: string,
-): Promise<AddCollectionItemResult> {
-  const result = await apiRequest<unknown>(
-    `/api/v1/collections/${encodeURIComponent(collectionId)}/items/${encodeURIComponent(itemId)}/add`,
-    { method: "POST" },
-  );
-  if (!result.ok) return result;
-
-  const parsed = giftCardSchema.safeParse(result.data);
-  if (!parsed.success) return { ok: false, invalid: true };
-
-  return { ok: true, gift: parsed.data };
 }

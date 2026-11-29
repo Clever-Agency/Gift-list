@@ -46,6 +46,7 @@ const summary = {
   itemCount: 2,
   publishedAt: null,
   updatedAt: "2026-11-27T10:00:00.000Z",
+  translationStates: [{ locale: "ru", state: "translated" as const }],
 };
 
 async function renderPage(): Promise<string> {
@@ -106,14 +107,16 @@ describe("app/admin/collections/page.tsx: the table", () => {
     expect(html).toContain("<table");
     expect(html).toContain("<caption");
     expect(html).toContain("Подборки");
-    expect(html.match(/<th scope="col"/g)).toHaveLength(5);
+    expect(html.match(/<th scope="col"/g)).toHaveLength(6);
     expect(html).toContain("Название");
     expect(html).toContain("Элементов");
     expect(html).toContain("Статус");
+    expect(html).toContain("Переводы");
     expect(html).toContain("Изменена");
     expect(html).toContain("Действия");
     expect(html).toContain("Для рыбалки");
     expect(html).toContain("Черновик");
+    expect(html).toContain("RU · Переведено");
     expect(html).toContain("27.11.2026");
     expect(html).toContain("Изменить подборку «Для рыбалки»");
     expect(html).toContain("Удалить подборку «Для рыбалки»");

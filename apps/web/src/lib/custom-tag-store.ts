@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   DEFAULT_LOCALE,
+  SUPPORTED_LOCALES,
   type CustomTagApproval,
   type CustomTagQueueItem,
   type TagCatalogItem,
@@ -191,7 +192,18 @@ export async function approveCustomTag(
         if (clash !== null) return { ok: false as const, reason: "SLUG_TAKEN" as const };
 
         const created = await tx.tag.create({
-          data: { slug: input.slug, labels: input.labels },
+          data: {
+            slug: input.slug,
+            // AD-27: every supported language gets its `TagTranslation` row. The
+            // JSON column stays until the contract migration, so the old reader
+            // and the expand migration see the same labels.
+            labels: input.labels,
+            translations: {
+              create: SUPPORTED_LOCALES.map(function toTranslation(locale) {
+                return { locale, label: input.labels[locale] };
+              }),
+            },
+          },
           select: { id: true },
         });
         tagId = created.id;

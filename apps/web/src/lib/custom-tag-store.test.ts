@@ -192,7 +192,11 @@ describe("approveCustomTag", () => {
 
     expect(outcome).toEqual({ ok: true, tagId: "tag_phone", linkedTags: 2 });
     expect(txTagCreate).toHaveBeenCalledWith({
-      data: { slug: "iphone", labels: { ru: "айфон" } },
+      data: {
+        slug: "iphone",
+        labels: { ru: "айфон" },
+        translations: { create: [{ locale: "ru", label: "айфон" }] },
+      },
       select: { id: true },
     });
     // One row per wish: (giftId, tagId) is unique, so the second spelling of g1 stays as is.

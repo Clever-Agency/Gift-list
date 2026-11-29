@@ -1,5 +1,6 @@
-// CLE-143 (Story 10.1, AD-22): editorial collection contract — the admin form
-// bodies, the app answers and the same caps as a wish.
+// CLE-143 / CLE-157 (Story 10.1, Story 10.3, AD-22, AD-31): editorial collection
+// contract — the admin form bodies per language, the app answers, the fill states
+// and the same caps as a wish.
 import { describe, expect, it } from "vitest";
 import {
   EDITORIAL_DESCRIPTION_MAX,
@@ -9,6 +10,7 @@ import {
   GIFT_DESCRIPTION_MAX,
   GIFT_LINK_URL_MAX,
   GIFT_TITLE_MAX,
+  TRANSLATION_STATES,
   editorialCollectionAdminDetailSchema,
   editorialCollectionAdminSummarySchema,
   editorialCollectionDetailSchema,
@@ -19,6 +21,8 @@ import {
   editorialItemInputSchema,
   editorialItemOrderSchema,
   editorialItemSchema,
+  editorialTranslationsInputSchema,
+  translationStatusSchema,
 } from "./index";
 
 describe("editorial caps (Story 10.1)", () => {
@@ -40,70 +44,118 @@ describe("editorial caps (Story 10.1)", () => {
   });
 });
 
+describe("translation states (Story 10.3, AD-31)", () => {
+  it("has a closed set of fill states", () => {
+    expect(TRANSLATION_STATES).toEqual(["translated", "missing", "outdated"]);
+  });
+
+  it("parses one language status and refuses a stray state", () => {
+    expect(translationStatusSchema.parse({ locale: "ru", state: "translated" })).toEqual({
+      locale: "ru",
+      state: "translated",
+    });
+    expect(translationStatusSchema.safeParse({ locale: "ru", state: "done" }).success).toBe(false);
+  });
+});
+
+describe("editorialTranslationsInputSchema", () => {
+  it("trims the title and keeps an empty description as no value", () => {
+    const input = editorialTranslationsInputSchema.parse([
+      { locale: "ru", title: "  Для рыбалки  ", description: "" },
+    ]);
+    expect(input).toEqual([
+      { locale: "ru", title: "Для рыбалки", description: null },
+    ]);
+  });
+
+  it("refuses a save without a main-language title", () => {
+    expect(editorialTranslationsInputSchema.safeParse([]).success).toBe(false);
+    expect(
+      editorialTranslationsInputSchema.safeParse([{ locale: "ru", title: "   " }]).success,
+    ).toBe(false);
+  });
+
+  it("refuses a language twice and a language the app does not list", () => {
+    expect(
+      editorialTranslationsInputSchema.safeParse([
+        { locale: "ru", title: "Идеи" },
+        { locale: "ru", title: "Ещё идеи" },
+      ]).success,
+    ).toBe(false);
+    expect(
+      editorialTranslationsInputSchema.safeParse([{ locale: "en", title: "Ideas" }]).success,
+    ).toBe(false);
+  });
+
+  it("refuses a title and a description over the wish caps", () => {
+    expect(
+      editorialTranslationsInputSchema.safeParse([
+        { locale: "ru", title: "а".repeat(EDITORIAL_TITLE_MAX + 1) },
+      ]).success,
+    ).toBe(false);
+    expect(
+      editorialTranslationsInputSchema.safeParse([
+        {
+          locale: "ru",
+          title: "Идеи",
+          description: "а".repeat(EDITORIAL_DESCRIPTION_MAX + 1),
+        },
+      ]).success,
+    ).toBe(false);
+  });
+});
+
 describe("editorialCollectionInputSchema", () => {
-  it("trims the title and keeps the optional fields empty", () => {
-    const input = editorialCollectionInputSchema.parse({ title: "  Для рыбалки  " });
+  it("reads the text per language and keeps the optional cover empty", () => {
+    const input = editorialCollectionInputSchema.parse({
+      translations: [{ locale: "ru", title: "  Для рыбалки  " }],
+    });
     expect(input).toEqual({
-      title: "Для рыбалки",
-      description: undefined,
       coverImageUrl: undefined,
+      translations: [{ locale: "ru", title: "Для рыбалки", description: undefined }],
     });
   });
 
-  it("refuses a blank title and a title over the wish cap", () => {
-    expect(editorialCollectionInputSchema.safeParse({ title: "   " }).success).toBe(false);
-    expect(
-      editorialCollectionInputSchema.safeParse({ title: "а".repeat(EDITORIAL_TITLE_MAX + 1) })
-        .success,
-    ).toBe(false);
-    expect(
-      editorialCollectionInputSchema.safeParse({ title: "а".repeat(EDITORIAL_TITLE_MAX) }).success,
-    ).toBe(true);
-  });
-
-  it("refuses a description over the wish cap", () => {
-    expect(
-      editorialCollectionInputSchema.safeParse({
-        title: "Идеи",
-        description: "а".repeat(EDITORIAL_DESCRIPTION_MAX + 1),
-      }).success,
-    ).toBe(false);
-  });
-
   it("accepts only an http(s) cover URL", () => {
+    const translations = [{ locale: "ru" as const, title: "Идеи" }];
     expect(
       editorialCollectionInputSchema.safeParse({
-        title: "Идеи",
+        translations,
         coverImageUrl: "https://cdn.example.com/cover.jpg",
       }).success,
     ).toBe(true);
     expect(
       editorialCollectionInputSchema.safeParse({
-        title: "Идеи",
+        translations,
         coverImageUrl: "http://cdn.example.com/cover.jpg",
       }).success,
     ).toBe(true);
     expect(
-      editorialCollectionInputSchema.safeParse({ title: "Идеи", coverImageUrl: "ftp://example.com/a" })
-        .success,
+      editorialCollectionInputSchema.safeParse({
+        translations,
+        coverImageUrl: "ftp://example.com/a",
+      }).success,
     ).toBe(false);
     expect(
       editorialCollectionInputSchema.safeParse({
-        title: "Идеи",
+        translations,
         coverImageUrl: "javascript:alert(1)",
       }).success,
     ).toBe(false);
   });
 
   it("treats an empty cover field as no image", () => {
-    const input = editorialCollectionInputSchema.parse({ title: "Идеи", coverImageUrl: "" });
+    const input = editorialCollectionInputSchema.parse({
+      translations: [{ locale: "ru", title: "Идеи" }],
+      coverImageUrl: "",
+    });
     expect(input.coverImageUrl).toBeNull();
   });
 
   it("does not accept the publication state from a client", () => {
     expect(
       editorialCollectionInputSchema.safeParse({
-        title: "Идеи",
+        translations: [{ locale: "ru", title: "Идеи" }],
         publishedAt: "2026-11-28T00:00:00.000Z",
       }).success,
     ).toBe(false);
@@ -111,28 +163,38 @@ describe("editorialCollectionInputSchema", () => {
 });
 
 describe("editorialItemInputSchema", () => {
+  const translations = [{ locale: "ru" as const, title: "Термос" }];
+
   it("accepts a title-only idea", () => {
-    expect(editorialItemInputSchema.safeParse({ title: "Термос" }).success).toBe(true);
+    expect(editorialItemInputSchema.safeParse({ translations }).success).toBe(true);
+  });
+
+  it("refuses an idea without a main-language title", () => {
+    expect(editorialItemInputSchema.safeParse({ translations: [] }).success).toBe(false);
   });
 
   it("refuses a link that is not an http(s) URL", () => {
     expect(
-      editorialItemInputSchema.safeParse({ title: "Термос", linkUrl: "not a url" }).success,
+      editorialItemInputSchema.safeParse({ translations, linkUrl: "not a url" }).success,
     ).toBe(false);
     expect(
-      editorialItemInputSchema.safeParse({ title: "Термос", linkUrl: "https://example.com/termos" })
-        .success,
+      editorialItemInputSchema.safeParse({
+        translations,
+        linkUrl: "https://example.com/termos",
+      }).success,
     ).toBe(true);
   });
 
   it("refuses an image that is not an http(s) URL", () => {
     expect(
-      editorialItemInputSchema.safeParse({ title: "Термос", imageUrl: "data:image/png;base64,AA" })
-        .success,
+      editorialItemInputSchema.safeParse({
+        translations,
+        imageUrl: "data:image/png;base64,AA",
+      }).success,
     ).toBe(false);
     expect(
       editorialItemInputSchema.safeParse({
-        title: "Термос",
+        translations,
         imageUrl: "https://cdn.example.com/termos.jpg",
       }).success,
     ).toBe(true);
@@ -140,7 +202,7 @@ describe("editorialItemInputSchema", () => {
 
   it("has no blogger field (Q-14)", () => {
     expect(
-      editorialItemInputSchema.safeParse({ title: "Термос", blogger: "someone" }).success,
+      editorialItemInputSchema.safeParse({ translations, blogger: "someone" }).success,
     ).toBe(false);
   });
 });
@@ -166,6 +228,15 @@ const item = {
   linkUrl: "https://example.com/termos",
   imageUrl: null,
 };
+
+const translation = {
+  locale: "ru",
+  title: "Для рыбалки",
+  description: null,
+  updatedAt: "2026-11-28T00:00:00.000Z",
+};
+
+const translated = [{ locale: "ru", state: "translated" as const }];
 
 describe("app answers", () => {
   it("parses a summary without idea rows", () => {
@@ -193,8 +264,12 @@ describe("app answers", () => {
   });
 
   it("does not carry the admin position to the app", () => {
+    expect(editorialItemSchema.safeParse({ ...item, position: 0 }).success).toBe(false);
+  });
+
+  it("does not carry the admin languages to the app", () => {
     expect(
-      editorialItemSchema.safeParse({ ...item, position: 0 }).success,
+      editorialItemSchema.safeParse({ ...item, translations: [translation] }).success,
     ).toBe(false);
   });
 
@@ -271,7 +346,8 @@ describe("editorialItemDetailSchema (Story 3.6)", () => {
   });
 });
 
-describe("admin answers", () => {  it("parses a table row with the publication state", () => {
+describe("admin answers", () => {
+  it("parses a table row with the publication state and the fill of every language", () => {
     expect(
       editorialCollectionAdminSummarySchema.parse({
         id: "c1",
@@ -281,11 +357,26 @@ describe("admin answers", () => {  it("parses a table row with the publication s
         itemCount: 0,
         publishedAt: null,
         updatedAt: "2026-11-28T00:00:00.000Z",
+        translationStates: translated,
       }).publishedAt,
     ).toBeNull();
   });
 
-  it("keeps the position of an idea in the admin detail only", () => {
+  it("requires the fill states of a row", () => {
+    expect(
+      editorialCollectionAdminSummarySchema.safeParse({
+        id: "c1",
+        title: "Для рыбалки",
+        description: null,
+        coverImageUrl: null,
+        itemCount: 0,
+        publishedAt: null,
+        updatedAt: "2026-11-28T00:00:00.000Z",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("keeps the position and the languages of an idea in the admin detail only", () => {
     const detail = editorialCollectionAdminDetailSchema.parse({
       id: "c1",
       title: "Для рыбалки",
@@ -294,8 +385,14 @@ describe("admin answers", () => {  it("parses a table row with the publication s
       itemCount: 1,
       publishedAt: "2026-11-28T00:00:00.000Z",
       updatedAt: "2026-11-28T00:00:00.000Z",
-      items: [{ ...item, position: 4 }],
+      translations: [translation],
+      translationStates: translated,
+      items: [
+        { ...item, position: 4, translations: [{ ...translation, title: "Термос" }], translationStates: translated },
+      ],
     });
     expect(detail.items[0]?.position).toBe(4);
+    expect(detail.items[0]?.translations[0]?.title).toBe("Термос");
+    expect(detail.translations[0]?.locale).toBe("ru");
   });
 });

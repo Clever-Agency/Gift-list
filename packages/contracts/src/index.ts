@@ -621,6 +621,7 @@ export {
   EDITORIAL_DESCRIPTION_MAX,
   EDITORIAL_LINK_URL_MAX,
   EDITORIAL_TITLE_MAX,
+  TRANSLATION_STATES,
   editorialCollectionAdminDetailSchema,
   editorialCollectionAdminSummarySchema,
   editorialCollectionDetailSchema,
@@ -632,6 +633,10 @@ export {
   editorialItemInputSchema,
   editorialItemOrderSchema,
   editorialItemSchema,
+  editorialTranslationInputSchema,
+  editorialTranslationSchema,
+  editorialTranslationsInputSchema,
+  translationStatusSchema,
   type EditorialCollectionAdminDetail,
   type EditorialCollectionAdminSummary,
   type EditorialCollectionDetail,
@@ -643,6 +648,10 @@ export {
   type EditorialItemDetail,
   type EditorialItemInput,
   type EditorialItemOrder,
+  type EditorialTranslation,
+  type EditorialTranslationInput,
+  type TranslationState,
+  type TranslationStatus,
 } from "./collection";
 
 export {

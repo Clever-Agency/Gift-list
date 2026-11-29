@@ -8,13 +8,17 @@ import type {
   EditorialCollectionSummary,
   EditorialItemDetail,
   EditorialItemInput,
+  EditorialTranslationInput,
 } from "@gift-list/contracts";
 import { prisma } from "@/db/client";
+import { Prisma } from "@/db/generated/client";
 import {
+  baseTranslation,
   canPublishCollection,
   isCollectionTranslated,
   nextItemPosition,
   orderedItemIds,
+  planTranslationWrites,
   toAdminDetail,
   toAdminSummary,
   toCollectionSummary,
@@ -28,6 +32,7 @@ const translationTextSelect = {
   locale: true,
   title: true,
   description: true,
+  updatedAt: true,
 } as const;
 
 /** Only the locale, for the publication gate of an idea. */
@@ -72,6 +77,78 @@ async function touchCollection(collectionId: string): Promise<void> {
   });
 }
 
+/** The rows a create writes: only languages that already carry a title. */
+function translationCreateRows(input: readonly EditorialTranslationInput[]) {
+  return input
+    .filter(function hasTitle(translation) {
+      return translation.title.trim() !== "";
+    })
+    .map(function toRow(translation) {
+      return {
+        locale: translation.locale,
+        title: translation.title.trim(),
+        description: translation.description ?? null,
+      };
+    });
+}
+
+/**
+ * AD-31 (Story 10.3): writes only the languages that changed, so the stamp of an
+ * untouched translation survives and the "outdated" mark stays honest. An empty
+ * title removes the row of a supported language; a locale the form does not send
+ * is left alone.
+ */
+async function writeCollectionTranslations(
+  tx: Prisma.TransactionClient,
+  collectionId: string,
+  input: readonly EditorialTranslationInput[],
+): Promise<void> {
+  const stored = await tx.editorialCollectionTranslation.findMany({
+    where: { collectionId },
+    select: { locale: true, title: true, description: true },
+  });
+  const plan = planTranslationWrites(stored, input);
+
+  for (const row of plan.upserts) {
+    await tx.editorialCollectionTranslation.upsert({
+      where: { collectionId_locale: { collectionId, locale: row.locale } },
+      create: { collectionId, locale: row.locale, title: row.title, description: row.description },
+      update: { title: row.title, description: row.description },
+    });
+  }
+  if (plan.deletes.length > 0) {
+    await tx.editorialCollectionTranslation.deleteMany({
+      where: { collectionId, locale: { in: [...plan.deletes] } },
+    });
+  }
+}
+
+/** The same rule for the ideas of a collection (AD-31, Story 10.3). */
+async function writeItemTranslations(
+  tx: Prisma.TransactionClient,
+  itemId: string,
+  input: readonly EditorialTranslationInput[],
+): Promise<void> {
+  const stored = await tx.editorialItemTranslation.findMany({
+    where: { itemId },
+    select: { locale: true, title: true, description: true },
+  });
+  const plan = planTranslationWrites(stored, input);
+
+  for (const row of plan.upserts) {
+    await tx.editorialItemTranslation.upsert({
+      where: { itemId_locale: { itemId, locale: row.locale } },
+      create: { itemId, locale: row.locale, title: row.title, description: row.description },
+      update: { title: row.title, description: row.description },
+    });
+  }
+  if (plan.deletes.length > 0) {
+    await tx.editorialItemTranslation.deleteMany({
+      where: { itemId, locale: { in: [...plan.deletes] } },
+    });
+  }
+}
+
 /**
  * Story 10.1: everything `/admin` lists, newest first — drafts and published
  * collections alike. `_count.items` is the number the table shows, so the list
@@ -113,15 +190,23 @@ export async function getEditorialCollectionForAdmin(
   return toAdminDetail(row);
 }
 
-/** Story 10.1: a new collection is a draft — `publishedAt` stays `null`. */
+/**
+ * Story 10.1 / Story 10.3: a new collection is a draft — `publishedAt` stays
+ * `null`. The base language fills the legacy columns until the contract
+ * migration, and every language with a title gets its translation row.
+ */
 export async function createEditorialCollection(
   input: EditorialCollectionInput,
 ): Promise<EditorialCollectionAdminDetail> {
+  const base = baseTranslation(input.translations);
+  if (base === null) throw new Error("The default language needs a title");
+
   const row = await prisma.editorialCollection.create({
     data: {
-      title: input.title,
-      description: input.description ?? null,
+      title: base.title,
+      description: base.description ?? null,
       coverImageUrl: input.coverImageUrl ?? null,
+      translations: { create: translationCreateRows(input.translations) },
     },
     select: {
       id: true,
@@ -141,23 +226,33 @@ export async function createEditorialCollection(
 }
 
 /**
- * Story 10.1: the edit form sends the whole card, so an absent description or
- * cover clears the stored one. A missing id answers `null` (the action turns it
- * into `NOT_FOUND`).
+ * Story 10.1 / Story 10.3: the edit form sends the whole card and every
+ * language, so an absent description or cover clears the stored one, an empty
+ * title removes that language and an untouched language keeps its stamp. A
+ * missing id answers `null` (the action turns it into `NOT_FOUND`).
  */
 export async function updateEditorialCollection(
   id: string,
   input: EditorialCollectionInput,
 ): Promise<EditorialCollectionAdminDetail | null> {
-  const { count } = await prisma.editorialCollection.updateMany({
-    where: { id },
-    data: {
-      title: input.title,
-      description: input.description ?? null,
-      coverImageUrl: input.coverImageUrl ?? null,
-    },
+  const base = baseTranslation(input.translations);
+  if (base === null) throw new Error("The default language needs a title");
+
+  const updated = await prisma.$transaction(async function save(tx) {
+    const { count } = await tx.editorialCollection.updateMany({
+      where: { id },
+      data: {
+        title: base.title,
+        description: base.description ?? null,
+        coverImageUrl: input.coverImageUrl ?? null,
+      },
+    });
+    if (count === 0) return false;
+
+    await writeCollectionTranslations(tx, id, input.translations);
+    return true;
   });
-  if (count === 0) return null;
+  if (!updated) return null;
   return getEditorialCollectionForAdmin(id);
 }
 
@@ -171,7 +266,8 @@ export async function deleteEditorialCollection(id: string): Promise<boolean> {
 }
 
 /**
- * Story 10.1: a new idea joins the end of the collection.
+ * Story 10.1 / Story 10.3: a new idea joins the end of the collection. The base
+ * language fills the legacy columns; every language with a title gets its row.
  *
  * The advisory lock on the collection id serializes two simultaneous appends,
  * so both cannot read the same last position and get the same one (the same
@@ -182,6 +278,9 @@ export async function createEditorialItem(
   collectionId: string,
   input: EditorialItemInput,
 ): Promise<EditorialCollectionAdminDetail | null> {
+  const base = baseTranslation(input.translations);
+  if (base === null) throw new Error("The default language needs a title");
+
   const created = await prisma.$transaction(async function appendItem(tx) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`editorial-items:${collectionId}`}, 0))`;
 
@@ -200,11 +299,12 @@ export async function createEditorialItem(
     await tx.editorialItem.create({
       data: {
         collectionId,
-        title: input.title,
-        description: input.description ?? null,
+        title: base.title,
+        description: base.description ?? null,
         linkUrl: input.linkUrl ?? null,
         imageUrl: input.imageUrl ?? null,
         position: nextItemPosition(last === null ? [] : [last]),
+        translations: { create: translationCreateRows(input.translations) },
       },
     });
     return true;
@@ -216,24 +316,34 @@ export async function createEditorialItem(
 }
 
 /**
- * Story 10.1: edit one idea. The `collectionId` in the filter makes an idea of
- * another collection indistinguishable from a missing one.
+ * Story 10.1 / Story 10.3: edit one idea with the same language rules as the
+ * collection form. The `collectionId` in the filter makes an idea of another
+ * collection indistinguishable from a missing one.
  */
 export async function updateEditorialItem(
   collectionId: string,
   itemId: string,
   input: EditorialItemInput,
 ): Promise<EditorialCollectionAdminDetail | null> {
-  const { count } = await prisma.editorialItem.updateMany({
-    where: { id: itemId, collectionId },
-    data: {
-      title: input.title,
-      description: input.description ?? null,
-      linkUrl: input.linkUrl ?? null,
-      imageUrl: input.imageUrl ?? null,
-    },
+  const base = baseTranslation(input.translations);
+  if (base === null) throw new Error("The default language needs a title");
+
+  const updated = await prisma.$transaction(async function save(tx) {
+    const { count } = await tx.editorialItem.updateMany({
+      where: { id: itemId, collectionId },
+      data: {
+        title: base.title,
+        description: base.description ?? null,
+        linkUrl: input.linkUrl ?? null,
+        imageUrl: input.imageUrl ?? null,
+      },
+    });
+    if (count === 0) return false;
+
+    await writeItemTranslations(tx, itemId, input.translations);
+    return true;
   });
-  if (count === 0) return null;
+  if (!updated) return null;
   await touchCollection(collectionId);
   return getEditorialCollectionForAdmin(collectionId);
 }

@@ -107,6 +107,23 @@ export const ServerFieldError: Story = {
   globals: { viewport: { value: "w360" } },
 };
 
+/**
+ * D-83: a custom text the ADMIN deleted cannot be saved. The server reason has
+ * its own sentence at the tag strip («Этот тег недоступен»), not the generic
+ * 20-character hint, so the owner knows to remove the chip.
+ */
+export const DeletedTagError: Story = {
+  tags: ["!dev"],
+  args: {
+    initialValues: {
+      title: "Плед из шерсти мериноса",
+      tags: [{ text: "Айфон" }],
+    },
+    serverError: { field: "tags.0.text", reason: "CUSTOM_TAG_DELETED" },
+  },
+  globals: { viewport: { value: "w360" } },
+};
+
 /** A rejection without a field is shown above the submit button. */
 export const FormLevelError: Story = {
   tags: ["!dev"],

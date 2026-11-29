@@ -1,62 +1,36 @@
-// CLE-143 (Story 10.1, AD-22): the `/admin` collections page. Anonymous and
-// USER get Next's own 404; ADMIN sees the table, its caption and the empty state.
+// CLE-157 (Story 10.3, D-82): the home of `/admin` is a grid of section tiles.
+// Anonymous and USER get Next's own 404; an ADMIN sees real links to the two
+// section pages and no active section in the menu.
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createGiftListConfig, GiftListProvider } from "@gift-list/ui";
 
-const { notFound, requireAdmin, listCollections, getBrandName } = vi.hoisted(() => ({
+const { notFound, requireAdmin, getBrandName } = vi.hoisted(() => ({
   notFound: vi.fn(),
   requireAdmin: vi.fn(),
-  listCollections: vi.fn(),
   getBrandName: vi.fn(() => "WishMoon"),
 }));
 
 vi.mock("next/navigation", () => ({ notFound }));
 vi.mock("@/lib/admin", () => ({ requireAdmin }));
-vi.mock("@/lib/editorial-store", () => ({
-  listEditorialCollectionsForAdmin: listCollections,
-}));
 vi.mock("@/lib/env", () => ({ getBrandName }));
-vi.mock("@/actions/editorial-admin", () => ({
-  loadCollectionAction: vi.fn(),
-  createCollectionAction: vi.fn(),
-  updateCollectionAction: vi.fn(),
-  deleteCollectionAction: vi.fn(),
-  publishCollectionAction: vi.fn(),
-  unpublishCollectionAction: vi.fn(),
-  createItemAction: vi.fn(),
-  updateItemAction: vi.fn(),
-  deleteItemAction: vi.fn(),
-  reorderItemsAction: vi.fn(),
-}));
 
-import AdminCollectionsPage, { generateMetadata } from "./page";
+import AdminHomePage, { generateMetadata } from "./page";
 
 const config = createGiftListConfig({
   body: "var(--font-sans)",
   heading: "var(--font-heading)",
 });
 
-const summary = {
-  id: "c1",
-  title: "Для рыбалки",
-  description: null,
-  coverImageUrl: null,
-  itemCount: 2,
-  publishedAt: null,
-  updatedAt: "2026-11-27T10:00:00.000Z",
-};
-
 async function renderPage(): Promise<string> {
-  const element = await AdminCollectionsPage();
+  const element = await AdminHomePage();
   return renderToString(<GiftListProvider config={config}>{element}</GiftListProvider>);
 }
 
 beforeEach(() => {
   notFound.mockReset();
   requireAdmin.mockReset();
-  listCollections.mockReset();
-  listCollections.mockResolvedValue([]);
+  getBrandName.mockReturnValue("WishMoon");
   requireAdmin.mockResolvedValue({ ok: false });
   // Next's real `notFound()` throws and stops the segment.
   notFound.mockImplementation(() => {
@@ -66,66 +40,60 @@ beforeEach(() => {
 
 describe("app/admin/page.tsx: the gate", () => {
   it("answers an anonymous visitor with the standard 404", async () => {
-    await expect(AdminCollectionsPage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+    await expect(AdminHomePage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
 
     expect(notFound).toHaveBeenCalledTimes(1);
-    expect(listCollections).not.toHaveBeenCalled();
   });
 
-  it("answers a USER with the same 404 and reads no collections", async () => {
+  it("answers a USER with the same 404", async () => {
     requireAdmin.mockResolvedValue({ ok: false });
 
-    await expect(AdminCollectionsPage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
-    expect(listCollections).not.toHaveBeenCalled();
+    await expect(AdminHomePage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
   });
 
   it("keeps the page out of search engines", () => {
-    expect(generateMetadata().robots).toEqual({ index: false, follow: false });
+    expect(generateMetadata()).toEqual({
+      title: "Админка — WishMoon",
+      robots: { index: false, follow: false },
+    });
   });
 });
 
-describe("app/admin/page.tsx: the table", () => {
+describe("app/admin/page.tsx: the tiles", () => {
   beforeEach(() => {
     requireAdmin.mockResolvedValue({ ok: true, userId: "admin1" });
   });
 
-  it("shows the empty state and the create action", async () => {
+  it("renders the heading, the navigation name and a grid of two section links", async () => {
     const html = await renderPage();
 
-    expect(html).toContain("Подборок пока нет");
-    expect(html).toContain("Создать подборку");
-    expect(html).not.toContain("<table");
+    expect(html).toContain("Админка");
+    expect(html).toContain("Выберите раздел.");
+    expect(html).toContain('aria-label="Разделы админки"');
+    expect(html).toContain("<ul");
+    expect(html).toContain("<li");
+
+    expect(html).toContain('href="/admin/collections"');
+    expect(html).toContain('href="/admin/tags"');
+    expect(html.indexOf('href="/admin/collections"')).toBeLessThan(
+      html.indexOf('href="/admin/tags"'),
+    );
   });
 
-  it("renders a semantic table with the caption, column headers and a draft row", async () => {
-    listCollections.mockResolvedValue([summary]);
-
+  it("explains what each section is for", async () => {
     const html = await renderPage();
 
-    expect(html).toContain("<table");
-    expect(html).toContain("<caption");
     expect(html).toContain("Подборки");
-    expect(html.match(/<th scope="col"/g)).toHaveLength(5);
-    expect(html).toContain("Название");
-    expect(html).toContain("Элементов");
-    expect(html).toContain("Статус");
-    expect(html).toContain("Изменена");
-    expect(html).toContain("Действия");
-    expect(html).toContain("Для рыбалки");
-    expect(html).toContain("Черновик");
-    expect(html).toContain("27.11.2026");
-    expect(html).toContain("Изменить подборку «Для рыбалки»");
-    expect(html).toContain("Удалить подборку «Для рыбалки»");
+    expect(html).toContain("Создание, правка и публикация подборок идей.");
+    expect(html).toContain("Теги");
+    expect(html).toContain("Свои теги на модерации и теги каталога.");
   });
 
-  it("marks a published collection instead of a draft", async () => {
-    listCollections.mockResolvedValue([
-      { ...summary, publishedAt: "2026-11-27T09:00:00.000Z" },
-    ]);
-
+  it("renders the tiles as links in a list, not a table", async () => {
     const html = await renderPage();
 
-    expect(html).toContain("Опубликована");
-    expect(html).not.toContain("Черновик");
+    expect(html).toContain("<a");
+    expect(html).not.toContain("aria-current");
+    expect(html).not.toContain("<table");
   });
 });

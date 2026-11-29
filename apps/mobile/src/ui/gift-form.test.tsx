@@ -1585,6 +1585,21 @@ describe("GiftForm: теги", () => {
     expect(text()).not.toContain(form.error.tags.replace("{max}", "20"));
   });
 
+  /** D-83: a text removed by ADMIN has its own sentence, not the generic tags hint. */
+  it("ошибка удалённого тега говорит «Этот тег недоступен»", async () => {
+    await mount({
+      serverError: { field: "tags.0.text", reason: "CUSTOM_TAG_DELETED" },
+    });
+
+    const alerts = Array.from(container.querySelectorAll('[role="alert"]'));
+    expect(
+      alerts.some(
+        (node) => node.textContent === commonCatalog.errors.reason.CUSTOM_TAG_DELETED,
+      ),
+    ).toBe(true);
+    expect(text()).not.toContain(form.error.tags.replace("{max}", "20"));
+  });
+
   /** Q-09: the number counts the submitted body, not the order of the catalogue chips. */
   it("ошибка tags.N подсвечивает чип, стоявший на этом месте в отправке", async () => {
     const initialValues = {

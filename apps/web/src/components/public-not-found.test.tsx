@@ -10,10 +10,13 @@ const config = createGiftListConfig({
   heading: "var(--font-heading)",
 });
 
-function render(message: string): string {
+function render(
+  message: string,
+  extras?: { body?: string; action?: { href: string; label: string } },
+): string {
   return renderToString(
     <GiftListProvider config={config}>
-      <PublicNotFound locale="ru" message={message} />
+      <PublicNotFound locale="ru" message={message} {...extras} />
     </GiftListProvider>,
   );
 }
@@ -55,5 +58,20 @@ describe("PublicNotFound: shared page-level 404", () => {
     expect(html).not.toContain("/register");
     expect(html).not.toContain("/login");
     expect(html).not.toContain("Пока нет открытых желаний");
+  });
+
+  /**
+   * Story 10.3 (D-82): the root boundary adds the neutral explanation and the
+   * way back; the segment 404s stay one sentence, so the extra block is opt-in.
+   */
+  it("adds the optional body and way out on the root 404", () => {
+    const copy = getWebMessages("ru").common.notFound;
+    const html = render(copy.title, { body: copy.body, action: { href: "/", label: copy.toHome } });
+
+    expect(levelOneHeadings(html)).toBe(1);
+    expect(html).toContain("Страница не найдена");
+    expect(html).toContain("Такой страницы нет. Проверьте ссылку.");
+    expect(html).toContain("На главную");
+    expect(html).toContain('href="/"');
   });
 });

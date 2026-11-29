@@ -107,6 +107,10 @@ const termos = {
   linkUrl: null,
   imageUrl: null,
   position: 0,
+  translations: [
+    { locale: "ru", title: "Термос", description: null, updatedAt: "2026-11-27T09:00:00.000Z" },
+  ],
+  translationStates: [{ locale: "ru", state: "translated" as const }],
 };
 
 const spinning = {
@@ -116,6 +120,10 @@ const spinning = {
   linkUrl: "https://example.com/spinning",
   imageUrl: null,
   position: 1,
+  translations: [
+    { locale: "ru", title: "Спиннинг", description: null, updatedAt: "2026-11-27T09:30:00.000Z" },
+  ],
+  translationStates: [{ locale: "ru", state: "translated" as const }],
 };
 
 const detail: EditorialCollectionAdminDetail = {
@@ -126,6 +134,10 @@ const detail: EditorialCollectionAdminDetail = {
   itemCount: 2,
   publishedAt: null,
   updatedAt: "2026-11-27T10:00:00.000Z",
+  translations: [
+    { locale: "ru", title: "Для рыбалки", description: null, updatedAt: "2026-11-27T10:00:00.000Z" },
+  ],
+  translationStates: [{ locale: "ru", state: "translated" }],
   items: [termos, spinning],
 };
 
@@ -137,6 +149,7 @@ const summary = {
   itemCount: 2,
   publishedAt: null,
   updatedAt: "2026-11-27T10:00:00.000Z",
+  translationStates: [{ locale: "ru", state: "translated" as const }],
 };
 
 beforeEach(() => {
@@ -152,17 +165,29 @@ describe("CollectionsView: table and empty state", () => {
     expect(document.querySelector("table")).toBeNull();
   });
 
-  it("renders the row with the count, status and the changed date", async () => {
+  it("renders the row with the count, status, languages and the changed date", async () => {
     await render(<CollectionsView collections={[summary]} />);
 
     const table = document.querySelector("table");
     expect(table).not.toBeNull();
     expect(table?.querySelector("caption")?.textContent).toBe("Подборки");
-    expect(table?.querySelectorAll('th[scope="col"]')).toHaveLength(5);
+    expect(table?.querySelectorAll('th[scope="col"]')).toHaveLength(6);
     expect(table?.textContent).toContain("Для рыбалки");
     expect(table?.textContent).toContain("2");
     expect(table?.textContent).toContain("Черновик");
+    expect(table?.textContent).toContain("Переводы");
+    expect(table?.textContent).toContain("RU · Переведено");
     expect(table?.textContent).toContain("27.11.2026");
+  });
+
+  it("marks a language without text as missing in the list", async () => {
+    await render(
+      <CollectionsView
+        collections={[{ ...summary, translationStates: [{ locale: "ru", state: "missing" }] }]}
+      />,
+    );
+
+    expect(container?.textContent).toContain("RU · Нет перевода");
   });
 });
 
@@ -176,33 +201,33 @@ describe("CollectionsView: the form layer", () => {
 
     await click(button("Создать подборку"));
     expect(document.body.textContent).toContain("Новая подборка");
+    expect(document.body.textContent).toContain("Нет перевода");
 
-    await typeInto("Название", "Для рыбалки");
+    await typeInto("Название (ru)", "Для рыбалки");
     await click(button("Сохранить"));
 
     expect(actions.createCollectionAction).toHaveBeenCalledWith({
-      title: "Для рыбалки",
-      description: "",
       coverImageUrl: "",
+      translations: [{ locale: "ru", title: "Для рыбалки", description: "" }],
     });
     const toast = document.querySelector('[data-testid="admin-toast"]');
     expect(toast?.textContent).toContain("Подборка создана");
     expect(toast?.querySelector('[role="status"]')).not.toBeNull();
   });
 
-  it("shows a field error under the title instead of saving garbage", async () => {
+  it("shows the main-language error instead of saving an empty title", async () => {
     actions.createCollectionAction.mockResolvedValue({
       ok: false,
       code: "VALIDATION",
       message: "Invalid input",
-      field: "title",
+      field: "translations",
     });
     await render(<CollectionsView collections={[]} />);
 
     await click(button("Создать подборку"));
     await click(button("Сохранить"));
 
-    expect(document.body.textContent).toContain("Введите название: от 1 до 120 символов");
+    expect(document.body.textContent).toContain("Заполните название на основном языке (ru)");
   });
 
   it("refuses to publish an empty collection with a clear sentence", async () => {
@@ -242,14 +267,13 @@ describe("CollectionForm: ideas and their order", () => {
     expect(document.body.textContent).toContain(
       "Ссылки блогеров не добавляйте до юридической проверки",
     );
-    await typeInto("Название элемента", "Фонарь");
+    await typeInto("Название элемента (ru)", "Фонарь");
     await click(button("Добавить элемент"));
 
     expect(actions.createItemAction).toHaveBeenCalledWith("c1", {
-      title: "Фонарь",
-      description: "",
       linkUrl: "",
       imageUrl: "",
+      translations: [{ locale: "ru", title: "Фонарь", description: "" }],
     });
     expect(onNotice).toHaveBeenCalledWith("Элемент добавлен", "success");
   });
@@ -301,18 +325,54 @@ describe("CollectionForm: ideas and their order", () => {
     );
 
     await click(control("Изменить элемент «Термос»"));
-    await typeInto("Название элемента", "Термос 1 л");
+    await typeInto("Название элемента (ru)", "Термос 1 л");
     await click(button("Сохранить элемент"));
 
     expect(actions.updateItemAction).toHaveBeenCalledWith("c1", "i1", {
-      title: "Термос 1 л",
-      description: "",
       linkUrl: "",
       imageUrl: "",
+      translations: [{ locale: "ru", title: "Термос 1 л", description: "" }],
     });
 
     await click(control("Удалить элемент «Спиннинг»"));
     expect(actions.deleteItemAction).toHaveBeenCalledWith("c1", "i2");
+  });
+
+  it("shows the language switch and the fill of every language", async () => {
+    await render(
+      <CollectionForm
+        open
+        collection={detail}
+        onClose={vi.fn()}
+        onChanged={vi.fn()}
+        onNotice={vi.fn()}
+      />,
+    );
+
+    expect(document.body.textContent).toContain("Язык текста");
+    expect(document.body.textContent).toContain("Переведено");
+    const radio = document.querySelector('[role="radio"][aria-label="RU"]');
+    expect(radio).not.toBeNull();
+    expect(radio?.getAttribute("aria-checked")).toBe("true");
+    // The text fields are labelled with the language they edit.
+    expect(document.querySelector('[aria-label="Название (ru)"]')).not.toBeNull();
+  });
+
+  it("keeps the fill of the edited idea visible above its fields", async () => {
+    await render(
+      <CollectionForm
+        open
+        collection={detail}
+        onClose={vi.fn()}
+        onChanged={vi.fn()}
+        onNotice={vi.fn()}
+      />,
+    );
+
+    await click(control("Изменить элемент «Термос»"));
+
+    expect(document.body.textContent).toContain("Переводы элемента");
+    expect(document.body.textContent).toContain("RU · Переведено");
   });
 
   it("publishes a non-empty collection and unpublishes it again", async () => {

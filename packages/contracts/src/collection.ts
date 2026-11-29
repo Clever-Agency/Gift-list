@@ -13,8 +13,8 @@ import {
   GIFT_TITLE_MAX,
   giftDescriptionSchema,
   giftLinkUrlSchema,
-  giftTitleSchema,
 } from "./gift";
+import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "./i18n/locale";
 
 /**
  * Story 10.1: a cover and an idea image are URLs only — the admin panel uploads
@@ -25,33 +25,112 @@ import {
 const imageUrlSchema = giftLinkUrlSchema;
 
 /**
- * Create/edit body of a collection in `/admin` (Story 10.1). `title` is
- * required; the description and the cover URL are optional and an empty string
- * arrives as "no value". Strict on purpose: `publishedAt` is never set by a
+ * AD-31 (Story 10.3, CLE-157): how one language of an editorial text stands in
+ * the admin panel. `missing` — no row for a language of `SUPPORTED_LOCALES`;
+ * `outdated` — the text exists, but the main-language row was written later;
+ * `translated` — a row exists and is not older than the main-language one.
+ */
+export const TRANSLATION_STATES = ["translated", "missing", "outdated"] as const;
+
+export type TranslationState = (typeof TRANSLATION_STATES)[number];
+
+export const translationStatusSchema = z.strictObject({
+  locale: z.string().min(1),
+  state: z.enum(TRANSLATION_STATES),
+});
+
+export type TranslationStatus = z.infer<typeof translationStatusSchema>;
+
+/**
+ * One language of an editorial text as the admin form reads it (AD-31). The
+ * form shows one language at a time and saves all of them; `updatedAt` is what
+ * the status marks compare, so a form does not have to guess.
+ */
+export const editorialTranslationSchema = z.strictObject({
+  locale: z.string().min(1),
+  title: z.string(),
+  description: z.string().nullable(),
+  /** ISO instant of the last write of this language only. */
+  updatedAt: z.string(),
+});
+
+export type EditorialTranslation = z.infer<typeof editorialTranslationSchema>;
+
+/**
+ * One language of an editorial text as the admin form sends it. The language
+ * list is the app's own `SUPPORTED_LOCALES`; a title is required only for
+ * `DEFAULT_LOCALE`, so a translator may leave other languages for later. An
+ * empty title means "no translation for this language" and removes the row.
+ */
+export const editorialTranslationInputSchema = z.strictObject({
+  locale: z.enum(SUPPORTED_LOCALES),
+  title: z.string().trim().max(GIFT_TITLE_MAX),
+  description: giftDescriptionSchema,
+});
+
+export type EditorialTranslationInput = z.infer<typeof editorialTranslationInputSchema>;
+
+/**
+ * AD-31: the whole set of languages one save writes. The default language is
+ * mandatory — otherwise the collection could never be published (the server
+ * checks the same rule again in `publishEditorialCollection`). Duplicate locales
+ * are a client bug, not a "last one wins".
+ */
+export const editorialTranslationsInputSchema = z
+  .array(editorialTranslationInputSchema)
+  .superRefine(function hasUniqueLocales(translations, context) {
+    const locales = new Set(
+      translations.map(function localeOf(translation) {
+        return translation.locale;
+      }),
+    );
+    if (locales.size !== translations.length) {
+      context.addIssue({
+        code: "custom",
+        path: [],
+        message: "A language appears twice in one save",
+      });
+    }
+  })
+  .superRefine(function hasBaseTranslation(translations, context) {
+    const base = translations.find(function isBase(translation) {
+      return translation.locale === DEFAULT_LOCALE;
+    });
+    if (base === undefined || base.title.trim() === "") {
+      context.addIssue({
+        code: "custom",
+        path: [],
+        message: "The default language needs a title",
+      });
+    }
+  });
+
+/**
+ * Create/edit body of a collection in `/admin` (Story 10.1, Story 10.3). The
+ * cover URL is optional and an empty string arrives as "no value"; the text
+ * comes per language. Strict on purpose: `publishedAt` is never set by a
  * client — publishing is its own action.
  */
 export const editorialCollectionInputSchema = z.strictObject({
-  title: giftTitleSchema,
-  description: giftDescriptionSchema,
   coverImageUrl: imageUrlSchema,
+  translations: editorialTranslationsInputSchema,
 });
 
 export type EditorialCollectionInput = z.infer<typeof editorialCollectionInputSchema>;
 
 /**
- * Create/edit body of one idea inside a collection (Story 10.1). Same title and
- * description caps as a wish; the link and the image are optional URLs. The
- * order is not here: it is set by {@link editorialItemOrderSchema} and by the
- * append position of a new idea.
+ * Create/edit body of one idea inside a collection (Story 10.1, Story 10.3).
+ * Same caps as a wish; the link and the image are optional URLs; the title and
+ * the description come per language. The order is not here: it is set by
+ * {@link editorialItemOrderSchema} and by the append position of a new idea.
  *
  * Q-14: there is no blogger field. The admin form warns that blogger links must
  * not be published until the legal checklist is closed.
  */
 export const editorialItemInputSchema = z.strictObject({
-  title: giftTitleSchema,
-  description: giftDescriptionSchema,
   linkUrl: giftLinkUrlSchema,
   imageUrl: imageUrlSchema,
+  translations: editorialTranslationsInputSchema,
 });
 
 export type EditorialItemInput = z.infer<typeof editorialItemInputSchema>;
@@ -160,33 +239,39 @@ export const editorialCollectionDetailSchema = z.strictObject({
 export type EditorialCollectionDetail = z.infer<typeof editorialCollectionDetailSchema>;
 
 /**
- * One row of the `/admin` table (Story 10.1): the same counts as the app plus
- * the publication state and the moment the collection last changed. Both are
- * ISO instants (`updatedAt` is always present); the page formats them with
- * `formatDate()`.
+ * One row of the `/admin` table (Story 10.1, Story 10.3): the same counts as
+ * the app plus the publication state, the moment the collection last changed
+ * and the fill state of every language the app supports. Both instants are ISO
+ * (`updatedAt` is always present); the page formats them with `formatDate()`.
  */
 export const editorialCollectionAdminSummarySchema = z.strictObject({
   ...editorialCollectionSummarySchema.shape,
   publishedAt: z.string().nullable(),
   updatedAt: z.string(),
+  /** One entry per `SUPPORTED_LOCALES`, in the declared order. */
+  translationStates: z.array(translationStatusSchema),
 });
 
 export type EditorialCollectionAdminSummary = z.infer<typeof editorialCollectionAdminSummarySchema>;
 
 /**
  * One idea in the admin panel: the app fields plus `position`, so the editor can
- * order the list and the form can show the current place.
+ * order the list and the form can show the current place, and the per-language
+ * text the form edits (AD-31).
  */
 export const editorialItemAdminSchema = z.strictObject({
   ...editorialItemSchema.shape,
   position: z.number().int().nonnegative(),
+  translations: z.array(editorialTranslationSchema),
+  translationStates: z.array(translationStatusSchema),
 });
 
 export type EditorialItemAdmin = z.infer<typeof editorialItemAdminSchema>;
 
-/** One collection in the admin panel: the table row plus its ideas. */
+/** One collection in the admin panel: the table row, its text per language and its ideas. */
 export const editorialCollectionAdminDetailSchema = z.strictObject({
   ...editorialCollectionAdminSummarySchema.shape,
+  translations: z.array(editorialTranslationSchema),
   items: z.array(editorialItemAdminSchema),
 });
 

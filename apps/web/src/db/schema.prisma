@@ -254,6 +254,8 @@ model Tag {
   id        String   @id @default(cuid(2))
   slug      String   @unique
   /// Locale → label, e.g. `{"ru":"мечта"}`; one key per `SUPPORTED_LOCALES` entry.
+  /// CLE-157/AD-27: expand-only column, kept until a later contract migration;
+  /// from `20261129120000_content_translations` the app reads `translations`.
   labels    Json
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -261,6 +263,27 @@ model Tag {
   giftTags GiftTag[]
   /// Story 10.2: decisions that approved a custom text into this catalog tag.
   customTagModerations CustomTagModeration[]
+  /// CLE-157/AD-27: one caption per language from `SUPPORTED_LOCALES`.
+  translations         TagTranslation[]
+}
+
+// CLE-157 (Story 10.3, AD-22, AD-27, AD-31, D-82): one caption of a catalog
+// tag per language. `locale` is a language subtag from `SUPPORTED_LOCALES`, not
+// a database enum, so adding a language is a data change and not a migration.
+// `updatedAt` lets the admin panel mark a translation "outdated" when the
+// source text was edited later. `Tag.labels` stays until the contract
+// migration; the expand migration copies every key of the JSON object here.
+model TagTranslation {
+  tagId     String
+  /// Language subtag, e.g. `ru`; the same values as `SUPPORTED_LOCALES`.
+  locale    String   @db.VarChar(16)
+  /// At most 20 code points for new rows (D-66); legacy captions may be longer.
+  label     String   @db.Text
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  tag Tag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([tagId, locale])
 }
 
 // Tag on a wish (Story 2.5, AD-22). A row carries a catalog reference (`tagId`),
@@ -295,11 +318,14 @@ model GiftTag {
 
 // ADMIN decision on one normalized custom tag text (Story 10.2, AD-22). The text
 // is the key; the decision keeps no author and no wish. `tagId` is required for
-// APPROVED and forbidden for REJECTED (CHECK in the migration). A rejected text
-// stays on the wishes as their own caption and never enters aggregates.
+// APPROVED and forbidden for REJECTED and DELETED (CHECK in the migration). A
+// rejected text stays on the wishes as their own caption and never enters
+// aggregates. CLE-157/D-83: DELETED marks a text the ADMIN removed from every
+// wish; the text is refused on input and is never shown again.
 enum CustomTagDecision {
   APPROVED
   REJECTED
+  DELETED
 }
 
 model CustomTagModeration {
@@ -585,6 +611,8 @@ model ReminderLog {
 model EditorialCollection {
   id            String    @id @default(cuid(2))
   /// At most 120 characters after trimming (CHECK in the migration).
+  /// CLE-157/AD-27: expand-only column, kept until the contract migration;
+  /// from `20261129120000_content_translations` the app reads `translations`.
   title         String    @db.VarChar(120)
   description   String?   @db.Text
   /// Cover is a URL only: the admin panel uploads no files (Story 10.1).
@@ -596,8 +624,32 @@ model EditorialCollection {
 
   items EditorialItem[]
 
+  /// CLE-157/AD-27: one row per language; `DEFAULT_LOCALE` must be present
+  /// before the collection may be published (Story 10.3).
+  translations EditorialCollectionTranslation[]
+
   /// The app reads the published collections newest first (Story 10.1).
   @@index([publishedAt])
+}
+
+// CLE-157 (Story 10.3, AD-22, AD-27, AD-31, D-82): one language of a
+// collection's title and description. The row is keyed by the pair, so a
+// language is translated at most once; the expand migration copies the current
+// columns as `DEFAULT_LOCALE` and the old columns stay until the contract
+// migration. `updatedAt` is what the admin panel compares with
+// `EditorialCollection.updatedAt` to mark a translation as outdated.
+model EditorialCollectionTranslation {
+  collectionId String
+  /// Language subtag, e.g. `ru`; the same values as `SUPPORTED_LOCALES`.
+  locale       String   @db.VarChar(16)
+  /// At most 120 characters after trimming (CHECK in the migration).
+  title        String   @db.VarChar(120)
+  description  String?  @db.Text
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  collection EditorialCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, locale])
 }
 
 // One idea inside an editorial collection (AD-22, Story 10.1). `position` is
@@ -606,6 +658,7 @@ model EditorialItem {
   id           String   @id @default(cuid(2))
   collectionId String
   /// At most 120 characters after trimming (CHECK in the migration).
+  /// CLE-157/AD-27: expand-only column, kept until the contract migration.
   title        String   @db.VarChar(120)
   description  String?  @db.Text
   linkUrl      String?
@@ -615,7 +668,26 @@ model EditorialItem {
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
-  collection EditorialCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  collection   EditorialCollection           @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  translations EditorialItemTranslation[]
 
   @@index([collectionId, position])
+}
+
+// CLE-157 (Story 10.3, AD-22, AD-27, AD-31, D-82): one language of an idea's
+// title and description, keyed by the pair. The expand migration copies the
+// current columns as `DEFAULT_LOCALE`; the old columns stay until the contract
+// migration.
+model EditorialItemTranslation {
+  itemId      String
+  /// Language subtag, e.g. `ru`; the same values as `SUPPORTED_LOCALES`.
+  locale      String   @db.VarChar(16)
+  /// At most 120 characters after trimming (CHECK in the migration).
+  title       String   @db.VarChar(120)
+  description String?  @db.Text
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  item EditorialItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, locale])
 }

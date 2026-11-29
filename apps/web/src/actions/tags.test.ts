@@ -69,6 +69,24 @@ describe("getTagCatalog", () => {
     ]);
   });
 
+  it("prefers the translation row over the legacy labels", async () => {
+    findMany.mockResolvedValue([
+      {
+        id: "t1",
+        slug: "dream",
+        labels: { ru: "мечта" },
+        translations: [{ locale: "ru", label: "желание" }],
+      },
+    ]);
+    const { getTagCatalog } = await import("./tags");
+    const result = await getTagCatalog(headers("ru"));
+
+    expect(result).toEqual({
+      ok: true,
+      data: { tags: [{ id: "t1", slug: "dream", label: "желание" }] },
+    });
+  });
+
   it("orders the catalog by slug, not by the database row order", async () => {
     findMany.mockResolvedValue([rows[2], rows[0], rows[1]]);
     const { getTagCatalog } = await import("./tags");
@@ -97,12 +115,17 @@ describe("getTagCatalog", () => {
     });
   });
 
-  it("reads only id, slug and labels", async () => {
+  it("reads only id, slug, labels and the translation rows", async () => {
     const { getTagCatalog } = await import("./tags");
     await getTagCatalog(headers("ru"));
 
     expect(findMany).toHaveBeenCalledWith({
-      select: { id: true, slug: true, labels: true },
+      select: {
+        id: true,
+        slug: true,
+        labels: true,
+        translations: { select: { locale: true, label: true } },
+      },
     });
   });
 

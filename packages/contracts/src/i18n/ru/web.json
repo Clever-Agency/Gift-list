@@ -10,6 +10,12 @@
       "collections": "Подборки",
       "tags": "Теги"
     },
+    "home": {
+      "heading": "Админка",
+      "hint": "Выберите раздел.",
+      "collectionsHint": "Создание, правка и публикация подборок идей.",
+      "tagsHint": "Свои теги на модерации и теги каталога."
+    },
     "collections": {
       "pageTitle": "Подборки — {brand}",
       "heading": "Подборки",
@@ -20,6 +26,7 @@
         "title": "Название",
         "items": "Элементов",
         "status": "Статус",
+        "languages": "Переводы",
         "updated": "Изменена",
         "actions": "Действия"
       },
@@ -37,21 +44,29 @@
       "cancel": "Отмена",
       "formCreateTitle": "Новая подборка",
       "formEditTitle": "Подборка",
-      "fieldTitle": "Название",
-      "fieldDescription": "Описание",
+      "languageLabel": "Язык текста",
       "fieldCover": "Ссылка на обложку",
+      "fieldTitleFor": "Название ({locale})",
+      "fieldDescriptionFor": "Описание ({locale})",
+      "state": {
+        "translated": "Переведено",
+        "missing": "Нет перевода",
+        "outdated": "Устарело"
+      },
       "save": "Сохранить",
       "publishLabel": "Опубликовать подборку",
       "publishHint": "Опубликованную подборку видят пользователи приложения.",
       "publishNeedSave": "Сначала сохраните подборку",
       "publishEmpty": "Пустую подборку нельзя опубликовать",
+      "publishUntranslated": "Сначала заполните название и описание на основном языке (ru) у подборки и всех элементов",
       "itemsHeading": "Элементы",
       "itemsEmpty": "В подборке пока нет элементов",
       "itemAdd": "Добавить элемент",
       "itemSave": "Сохранить элемент",
       "itemCancel": "Отменить правку",
-      "itemFieldTitle": "Название элемента",
-      "itemFieldDescription": "Описание элемента",
+      "itemFieldTitleFor": "Название элемента ({locale})",
+      "itemFieldDescriptionFor": "Описание элемента ({locale})",
+      "itemStatesLabel": "Переводы элемента",
       "itemFieldLink": "Ссылка",
       "itemFieldImage": "Ссылка на картинку",
       "linkHint": "Ссылки блогеров не добавляйте до юридической проверки",
@@ -67,6 +82,7 @@
         "title": "Введите название: от 1 до 120 символов",
         "description": "Описание — до 2000 символов",
         "url": "Ссылка — адрес http:// или https:// до 2048 символов",
+        "baseTitle": "Заполните название на основном языке ({locale})",
         "order": "Порядок элементов изменился. Обновите страницу.",
         "generic": "Не получилось сохранить. Попробуйте ещё раз."
       },
@@ -90,6 +106,8 @@
       "columns": {
         "text": "Текст",
         "usage": "Использований",
+        "catalogTag": "Тег",
+        "slug": "Slug",
         "actions": "Действия"
       },
       "usageCount": "{count, plural, one {# желание} few {# желания} many {# желаний} other {# желаний}}",
@@ -97,6 +115,16 @@
       "approveLabel": "Одобрить «{text}»",
       "reject": "Отклонить",
       "rejectLabel": "Отклонить «{text}»",
+      "catalogHeading": "Каталог тегов",
+      "catalogCaption": "Теги каталога",
+      "catalogEmpty": "В каталоге пока нет тегов",
+      "delete": "Удалить",
+      "deleteTextLabel": "Удалить тег «{text}»",
+      "deleteCatalogLabel": "Удалить тег каталога «{label}»",
+      "deleteTitle": "Удалить тег?",
+      "deleteTextBody": "Тег снимется со всех желаний, и этот текст больше нельзя будет ввести. Отменить это действие будет нельзя.",
+      "deleteCatalogBody": "Тег снимется со всех желаний и исчезнет из каталога. Отменить это действие будет нельзя.",
+      "deleteConfirm": "Удалить",
       "approveTitle": "Одобрение тега «{text}»",
       "modeLabel": "Что сделать с тегом",
       "newTag": "Новый тег каталога",
@@ -121,7 +149,8 @@
       },
       "toast": {
         "approved": "Тег одобрен",
-        "rejected": "Тег отклонён"
+        "rejected": "Тег отклонён",
+        "deleted": "Тег удалён"
       }
     }
   },

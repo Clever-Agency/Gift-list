@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SupportedLocale } from "@gift-list/contracts";
-import { compareTagCatalogSlugs, pickTagLabel, toTagCatalogItem } from "./tag";
+import { compareTagCatalogSlugs, pickTagLabel, resolveTagLabel, toTagCatalogItem } from "./tag";
 
 /**
  * Only `ru` is supported today. The cast models a future catalog row so the
@@ -33,6 +33,44 @@ describe("pickTagLabel", () => {
 
   it("returns an empty string when no usable label exists", () => {
     expect(pickTagLabel({}, "ru")).toBe("");
+  });
+});
+
+describe("resolveTagLabel (AD-31, CLE-157)", () => {
+  it("reads the translation table before the legacy JSON", () => {
+    const row = {
+      labels: { ru: "старое" },
+      translations: [
+        { locale: "ru", label: "мечта" },
+        { locale: "en", label: "dream" },
+      ],
+    };
+
+    expect(resolveTagLabel(row, "ru")).toBe("мечта");
+    expect(resolveTagLabel(row, futureLocale)).toBe("dream");
+  });
+
+  it("falls back to the default language, then to any translation", () => {
+    expect(
+      resolveTagLabel({ labels: {}, translations: [{ locale: "ru", label: "мечта" }] }, futureLocale),
+    ).toBe("мечта");
+    expect(
+      resolveTagLabel({ labels: {}, translations: [{ locale: "de", label: "Traum" }] }, futureLocale),
+    ).toBe("Traum");
+  });
+
+  it("reads the legacy labels only while no translation exists", () => {
+    expect(resolveTagLabel({ labels: { ru: "мечта" }, translations: [] }, "ru")).toBe("мечта");
+    expect(resolveTagLabel({ labels: { ru: "мечта" } }, "ru")).toBe("мечта");
+  });
+
+  it("skips a blank translation row instead of showing an empty caption", () => {
+    const row = {
+      labels: { ru: "мечта" },
+      translations: [{ locale: "ru", label: "   " }],
+    };
+
+    expect(resolveTagLabel(row, "ru")).toBe("мечта");
   });
 });
 

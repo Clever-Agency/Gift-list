@@ -26,9 +26,6 @@ export const profileVisibilitySchema = z.enum(PROFILE_VISIBILITIES);
 
 export type ProfileVisibility = (typeof PROFILE_VISIBILITIES)[number];
 
-/** AD-29: a new account opens its fields to accepted friends. */
-export const DEFAULT_PROFILE_VISIBILITY: ProfileVisibility = "FRIENDS";
-
 /**
  * AD-29/FR-58: the year of birth sits next to the birthday, is optional and is
  * never part of another viewer's answer. The lower bound mirrors the database

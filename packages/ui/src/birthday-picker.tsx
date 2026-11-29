@@ -85,7 +85,7 @@ export type BirthdayPickerProps = {
  * `/settings/personal`. The button shows the saved day and month; pressing it opens
  * a `Dialog` with the months as chips and, once a month is chosen, the days as
  * chips. There is no year: the system date picker always asks for one, so this is
- * the deliberate exception to «use the system picker» (`docs/ui-rules.md`). 29
+ * the deliberate exception to «use the system picker» (`DESIGN.md` → BirthdayPicker, D-73). 29
  * February is offered in February. «Готово» saves the pair, «Очистить» removes it,
  * the cross and Esc leave the saved value untouched. Copy arrives in props (AD-17).
  */

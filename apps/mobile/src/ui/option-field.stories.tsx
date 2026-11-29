@@ -65,6 +65,25 @@ export const WithHint: Story = {
   },
 };
 
+/** The server refused the year (P6.5): the error replaces the hint and is read as an alert. */
+export const WithHintError: Story = {
+  tags: ["!dev"],
+  globals: { viewport: { value: "w360" } },
+  args: {
+    label: "Год рождения",
+    value: null,
+    emptyLabel: "Не указан",
+    options: [
+      { value: "2026", label: "2026" },
+      { value: "1990", label: "1990" },
+      { value: "1958", label: "1958" },
+    ],
+    hint: "Год никому не показываем. Он может понадобиться для возрастных ограничений.",
+    error: "Выберите год из списка.",
+    search: { label: "Найти год", placeholder: "Например, 1990", clearLabel: "Очистить", empty: "Ничего не нашли" },
+  },
+};
+
 /** The real layer with the search field, opened by the story. */
 export const Opened: Story = {
   tags: ["!dev"],

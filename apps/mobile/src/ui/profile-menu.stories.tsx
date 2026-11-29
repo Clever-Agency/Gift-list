@@ -3,10 +3,14 @@ import { XStack } from "@gift-list/ui";
 import { ProfileMenu } from "./profile-menu";
 
 /**
- * «Профиль» (Story 6.2, CLE-129): строки «Мой профиль» с подписью «Как меня
- * видят другие», «Настройки», «Написать в техподдержку» и «Выйти». Меню
- * презентационное: переходы и выход передаёт экран, каталог подставляет пустые
- * обработчики. «Подборки» появятся со Story 10.1.
+ * «Профиль» (Story 6.2, CLE-129; Story 10.1): строки «Мой профиль» с подписью
+ * «Как меня видят другие», «Подборки», «Настройки», «Написать в техподдержку»
+ * и «Выйти». Меню презентационное: переходы и выход передаёт экран, каталог
+ * подставляет пустые обработчики.
+ *
+ * Карточка скруглённая и обрезает содержимое, а каждая строка — `Pressable` с
+ * кольцом фокуса: у карточки внутренний отступ 4 px (2 px кольца + 2 px
+ * отступа), у последней строки нет разделителя (`docs/ui-rules.md` §1, D-84).
  */
 const meta = {
   title: "App/ProfileMenu",
@@ -21,10 +25,11 @@ type Story = StoryObj<typeof meta>;
 
 function noop() {}
 
-/** Телефон 360 px: все четыре строки, высота строки 56, зона касания больше 44. */
+/** Телефон 360 px: все пять строк, высота строки 56, зона касания больше 44. */
 export const Compact: Story = {
   args: {
     onOpenProfile: noop,
+    onOpenCollections: noop,
     onOpenSettings: noop,
     onSignOut: noop,
   },
@@ -42,6 +47,7 @@ export const Wide: Story = {
   tags: ["!dev"],
   args: {
     onOpenProfile: noop,
+    onOpenCollections: noop,
     onOpenSettings: noop,
     onSignOut: noop,
   },
@@ -59,6 +65,7 @@ export const Wide: Story = {
 export const SigningOut: Story = {
   args: {
     onOpenProfile: noop,
+    onOpenCollections: noop,
     onOpenSettings: noop,
     onSignOut: noop,
     signingOut: true,
@@ -81,6 +88,7 @@ export const Narrow: Story = {
   tags: ["!dev"],
   args: {
     onOpenProfile: noop,
+    onOpenCollections: noop,
     onOpenSettings: noop,
     onSignOut: noop,
   },
@@ -90,5 +98,33 @@ export const Narrow: Story = {
         <ProfileMenu {...args} />
       </XStack>
     );
+  },
+};
+
+/**
+ * Кольцо фокуса на строке «Подборки»: `play` ставит фокус по-настоящему, и
+ * браузер рисует `:focus-visible`. Карточка не срезает кольцо — у неё отступ
+ * 4 px, а у последней строки нет разделителя (`docs/ui-rules.md` §1, D-84).
+ * Дальше можно пройти Tab по всем строкам.
+ */
+export const FocusRing: Story = {
+  tags: ["!dev"],
+  args: {
+    onOpenProfile: noop,
+    onOpenCollections: noop,
+    onOpenSettings: noop,
+    onSignOut: noop,
+  },
+  render: function FocusRingStory(args) {
+    return (
+      <XStack width={328} padding={16}>
+        <ProfileMenu {...args} />
+      </XStack>
+    );
+  },
+  play: function focusCollectionRow({ canvasElement }) {
+    canvasElement
+      .querySelector<HTMLElement>('[data-testid="profile-menu-collections"]')
+      ?.focus();
   },
 };

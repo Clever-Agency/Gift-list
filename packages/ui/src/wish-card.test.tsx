@@ -14,13 +14,14 @@ function plusHidden(hidden: number): string {
 
 
 describe("WishCard", () => {
-  it("карточка — элемент списка с названием, ценой, статусом и бронью", async () => {
+  it("карточка — элемент списка с названием, описанием, ценой, статусом и бронью", async () => {
     const { container, render } = mounted();
     await render(
       <WishCard
         title="Плед"
+        description="Мягкий и тёплый"
         price="2 500 ₽"
-        status={<StatusPill status="reserved" label="Забронировано" />}
+        status={<StatusPill status="closed" label="Получен" />}
         reservation="Забронировал Аня"
       />,
     );
@@ -28,8 +29,9 @@ describe("WishCard", () => {
     const card = container.querySelector("[role='listitem']") as HTMLElement;
     expect(card).not.toBeNull();
     expect(card.textContent).toContain("Плед");
+    expect(card.textContent).toContain("Мягкий и тёплый");
     expect(card.textContent).toContain("2 500 ₽");
-    expect(card.textContent).toContain("Забронировано");
+    expect(card.textContent).toContain("Получен");
     expect(card.textContent).toContain("Забронировал Аня");
     expect(card.querySelector("[role='button']")).toBeNull();
   });
@@ -39,7 +41,6 @@ describe("WishCard", () => {
     await render(
       <WishCard
         title="Плед"
-        status={<StatusPill status="open" label="Открыт" />}
         listItem={false}
       />,
     );
@@ -57,9 +58,8 @@ describe("WishCard", () => {
     await render(
       <WishCard
         title="Плед"
-        status={<StatusPill status="open" label="Открыт" />}
         href="/gifts/g1"
-        pressLabel="Плед, Открыт"
+        pressLabel="Плед"
       />,
     );
 
@@ -67,7 +67,7 @@ describe("WishCard", () => {
     expect(link).not.toBeNull();
     expect(link.tagName).toBe("A");
     expect(link.getAttribute("href")).toBe("/gifts/g1");
-    expect(link.getAttribute("aria-label")).toBe("Плед, Открыт");
+    expect(link.getAttribute("aria-label")).toBe("Плед");
     // The list item stays the outer element of the cell.
     expect(container.querySelector("[role='listitem']")?.contains(link)).toBe(true);
   });
@@ -77,14 +77,13 @@ describe("WishCard", () => {
     await render(
       <WishCard
         title="Плед"
-        status={<StatusPill status="open" label="Свободно" />}
         onPress={onPress}
-        pressLabel="Плед, 2 500 ₽, Свободно"
+        pressLabel="Плед, 2 500 ₽"
       />,
     );
 
     const button = container.querySelector("[role='button']") as HTMLElement;
-    expect(button.getAttribute("aria-label")).toBe("Плед, 2 500 ₽, Свободно");
+    expect(button.getAttribute("aria-label")).toBe("Плед, 2 500 ₽");
     await act(async () => {
       button.click();
     });
@@ -101,7 +100,6 @@ describe("WishCard", () => {
       <WishCard
         title="Плед"
         price="2 500 ₽"
-        status={<StatusPill status="open" label="Свободно" />}
         onPress={vi.fn()}
       />,
     );
@@ -110,7 +108,6 @@ describe("WishCard", () => {
     expect(button.getAttribute("aria-label")).toBeNull();
     expect(button.textContent).toContain("Плед");
     expect(button.textContent).toContain("2 500 ₽");
-    expect(button.textContent).toContain("Свободно");
   });
 
   /**
@@ -122,18 +119,17 @@ describe("WishCard", () => {
     await render(
       <WishCard
         title="Плед"
-        status={<StatusPill status="open" label="Свободно" />}
         reservation="Забронировал Аня"
         onPress={vi.fn()}
-        pressLabel="Плед, Свободно"
+        pressLabel="Плед"
       />,
     );
 
     const buttons = Array.from(container.querySelectorAll("[role='button']"));
     expect(buttons).toHaveLength(1);
-    expect(buttons[0]?.getAttribute("aria-label")).toBe("Плед, Свободно");
-    expect(container.textContent).not.toContain("Всем");
-    expect(container.textContent).not.toContain("Друзьям");
+    expect(buttons[0]?.getAttribute("aria-label")).toBe("Плед");
+    expect(container.textContent).not.toContain("Все");
+    expect(container.textContent).not.toContain("Друзья");
     expect(container.textContent).not.toContain("Секрет");
   });
 
@@ -144,7 +140,6 @@ describe("WishCard", () => {
         testID="card"
         title="Плед"
         price="2 500 ₽"
-        status={<StatusPill status="open" label="Открыт" />}
       />,
     );
 
@@ -165,9 +160,38 @@ describe("WishCard", () => {
     expect(container.querySelector("[role='listitem']")?.textContent?.startsWith("Плед")).toBe(true);
   });
 
+  /**
+   * A collection idea carries a real picture: the plate draws it with `object-fit:
+   * cover`, and the moon stand-in leaves. Without the URL the stand-in stays.
+   */
+  it("с imageUrl на плитке настоящая картинка, без него — заглушка", async () => {
+    const { container, render } = mounted();
+    await render(
+      <WishCard
+        testID="card"
+        title="Термос"
+        imageUrl="https://cdn.example.com/termos.jpg"
+      />,
+    );
+
+    const image = container.querySelector<HTMLImageElement>("[data-testid='card-image']");
+    expect(image).not.toBeNull();
+    expect(image?.getAttribute("src")).toBe("https://cdn.example.com/termos.jpg");
+    expect(image?.getAttribute("alt")).toBe("");
+    expect(container.querySelector("[data-testid='card-photo'] svg")).toBeNull();
+  });
+
+  it("без imageUrl плитка остаётся заглушкой с месяцем", async () => {
+    const { container, render } = mounted();
+    await render(<WishCard testID="card" title="Термос" />);
+
+    expect(container.querySelector("[data-testid='card-image']")).toBeNull();
+    expect(container.querySelector("[data-testid='card-photo'] svg")).not.toBeNull();
+  });
+
   it("v8: без onPress тень не поднимается на hover", async () => {
     const { container, render } = mounted();
-    await render(<WishCard testID="card" title="Плед" status={<StatusPill status="open" label="Открыт" />} />);
+    await render(<WishCard testID="card" title="Плед" />);
 
     const photo = container.querySelector<HTMLElement>("[data-testid='card-photo']") as HTMLElement;
     const hoverShadows = declarationsFor(photo, "box-shadow", true);
@@ -186,9 +210,8 @@ describe("WishCard", () => {
       <WishCard
         testID="card"
         title="Плед"
-        status={<StatusPill status="open" label="Открыт" />}
         onPress={vi.fn()}
-        pressLabel="Плед, Открыт"
+        pressLabel="Плед"
       />,
     );
 
@@ -221,7 +244,7 @@ describe("WishCard", () => {
 
   it("v8: без onPress у названия нет hover-подчёркивания", async () => {
     const { container, render } = mounted();
-    await render(<WishCard testID="card" title="Плед" status={<StatusPill status="open" label="Открыт" />} />);
+    await render(<WishCard testID="card" title="Плед" />);
 
     const title = container.querySelector<HTMLElement>("[data-testid='card-title']") as HTMLElement;
     expect(declarationsFor(title, "text-decoration-line", true)).toEqual([]);
@@ -246,9 +269,10 @@ describe("WishCard", () => {
       <WishCard
         testID="card"
         title="Плед"
-        status={<StatusPill status="reserved" label="Забронирован" />}
+        reserved
+        reservedLabel="Забронировано"
         onPress={vi.fn()}
-        pressLabel="Плед, Забронирован"
+        pressLabel="Плед, Забронировано"
         footer={<button type="button">Подарил</button>}
       />,
     );
@@ -270,9 +294,10 @@ describe("WishCard", () => {
       <WishCard
         testID="card"
         title="Плед"
-        status={<StatusPill status="reserved" label="Забронирован" />}
+        reserved
+        reservedLabel="Забронировано"
         onPress={vi.fn()}
-        pressLabel="Плед, Забронирован"
+        pressLabel="Плед, Забронировано"
         reservation={
           <span>
             Берёт <a href="/u/anna">Анна</a>
@@ -289,20 +314,149 @@ describe("WishCard", () => {
     expect(line?.textContent).toBe("Берёт Анна");
   });
 
-  it("теги идут между статусом и бронью — до трёх и «+N», без лишних кнопок", async () => {    const { container, render } = mounted();
+  /**
+   * CLE-135: on the screen «⋯» stands above the reservation line, so Tab and
+   * TalkBack must meet it first too (2.4.3). The menu is absolutely positioned
+   * inside the photo area, so the order in the DOM does not move it.
+   */
+  it("«⋯» идёт до строки брони — порядок фокуса совпадает с видом", async () => {
+    const { container, render } = mounted();
     await render(
       <WishCard
+        testID="card"
         title="Плед"
-        status={<StatusPill status="reserved" label="Забронировано" />}
-        tags={<TagChipList labels={["мечта", "нужно сейчас", "когда-нибудь", "своё"]} moreLabel={plusHidden} />}
+        reserved
+        reservedLabel="Забронировано"
+        onPress={vi.fn()}
+        pressLabel="Плед, Забронировано"
+        menu={<button type="button" aria-label="Меню">⋯</button>}
+        reservation="Забронировал Аня"
+      />,
+    );
+
+    const menu = container.querySelector<HTMLElement>("[aria-label='Меню']") as HTMLElement;
+    const line = container.querySelector<HTMLElement>("[data-testid='card-reservation']") as HTMLElement;
+    expect(menu).not.toBeNull();
+    expect(line).not.toBeNull();
+    expect(menu.compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  /**
+   * CLE-150 / `DESIGN.md` → WishCard: the tags ride on the photo plate's bottom
+   * (`$2` inset) and never stand in the text block under the photo. The rule is two
+   * places, so four tags read as the first tag and «+3».
+   */
+  it("теги стоят поверх фото снизу, а не в текстовой части карточки", async () => {
+    const { container, render } = mounted();
+    await render(
+      <WishCard
+        testID="card"
+        title="Плед"
+        reserved
+        reservedLabel="Забронировано"
+        tags={
+          <TagChipList
+            labels={["мечта", "нужно сейчас", "когда-нибудь", "своё"]}
+            moreLabel={plusHidden}
+          />
+        }
         reservation="Забронировал Аня"
       />,
     );
 
     const card = container.querySelector("[role='listitem']") as HTMLElement;
-    expect(card.textContent).toBe("ПледЗабронированомечтанужно сейчаскогда-нибудь+1Забронировал Аня");
+    const photo = container.querySelector("[data-testid='card-photo']") as HTMLElement;
+    const row = container.querySelector("[data-testid='card-tags']") as HTMLElement;
+    expect(row).not.toBeNull();
+    // The row is a child of the plate, so the plate's rounded corners clip it.
+    expect(photo.contains(row)).toBe(true);
+    expect(photo.textContent).toContain("мечта");
+    expect(photo.textContent).toContain("+3");
+    expect(row.textContent).not.toContain("своё");
+    expect(getComputedStyle(row).position).toBe("absolute");
+    // Under the photo the card keeps the title and the reservation line only.
+    expect(card.textContent).toContain("Плед");
+    expect(card.textContent).toContain("Забронировал Аня");
     expect(card.querySelector("[role='button']")).toBeNull();
     expect(card.querySelector("[role='checkbox']")).toBeNull();
+  });
+
+  /**
+   * D-77: an open wish is never labelled. A normal state needs no chip and no word;
+   * only the reserved lock and the closed pill carry meaning.
+   */
+  it("D-77: открытое желание статусом не подписано", async () => {
+    const { container, render } = mounted();
+    await render(<WishCard title="Плед" price="2 500 ₽" />);
+
+    const card = container.querySelector("[role='listitem']") as HTMLElement;
+    expect(card.textContent).toBe("Плед2 500 ₽");
+    expect(card.querySelector("[role='img']")).toBeNull();
+  });
+
+  /**
+   * D-76 / `docs/ui-rules.md` → п. 6: the note under the title is two lines with an
+   * ellipsis, the same as the title; the full text waits on the wish page.
+   */
+  it("описание — две строки с многоточием под названием", async () => {
+    const { container, render } = mounted();
+    await render(
+      <WishCard
+        testID="card"
+        title="Тёплый свитер"
+        description="Очень длинное описание подарка на несколько строк: чем он хорош и как его будут беречь"
+      />,
+    );
+
+    const title = container.querySelector<HTMLElement>("[data-testid='card-title']") as HTMLElement;
+    const description = container.querySelector<HTMLElement>(
+      "[data-testid='card-description']",
+    ) as HTMLElement;
+    expect(description).not.toBeNull();
+    // The description stands right under the title and clamps to the same two lines.
+    expect(title.nextElementSibling).toBe(description);
+    // The same two-line clamp as the title: Tamagui emits the `-webkit-line-clamp`
+    // atom (`_wlc-…`) for `numberOfLines`. The description carries exactly the atom
+    // set of the title, so it is clamped to the same two lines.
+    function clampAtoms(element: Element): string[] {
+      return Array.from(element.classList).filter(function atomOf(name) {
+        return name.startsWith("_wlc-") || name.startsWith("_wbo-");
+      });
+    }
+    expect(clampAtoms(title).length).toBeGreaterThan(0);
+    expect(clampAtoms(description)).toEqual(clampAtoms(title));
+    expect(description.textContent).toContain("Очень длинное описание");
+  });
+
+  /**
+   * D-77 / `DESIGN.md` → PhotoOverlay: a viewer's reserved wish carries the dark
+   * scrim and the lock over the photo — the same size as the moon placeholder — and
+   * the word «Забронировано» for the screen reader.
+   */
+  it("D-77: бронь — оверлей с замком на фото и слово для диктора", async () => {
+    const { container, render } = mounted();
+    await render(
+      <WishCard testID="card" title="Плед" reserved reservedLabel="Забронировано" />,
+    );
+
+    const photo = container.querySelector<HTMLElement>("[data-testid='card-photo']") as HTMLElement;
+    const overlay = container.querySelector<HTMLElement>(
+      "[data-testid='card-reserved']",
+    ) as HTMLElement;
+    expect(overlay).not.toBeNull();
+    expect(photo.contains(overlay)).toBe(true);
+    expect(overlay.getAttribute("role")).toBe("img");
+    expect(overlay.getAttribute("aria-label")).toBe("Забронировано");
+    // The lock is a glyph of the overlay, and the plate keeps its text empty.
+    expect(overlay.querySelector("svg")).not.toBeNull();
+    expect(photo.textContent).toBe("");
+  });
+
+  it("без reserved оверлея нет", async () => {
+    const { container, render } = mounted();
+    await render(<WishCard testID="card" title="Плед" />);
+
+    expect(container.querySelector("[data-testid='card-reserved']")).toBeNull();
   });
 
   it("без тегов ряда нет", async () => {
@@ -310,11 +464,10 @@ describe("WishCard", () => {
     await render(
       <WishCard
         title="Плед"
-        status={<StatusPill status="open" label="Открыт" />}
         reservation="Забронировал Аня"
       />,
     );
 
-    expect(container.textContent).toBe("ПледОткрытЗабронировал Аня");
+    expect(container.textContent).toBe("ПледЗабронировал Аня");
   });
 });

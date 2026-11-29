@@ -171,7 +171,8 @@ vi.mock("react-native-safe-area-context", async () => {
   return {
     SafeAreaView: ({ children }: { children?: React.ReactNode }) =>
       React.createElement("div", null, children),
-    // W12.23: the wide loading state reads the safe area for its window fallback.
+    // D-84 п. 18: the wide skeleton is a CSS grid on the web; the insets stay mocked
+    // for the phone's card width.
     useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
   };
 });
@@ -491,7 +492,7 @@ describe("изменение желания: загрузка", () => {
     expect(field("Ссылка (необязательно)").value).toBe("https://example.com/x");
     expect(field("Цена (необязательно)").value).toBe("250");
     expect(selected("RUB")).toBe(true);
-    expect(selected("Друзьям")).toBe(true);
+    expect(selected("Друзья")).toBe(true);
     expect(selected("Один раз")).toBe(true);
     expect(button("Сохранить")).toBeDefined();
   });
@@ -1209,7 +1210,7 @@ describe("изменение желания: видимость, read-only и у
     // The owner sees no sign of the reservation and the form is the open one.
     expect(text()).not.toContain("забронировано");
     expect(container.querySelector('[data-testid="gift-form-notice"]')).toBeNull();
-    for (const label of ["Всем", "Друзьям", "Секрет", "Один раз", "Можно дарить снова"]) {
+    for (const label of ["Все", "Друзья", "Секрет", "Один раз", "Можно дарить снова"]) {
       expect(
         container.querySelector(`[role="radio"][aria-label="${label}"]`)?.getAttribute(
           "aria-disabled",
@@ -1308,7 +1309,7 @@ describe("изменение желания: видимость, read-only и у
     });
     await mount();
 
-    await press("Всем");
+    await press("Все");
     await press("Сохранить");
 
     expect(dialogElement()).toBeNull();
@@ -1386,7 +1387,7 @@ describe("изменение желания: видимость, read-only и у
     ]) {
       expect(field(label).readOnly, label).toBe(true);
     }
-    for (const label of ["Всем", "Друзьям", "Секрет", "Один раз", "Можно дарить снова"]) {
+    for (const label of ["Все", "Друзья", "Секрет", "Один раз", "Можно дарить снова"]) {
       expect(
         container.querySelector(`[role="radio"][aria-label="${label}"]`)?.getAttribute(
           "aria-disabled",
@@ -1820,7 +1821,7 @@ describe("изменение желания: теги", () => {
     await type("Название", "Наушники Sony");
     await press("Сохранить");
 
-    expect(text()).toContain("Проверьте теги: до 30 символов и без повторов.");
+    expect(text()).toContain("Проверьте теги: до 20 символов и без повторов.");
     expect(text()).not.toContain("Не получилось сохранить. Попробуйте ещё раз.");
     // Q-09: the saved order maps N onto the chip; `tags.0` is «мечта», not «своё».
     expect(
@@ -1861,7 +1862,7 @@ describe("изменение желания: теги", () => {
     await press("Сохранить");
 
     expect(text()).toContain("Такого тега больше нет в списке. Уберите его и попробуйте снова.");
-    expect(text()).not.toContain("Проверьте теги: до 30 символов и без повторов.");
+    expect(text()).not.toContain("Проверьте теги: до 20 символов и без повторов.");
     expect(text()).not.toContain("A fixed tag id is not in the catalog");
     // Q-09: `tags.0` is the stored «мечта» in the submitted order.
     expect(
@@ -1903,7 +1904,7 @@ describe("изменение желания: теги", () => {
     await press("Сохранить");
 
     expect(text()).toContain("Такого тега больше нет в списке. Уберите его и попробуйте снова.");
-    expect(text()).not.toContain("Проверьте теги: до 30 символов и без повторов.");
+    expect(text()).not.toContain("Проверьте теги: до 20 символов и без повторов.");
     expect(text()).not.toContain("A fixed tag id is not in the catalog");
     expect(
       container

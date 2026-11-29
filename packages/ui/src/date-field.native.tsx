@@ -5,6 +5,8 @@ import { Platform } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Button } from "./button";
 import { Pressable } from "./pressable";
+import { RequiredMark } from "./required-mark";
+import { requiredA11yLabel } from "./required-a11y";
 import { Text } from "./text";
 
 export type DateFieldProps = {
@@ -30,6 +32,10 @@ export type DateFieldProps = {
   displayValue?: string;
   /** Closes the iOS sheet. */
   doneLabel: string;
+  /** The date cannot be empty (e.g. a reservation deadline): a `*` after the label (D-84). */
+  required?: boolean;
+  /** Phone only: the word the `*` stands for, read in the button's accessible name. */
+  requiredLabel?: string;
   testID?: string;
 };
 
@@ -63,6 +69,8 @@ export const DateField = forwardRef<unknown, DateFieldProps>(function DateField(
     placeholder,
     displayValue,
     doneLabel,
+    required,
+    requiredLabel,
     testID,
   },
   ref,
@@ -92,6 +100,7 @@ export const DateField = forwardRef<unknown, DateFieldProps>(function DateField(
 
   const chosen = value === "" ? placeholder : `${label}, ${displayValue ?? value}`;
   const buttonLabel = error ? `${chosen}. ${error}` : chosen;
+  const accessibleLabel = requiredA11yLabel(buttonLabel, required, requiredLabel);
 
   const picker = (
     <DateTimePicker
@@ -108,11 +117,12 @@ export const DateField = forwardRef<unknown, DateFieldProps>(function DateField(
     <YStack gap="$1" testID={testID}>
       <Text kind="label">
         {label}
+        {required ? <RequiredMark /> : null}
       </Text>
       <Pressable
         ref={ref as never}
         role="button"
-        aria-label={buttonLabel}
+        aria-label={accessibleLabel}
         accessibilityHint={error ? undefined : hint}
         onPress={openPicker}
         minHeight="$control-height"

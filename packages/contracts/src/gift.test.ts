@@ -4,6 +4,7 @@ import {
   GIFT_DESCRIPTION_MAX,
   GIFT_LINK_URL_MAX,
   GIFT_TAG_TEXT_MAX,
+  GIFT_TAGS_MAX,
   GIFT_TITLE_MAX,
   giftInputSchema,
   giftRestoreSchema,
@@ -167,6 +168,8 @@ describe("gift tags", () => {
     const atLimit = "😀".repeat(GIFT_TAG_TEXT_MAX);
     const overLimit = "😀".repeat(GIFT_TAG_TEXT_MAX + 1);
 
+    // D-66: the visible limit is 20 code points, not the 30 of the VARCHAR column.
+    expect(GIFT_TAG_TEXT_MAX).toBe(20);
     // A surrogate pair is two JS units but one code point, like PostgreSQL's VARCHAR.
     expect(atLimit.length).toBeGreaterThan(GIFT_TAG_TEXT_MAX);
     expect(giftInputSchema.safeParse({ title: "Книга", tags: [{ text: atLimit }] }).success).toBe(
@@ -175,6 +178,31 @@ describe("gift tags", () => {
     expect(
       giftInputSchema.safeParse({ title: "Книга", tags: [{ text: overLimit }] }).success,
     ).toBe(false);
+  });
+
+  it("accepts a 20-character tag and rejects 21, in Cyrillic and emoji alike", () => {
+    for (const character of ["я", "😀"]) {
+      expect(
+        giftInputSchema.safeParse({ title: "Книга", tags: [{ text: character.repeat(20) }] }).success,
+      ).toBe(true);
+      expect(
+        giftInputSchema.safeParse({ title: "Книга", tags: [{ text: character.repeat(21) }] }).success,
+      ).toBe(false);
+    }
+  });
+
+  it("accepts five tags and rejects six with the field `tags`", () => {
+    const five = Array.from({ length: GIFT_TAGS_MAX }, function tag(_unused, index) {
+      return { text: `тег-${index}` };
+    });
+    const six = [...five, { text: "лишний" }];
+
+    expect(GIFT_TAGS_MAX).toBe(5);
+    expect(giftInputSchema.safeParse({ title: "Книга", tags: five }).success).toBe(true);
+
+    const parsed = giftInputSchema.safeParse({ title: "Книга", tags: six });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) expect(parsed.error.issues[0]?.path).toEqual(["tags"]);
   });
 
   it("rejects a tag with both sources or with neither", () => {
@@ -247,9 +275,24 @@ describe("gift tags", () => {
   });
 
   it("applies the same tag rules to an edit body", () => {
-    for (const tags of [[{ text: "   " }], [{ text: "😀".repeat(GIFT_TAG_TEXT_MAX + 1) }], [{ catalogId: "tag_1", aggregateEligible: true }]]) {
+    for (const tags of [
+      [{ text: "   " }],
+      [{ text: "😀".repeat(GIFT_TAG_TEXT_MAX + 1) }],
+      [{ catalogId: "tag_1", aggregateEligible: true }],
+      Array.from({ length: GIFT_TAGS_MAX + 1 }, function tag(_unused, index) {
+        return { text: `тег-${index}` };
+      }),
+    ]) {
       expect(giftUpdateSchema.safeParse({ tags }).success).toBe(false);
     }
+  });
+
+  it("does not inspect stored tags when an edit body omits them", () => {
+    // D-66: an older wish may hold seven tags; a PATCH without `tags` must pass
+    // the contract, because the stored set is not part of the request.
+    const parsed = giftUpdateSchema.safeParse({ title: "Книга" });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data).not.toHaveProperty("tags");
   });
 });
 

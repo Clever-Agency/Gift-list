@@ -88,6 +88,20 @@ function friendBirthdayItem(): NotificationItem {
 }
 
 /**
+ * CLE-155 (D-79, Story 6.10): a notice about a person. The row shows the avatar
+ * with the initials of the name instead of a section glyph.
+ */
+function friendInviteItem(name = "Анна Ковалёва", nick = "anna"): NotificationItem {
+  return {
+    id: "friend-invite",
+    createdAt: "2026-11-24T10:00:00.000Z",
+    readAt: null,
+    href: `/u/${nick}`,
+    event: { kind: "FRIEND_INVITE", personName: name, personNick: nick },
+  };
+}
+
+/**
  * Story 7.6 (FR-38): the reminder about a Friend's personal date names the
  * Friend, the owner's label and the day without a year.
  */
@@ -137,3 +151,10 @@ export const WishExpirySoon: Story = { tags: ["!dev"], args: { items: [wishExpir
 export const FriendBirthday: Story = { args: { items: [friendBirthdayItem()] } };
 /** Личная дата друга: название даты и день без года, открывается профиль. */
 export const FriendPersonalDate: Story = { args: { items: [personalDateItem()] } };
+/** Запрос в друзья: слева аватар с инициалами человека, а не значок «люди». */
+export const FriendRequest: Story = { args: { items: [friendInviteItem()] } };
+/** Длинное имя из двух слов: инициалы — первые буквы обоих слов. */
+export const FriendRequestLongName: Story = {
+  tags: ["!dev"],
+  args: { items: [friendInviteItem("Александра Константинопольская", "alexandra")] },
+};

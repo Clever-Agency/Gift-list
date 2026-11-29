@@ -1,5 +1,6 @@
 import { formatDate, type GiftCard, type GiftTagInput } from "@gift-list/contracts";
 import {
+  AddCard,
   Button,
   Column,
   DateField,
@@ -18,6 +19,7 @@ import {
 } from "@gift-list/ui";
 import { Link, router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
 import {
   closeGift,
@@ -42,6 +44,7 @@ import { EmptyState } from "@/ui/empty-state";
 import { focusInLayer, restoreFocus, type ChipNode, type FocusTarget } from "@/ui/focus";
 import { GiftCardMenu, type GiftCardMenuAction } from "@/ui/gift-card-menu";
 import { WishCard } from "@/ui/gift-card";
+import { pressLink } from "@/navigation/link-press";
 import { SessionErrorScreen } from "@/ui/session-error-screen";
 import { SessionLoadingScreen } from "@/ui/session-loading-screen";
 import { SiteFooter } from "@/ui/site-footer";
@@ -111,6 +114,7 @@ const COPY_LINK_REASON_ID = "wishlist-copy-link-reason";
 export default function MyWishlistScreen() {
   const t = useTranslations("app");
   const wishlist = useTranslations("app.myWishlist");
+  const collections = useTranslations("app.collections");
   const locale = useLocale();
   const invite = useTranslations("app.invite");
   const giftForm = useTranslations("app.giftForm");
@@ -120,14 +124,12 @@ export default function MyWishlistScreen() {
   // W12.19: the page gutter is the Tamagui media clause
   // `$page-gutter medium:$page-gutter-lg`, so the browser lays it out with a CSS
   // media query and the phone reads the same theme key.
-  // W12.23: the column count and the card width (`DESIGN.md` → Layout → columns) are
-  // grid math, so on the web they follow the measured content area, not the window:
-  // a classic scrollbar makes the window wider than this section by its own width.
-  // The container is measured before it is painted; until then the hook keeps
-  // `cardGrid(windowWidth, insets)` — the phone's numbers.
+  // D-84 п. 18: the web grid is a CSS grid (`CardGridList`) — the columns are a
+  // media clause and a card fills its cell, so `cardWidth` is `"100%"` and nothing
+  // measures the section. The phone keeps `cardGrid(windowWidth, insets)` numbers.
   // Destructured: React's `refs` lint rule treats an object that holds a ref callback
   // as a ref, and a member read of it during render is an error.
-  const { cardWidth, attachContainer } = useCardGrid();
+  const { cardWidth } = useCardGrid();
   const params = useLocalSearchParams<{ toast?: string }>();
   const [state, setState] = useState<ScreenState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -383,6 +385,11 @@ export default function MyWishlistScreen() {
   function openComposer() {
     // NOTE FOR UX: маршрут формы желания появляется со Story 2.2.
     router.push("/gifts/new");
+  }
+
+  /** Story 10.1: the ghost CTA of the empty wishlist (`EXPERIENCE.md` → «Мой вишлист / Пока пусто»). */
+  function openCollections() {
+    router.push("/collections");
   }
 
   /**
@@ -761,8 +768,9 @@ export default function MyWishlistScreen() {
       <Pressable
         ref={menuNodeFor(gift)}
         role="button"
-        aria-label={t("gift.closed.menuLabel")}
+        aria-label={t("gift.closed.menuLabel", { title: gift.title })}
         aria-haspopup="dialog"
+        aria-expanded={cardMenu?.id === gift.id}
         onPress={handlePress}
         width="$touch-target"
         height="$touch-target"
@@ -772,6 +780,27 @@ export default function MyWishlistScreen() {
       >
         <Text aria-hidden>⋯</Text>
       </Pressable>
+    );
+  }
+
+  /**
+   * D-84 п. 14 (`docs/ui-rules.md` §14): the first cell of the owner's grid is the
+   * «+» placeholder, and it is the only way to start a new wish — there is no
+   * «Добавить желание» button in the header or in the empty state. The browser keeps
+   * a real `<a href>`, and only a plain left click goes through the router
+   * (`pressLink`): Ctrl/Cmd/middle click opens the form in a new tab. The phone
+   * navigates from the press.
+   */
+  function renderAddCard() {
+    return (
+      <AddCard
+        key="add-wish"
+        label={wishlist("addWish")}
+        href="/gifts/new"
+        onPress={Platform.OS === "web" ? pressLink("/gifts/new") : openComposer}
+        width={cardWidth}
+        testID="wishlist-add-card"
+      />
     );
   }
 
@@ -837,13 +866,14 @@ export default function MyWishlistScreen() {
                 right). No breakpoint forces a layout here: `flexWrap` breaks the row only
                 when the title and the action group actually do not fit. Measured with the
                 shipped Manrope 600 metrics (see the W2 addendum): the title is ~116 px,
-                «Добавить желание» ~173 px, «Скопировать ссылку» ~187 px, the icon button
-                44 px, gaps 8 px — the row is one line from ~577 px of window (552 px of
-                content) with both buttons, and from ~395 px when the list is empty and
-                only «Скопировать ссылку» + its icon are shown. Story 4.7 adds
-                «Скопировать ссылку-приглашение» to the same row: it is a whole button,
-                so it wraps under the others when the row no longer fits. On phones the
-                buttons wrap under the title; they are never clipped, hidden or shrunk.
+                «Скопировать ссылку» ~187 px, the icon button 44 px, gaps 8 px — the row
+                is one line from ~395 px of window (370 px of content) with the copy
+                button and its icon. Story 4.7 adds «Скопировать ссылку-приглашение» to
+                the same row: it is a whole button, so it wraps under the others when the
+                row no longer fits. On phones the buttons wrap under the title; they are
+                never clipped, hidden or shrunk.
+                D-84 п. 14: there is no «Добавить желание» button here any more — the
+                first card of the grid is the «+» placeholder (`AddCard`).
               */}
               <XStack
                 testID="wishlist-header"
@@ -857,9 +887,6 @@ export default function MyWishlistScreen() {
                 {state.status === "ready" ? (
                   <YStack testID="wishlist-actions" gap="$1" alignItems="flex-start">
                     <XStack flexWrap="wrap" alignItems="center" gap="$2">
-                      {state.gifts.length > 0 ? (
-                        <Button label={wishlist("addWish")} onPress={openComposer} />
-                      ) : null}
                       {/* The icon explains the copy button: the two wrap as one pair, so
                           the icon is never left alone on a line of its own. */}
                       <XStack alignItems="center" gap="$2">
@@ -867,6 +894,7 @@ export default function MyWishlistScreen() {
                           testID="wishlist-copy-link"
                           label={wishlist("copyLink")}
                           ariaDescribedBy={canShare ? undefined : COPY_LINK_REASON_ID}
+                          hint={canShare ? undefined : wishlist("copyLinkDisabledReason")}
                           onPress={copyLink}
                           disabled={!canShare}
                           focusableWhenDisabled
@@ -901,7 +929,6 @@ export default function MyWishlistScreen() {
 
               <YStack
                 testID="wishlist-content"
-                ref={attachContainer}
                 flexGrow={1}
                 paddingTop="$2"
                 paddingBottom="$section-gap"
@@ -933,15 +960,28 @@ export default function MyWishlistScreen() {
                       <EmptyState
                         title={wishlist("emptyTitle")}
                         body={wishlist("emptyText")}
-                        action={<Button label={wishlist("addWish")} onPress={openComposer} />}
+                        action={
+                          <YStack gap="$2" alignItems="center">
+                            <Button
+                              label={collections("viewCollections")}
+                              variant="ghost"
+                              onPress={openCollections}
+                              testID="wishlist-open-collections"
+                            />
+                          </YStack>
+                        }
                       />
                     ) : null}
-                    {activeGifts.length > 0 ? (
-                      // Review m5: the grid is a list for assistive tech.
-                      <CardGridList>
-                        {activeGifts.map(renderGiftCard)}
-                      </CardGridList>
-                    ) : null}
+                    {/*
+                      Review m5: the grid is a list for assistive tech.
+                      D-84 п. 14: the first cell is the «+» card (`AddCard`), so the
+                      empty wishlist is the same grid with one placeholder and the text
+                      above it — there is no separate «Добавить желание» button.
+                    */}
+                    <CardGridList>
+                      {renderAddCard()}
+                      {activeGifts.map(renderGiftCard)}
+                    </CardGridList>
                     {closedGifts.length > 0 ? (
                       <ClosedSection
                         label={t("gift.closed.sectionOwner", { count: closedGifts.length })}
@@ -964,7 +1004,6 @@ export default function MyWishlistScreen() {
                         onToggle={toggleArchive}
                         gifts={state.archived}
                         cardWidth={cardWidth}
-                        menuLabel={wishlist("archiveMenu")}
                         onOpenMenu={openArchiveMenu}
                       />
                     ) : null}
@@ -1124,17 +1163,16 @@ function ArchiveSection({
   onToggle,
   gifts,
   cardWidth,
-  menuLabel,
   onOpenMenu,
 }: {
   label: string;
   expanded: boolean;
   onToggle: () => void;
   gifts: readonly GiftCard[];
-  cardWidth: number;
-  menuLabel: string;
+  cardWidth: number | string;
   onOpenMenu: (gift: GiftCard) => void;
 }) {
+  const t = useTranslations("app");
   return (
     <ClosedSection
       label={label}
@@ -1156,7 +1194,7 @@ function ArchiveSection({
             closed
             menu={
               <Pressable
-                aria-label={menuLabel}
+                aria-label={t("gift.closed.menuLabel", { title: gift.title })}
                 onPress={openMenu}
                 width="$touch-target"
                 height="$touch-target"

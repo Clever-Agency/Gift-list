@@ -383,6 +383,7 @@ export function PersonalDatesSection({
                 label={d("form.title")}
                 value={form.title}
                 onChangeText={changeTitle}
+                required
                 error={errors.title}
                 hint={d("form.titleCounter", {
                   count: titleCount,
@@ -399,6 +400,7 @@ export function PersonalDatesSection({
                   emptyLabel={d("form.none")}
                   options={days}
                   onChange={changeDay}
+                  required
                   error={errors.day}
                   testID="profile-date-day"
                 />
@@ -409,6 +411,7 @@ export function PersonalDatesSection({
                   emptyLabel={d("form.none")}
                   options={months}
                   onChange={changeMonth}
+                  required
                   testID="profile-date-month"
                 />
               </XStack>

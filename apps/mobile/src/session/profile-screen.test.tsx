@@ -8,9 +8,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/session/auth-context";
 import { controls, dialogElement, settle } from "@/test/dom";
-import { observeContentWidth, type SimulatedContent } from "@/test/layout";
 import { declarationsFor, findByPaint, paintedSpace, paintedValue } from "@/test/tamagui-css";
-import { cardGrid, cardGridForContent, pageGutter } from "@/ui/card-grid";
+import { pageGutter } from "@/ui/card-grid";
 import ProfileScreen from "../../app/(app)/u/[nick]";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
@@ -18,6 +17,7 @@ const store = vi.hoisted(() => ({ clearSessionToken: vi.fn() }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
+  navigate: vi.fn(),
   back: vi.fn(),
   canGoBack: vi.fn(),
   setParams: vi.fn(),
@@ -25,9 +25,6 @@ const navigation = vi.hoisted(() => ({
 const search = vi.hoisted(() => ({
   params: {} as Record<string, string | undefined>,
 }));
-/** A JS width a test hands the screen instead of the one `clientWidth` reports. */
-const dimensions = vi.hoisted(() => ({ width: null as number | null }));
-
 vi.mock("@/api/client", () => api);
 vi.mock("@/platform/session-token", () => store);
 // The confirm dialog draws its close cross with `expo-symbols`, which loads a
@@ -39,16 +36,6 @@ vi.mock("expo-symbols", async () => {
       return React.createElement("span", { "aria-hidden": true });
     },
   };
-});
-vi.mock("react-native", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("react-native")>();
-  // Only a test that sets `dimensions.width` changes what the hook returns; every
-  // other test sees react-native-web's own value.
-  function useWindowDimensions() {
-    const size = actual.useWindowDimensions();
-    return dimensions.width === null ? size : { ...size, width: dimensions.width };
-  }
-  return { ...actual, useWindowDimensions };
 });
 vi.mock("expo-localization", () => ({
   getLocales: () => [{ languageTag: "ru-RU" }],
@@ -262,8 +249,6 @@ function actionCalls(suffix: string): number {
 
 let root: Root;
 let container: HTMLElement;
-/** W12.23: the content width a browser would report for the column. */
-let measuredLayout: SimulatedContent;
 
 function text(): string {
   return document.body.textContent ?? "";
@@ -343,8 +328,6 @@ async function rerenderWithNick(nick: string) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  dimensions.width = null;
-  measuredLayout = observeContentWidth();
   search.params = { nick: "boris" };
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -354,7 +337,6 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
-  measuredLayout.restore();
 });
 
 describe("профиль: вход", () => {
@@ -463,9 +445,39 @@ describe("профиль: карточка и желания", () => {
     expect(text()).toContain("Наушники");
     expect(text()).toContain("Свитер");
     // The profile has no visibility chip and no hidden count.
-    expect(text()).not.toContain("Всем");
-    expect(text()).not.toContain("Друзьям");
+    expect(text()).not.toContain("Все");
+    expect(text()).not.toContain("Друзья");
     expect(text()).not.toContain("Секрет");
+  });
+
+  it("чужие карточки несут сердечко в форму с источником (D-75)", async () => {
+    respond(giftsAnswer([gift()]));
+    await mount();
+
+    const heart = container.querySelector<HTMLAnchorElement>(
+      '[data-testid="gift-heart-g1"]',
+    );
+    expect(heart, "сердечко чужого желания").not.toBeNull();
+    expect(heart?.getAttribute("href")).toBe("/gifts/new?from=gift:g1");
+    expect(heart?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
+
+    const cardLink = container.querySelector('[role="listitem"] [role="link"]');
+    expect(cardLink?.contains(heart as Node)).toBe(false);
+
+    await act(async () => {
+      heart?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle(10);
+    expect(navigation.navigate).toHaveBeenCalledWith("/gifts/new?from=gift:g1");
+  });
+
+  it("на своём профиле сердечка на желаниях нет", async () => {
+    search.params = { nick: "anya" };
+    respond(giftsAnswer([gift()], { displayName: "Аня", nick: "anya" }));
+    await mount();
+
+    expect(text()).toContain("Наушники");
+    expect(container.querySelector('[data-testid="gift-heart-g1"]')).toBeNull();
   });
 
   it("не показывает скрытое желание, которого нет в ответе сервера", async () => {
@@ -1894,24 +1906,16 @@ describe("профиль: подписка (Story 4.6)", () => {
 });
 
 /**
- * W12.20: the profile screen lays itself out with the Tamagui media clause
- * `$page-gutter medium:$page-gutter-lg` instead of `useWindowDimensions` +
- * `pageGutter(width)`. The window width is still read for the card grid alone: the
- * card width of `cardGrid` is grid maths, not a CSS breakpoint
- * (`sprint-change-proposal-2026-11-10-ui-polish.md:323`), and the loading skeleton
- * of the profile follows the same grid.
+ * D-84 п. 18: the profile screen lays itself out with Tamagui media clauses — the page
+ * gutter is `$page-gutter medium:$page-gutter-lg`, and the card grid is a real CSS grid
+ * (`CardGridList`): two columns up to `bp-expanded`, three from it, every card on the
+ * whole width of its cell. No pixel width is computed in JS, so a resize can never
+ * make the last card of a row jump; the loading skeleton stands in the same grid.
  *
- * The tests pin both halves: the gutter is a CSS media query with the same 600
- * boundary `pageGutter` uses, and the rendered card width is `cardGrid(width)` with
- * the whole row still fitting inside the column. Widths come from the CSS Tamagui
- * actually generated (see `@/test/tamagui-css`), not from a browser layout: real
- * rendering on a phone and in a browser is a manual check.
- *
- * W12.23 moved the numbers to the measured content area: this DOM never lays anything
- * out, so these tests see the `cardGrid(width)` fallback, and the measured path has its
- * own suite below.
+ * Widths come from the CSS Tamagui actually generated (see `@/test/tamagui-css`), not
+ * from a browser layout: real rendering on a phone and in a browser is a manual check.
  */
-describe("W12.20: экран профиля на медиа-пропсах", () => {
+describe("D-84 п. 18: экран профиля на медиа-пропсах", () => {
   /** Four wishes, as the coordinator's mock: three statuses, one tag, `relationship: NONE`. */
   const board = [
     gift({
@@ -1950,16 +1954,25 @@ describe("W12.20: экран профиля на медиа-пропсах", () 
     return node as HTMLElement;
   }
 
-  /** The first wish card of the grid; it is painted with `cardGrid().cardWidth`. */
+  /** The first wish card of the grid; it fills its cell (`width: 100%`). */
   function gridCard(): HTMLElement {
     const node = container.querySelector<HTMLElement>('[role="list"] [role="listitem"]');
     expect(node, "карточка желания").not.toBeNull();
     return node as HTMLElement;
   }
 
-  /** The width an element is painted with, as a number of pixels. */
-  function paintedWidth(element: Element, width: number): number {
-    return Number.parseFloat(paintedValue(element, "width", width) ?? "");
+  /** The grid element itself: the `role="list"` around the cards. */
+  function grid(): HTMLElement {
+    const node = container.querySelector<HTMLElement>('[role="list"]');
+    expect(node, "сетка желаний").not.toBeNull();
+    return node as HTMLElement;
+  }
+
+  /** The number of tracks of a `grid-template-columns` value (`repeat(N, …)`). */
+  function columnsOf(element: Element, width: number): number | undefined {
+    const value = paintedValue(element, "grid-template-columns", width);
+    const found = value?.match(/repeat\(\s*(\d+)\s*,/);
+    return found == null ? undefined : Number(found[1]);
   }
 
   /**
@@ -2021,63 +2034,65 @@ describe("W12.20: экран профиля на медиа-пропсах", () 
     { width: 1024, columns: 3 },
     { width: 1280, columns: 3 },
   ])(
-    "ширина $width px: $columns колонка(и), карточка с CSS-отступом не шире колонки",
+    "ширина $width px: $columns колонки по медиа-правилу, карточка на всю ячейку",
     async ({ width, columns }) => {
       await mountAt(width);
-      const cssGutter = paintedSpace(pageColumn(), "padding-inline", width) ?? 0;
-      const cardWidth = paintedWidth(gridCard(), width);
-      const gap = spacing["grid-gap"];
 
-      // The window still reaches the grid — and only the grid: the count and the
-      // width of the cards are `cardGrid` maths, the gutter above is CSS.
-      expect(cardGrid(width).columns).toBe(columns);
-      expect(cardWidth).toBeCloseTo(cardGrid(width).cardWidth, 5);
-      expect(cssGutter).toBe(pageGutter(width));
-
-      // Grid and CSS gutter agree on the same 600 boundary: the whole row fits the
-      // column `min(window, max-wide)` (the W12.15/W12.19 pattern).
-      const row = columns * cardWidth + (columns - 1) * gap + cssGutter * 2;
-      expect(row).toBeLessThanOrEqual(Math.min(width, spacing["max-wide"]) + 1e-6);
+      expect(columnsOf(grid(), width)).toBe(columns);
+      // The card fills the grid cell: no pixel width comes from JS.
+      expect(paintedValue(gridCard(), "width", width)).toBe("100%");
+      // The gutter and the grid agree on the same boundaries.
+      expect(paintedSpace(pageColumn(), "padding-inline", width)).toBe(pageGutter(width));
     },
   );
 
-  it("скелетон загрузки получает ту же ширину карточки из cardGrid", async () => {
+  /**
+   * The point of the CSS grid: between the breakpoints nothing changes, so a smooth
+   * resize cannot add or remove a row while the cards still fit.
+   */
+  it("на ширинах 359…1440 число колонок меняется только на bp-expanded", async () => {
+    await mountAt(360);
+    const rules = declarationsFor(grid(), "grid-template-columns");
+    const transitions: number[] = [];
+
+    function columnsAtWidth(width: number): number {
+      let columns = 0;
+      for (const rule of rules) {
+        if (rule.minWidth !== null && width < rule.minWidth) continue;
+        columns = Number(/repeat\(\s*(\d+)\s*,/.exec(rule.value)?.[1] ?? 0);
+      }
+      return columns;
+    }
+
+    let previous = columnsAtWidth(359);
+    for (let width = 360; width <= 1440; width += 1) {
+      const current = columnsAtWidth(width);
+      if (current !== previous) transitions.push(width);
+      previous = current;
+    }
+
+    expect(transitions).toEqual([breakpoints.expanded]);
+  });
+
+  it("skeleton загрузки стоит в той же сетке и не получает пиксельной ширины", async () => {
     await mountAt(1024, new Promise(() => {}));
 
     const skeleton = container.querySelector<HTMLElement>('[data-testid="wish-card-skeleton"]');
     expect(skeleton).not.toBeNull();
-    expect(paintedWidth(skeleton as Element, 1024)).toBeCloseTo(cardGrid(1024).cardWidth, 5);
+    expect(paintedValue(skeleton as Element, "width", 1024)).toBe("100%");
+
+    const region = container.querySelector<HTMLElement>('[data-testid="profile-loading"]');
+    expect(region, "область загрузки").not.toBeNull();
+    expect(paintedValue(region as Element, "display", 1024)).toBe("grid");
+    expect(columnsOf(region as Element, 1024)).toBe(3);
   });
 
-  it("отступ не зависит от ширины окна, а до сетки ширина доходит (контроль)", async () => {
-    await mountAt(360);
-    const narrowRules = declarationsFor(pageColumn(), "padding-inline").map(
-      (rule) => `${rule.minWidth}:${rule.value}`,
-    );
-    const narrowCard = gridCard().className;
+  it("ширина карточки — 100% на любой ширине окна: ни пикселей, ни дроби", async () => {
+    await mountAt(600);
+    expect(paintedValue(gridCard(), "width", 600)).toBe("100%");
 
     await remountAt(1280);
-
-    // The gutter is the same CSS at both widths: the window width never touches it.
-    expect(
-      declarationsFor(pageColumn(), "padding-inline").map(
-        (rule) => `${rule.minWidth}:${rule.value}`,
-      ),
-    ).toEqual(narrowRules);
-    // The control: the grid really reads the window, so the equality above is not
-    // «green by inertia».
-    expect(gridCard().className).not.toBe(narrowCard);
-    expect(paintedWidth(gridCard(), 1280)).toBeCloseTo(cardGrid(1280).cardWidth, 5);
-  });
-
-  it("отступ не зависит от JS-ширины, а сетка её читает (мокнутая ширина)", async () => {
-    // The JS width says «широкий экран» while the CSS width stays at 360: the
-    // gutter must follow the CSS media rule, the cards must follow the JS width.
-    dimensions.width = 1280;
-    await mountAt(360);
-
-    expect(paintedSpace(pageColumn(), "padding-inline", 360)).toBe(spacing["page-gutter"]);
-    expect(paintedWidth(gridCard(), 360)).toBeCloseTo(cardGrid(1280).cardWidth, 5);
+    expect(paintedValue(gridCard(), "width", 1280)).toBe("100%");
   });
 
   it("экран не импортирует pageGutter: отступ приходит из CSS", () => {
@@ -2138,58 +2153,12 @@ describe("W12.20: экран профиля на медиа-пропсах", () 
 
     expect(navigation.push).toHaveBeenCalledWith({
       pathname: "/gifts/[id]",
-      params: { id: "g1", title: "Наушники" },
+      // D-78: the card names the owner, so the wish page can go back to this list.
+      params: { id: "g1", ownerNick: "boris", title: "Наушники" },
     });
     expect(dialogElement()).toBeNull();
   });
 
-  /**
-   * W12.23: the grid follows the measured content area, not the window. A 600 px window
-   * with a classic ~15 px scrollbar leaves a 585 px column, so the cards get
-   * 585 − 2·24 = 537 px of content; v8 puts two cards in it, and the right gutter is
-   * 24 px again. Without a scrollbar the numbers are the ones the width tests pinned.
-   */
-  describe("W12.23: сетка по ширине контента", () => {
-    it("окно 600 px, колонка 537 px: две карточки, ряд влезает в колонку", async () => {
-      await mountAt(600);
-      await measuredLayout.measure(537);
-
-      const cssGutter = paintedSpace(pageColumn(), "padding-inline", 600) ?? 0;
-      const cardWidth = paintedWidth(gridCard(), 600);
-
-      expect(cssGutter).toBe(spacing["page-gutter-lg"]);
-      expect(cardWidth).toBeCloseTo(cardGridForContent(537).cardWidth, 5);
-      expect(cardGridForContent(537).columns).toBe(2);
-      // Two cards and the gap fill the 537 px column exactly, so the right edge of the
-      // last card sits on the 24 px gutter and not 9 px from it.
-      expect(cardWidth * 2 + spacing["grid-gap"]).toBeCloseTo(537, 5);
-      expect(cardWidth * 2 + spacing["grid-gap"] + cssGutter * 2).toBe(585);
-    });
-
-    it.each([
-      { width: 360, columns: 2, card: 156 },
-      { width: 600, columns: 2, card: 268 },
-      { width: 1024, columns: 3, card: 314.67 },
-      { width: 1280, columns: 3, card: 346.67 },
-    ])(
-      "окно $width px без скроллбара: карточка $card px — прежние числа",
-      async ({ width, columns, card }) => {
-        await mountAt(width);
-        const gutter = pageGutter(width);
-        const content = Math.min(width, spacing["max-wide"]) - gutter * 2;
-        await measuredLayout.measure(content);
-
-        const cardWidth = paintedWidth(gridCard(), width);
-
-        expect(cardGrid(width).columns).toBe(columns);
-        expect(cardWidth).toBeCloseTo(card, 2);
-        expect(cardWidth).toBeCloseTo(cardGrid(width).cardWidth, 5);
-
-        const row = cardWidth * columns + spacing["grid-gap"] * (columns - 1) + gutter * 2;
-        expect(row).toBeLessThanOrEqual(Math.min(width, spacing["max-wide"]) + 1e-6);
-      },
-    );
-  });
 });
 
 /**

@@ -140,6 +140,7 @@ export function ReservationExtendDialog({
         hint={t("extend")}
         caption={t("extendCaption", { max: maxCaption })}
         dateError={dateError}
+        required
         onChange={setDueOn}
       />
       {/* CLE-124/S9b-3 (§10.3): the line under the date names the release run-off. */}

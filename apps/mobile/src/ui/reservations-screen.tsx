@@ -40,9 +40,10 @@ export type ReservationsScreenProps = {
   busyIds: ReadonlySet<string>;
   onRetry: () => void;
   /**
-   * The «К моему вишлисту» link of a nested screen. «Брони» is a tab root now, so
-   * the route passes nothing and the footer link is not drawn (spec 6.2 →
-   * TAB_ROOT_NO_BACK); a standalone preview may still hand one in.
+   * The «К броням» link of a nested screen. «Брони» is a tab root now, so the route
+   * passes nothing and the footer link is not drawn (spec 6.2 → TAB_ROOT_NO_BACK); a
+   * standalone preview may still hand one in. D-78 / правило 13: the label names the
+   * screen it opens, not «К моему вишлисту».
    */
   onBack?: () => void;
   onOpenGift: (card: ReservationCardData) => void;
@@ -54,6 +55,10 @@ export type ReservationsScreenProps = {
   onVisibilityChange: (card: ReservationCardData, next: ReservationVisibilityValues) => void;
   /** Registers the ⋮ of a card, so the screen can return focus after its menu closes. */
   menuRefFor?: (giftId: string) => (node: FocusTarget | null) => void;
+  /** Registers «Продлить до…», so the screen can return focus after its dialog closes. */
+  extendRefFor?: (giftId: string) => (node: FocusTarget | null) => void;
+  /** The card whose ⋮ menu is open; its trigger reports `aria-expanded`. */
+  menuOpenId?: string | null;
 };
 
 /**
@@ -78,14 +83,14 @@ export function ReservationsScreen({
   onBoughtChange,
   onVisibilityChange,
   menuRefFor,
+  extendRefFor,
+  menuOpenId,
 }: ReservationsScreenProps) {
   const t = useTranslations("app.reservations");
-  const tGift = useTranslations("app.gift");
   const common = useTranslations("common");
   const brand = getBrandName();
-  // W12.23: the browser measures the column the cards stand in, so a classic
-  // scrollbar cannot push the right column past the gutter (`DESIGN.md` → Layout).
-  const { cardWidth, attachContainer } = useCardGrid();
+  // D-84 п. 18: the web grid is CSS grid, so a card fills its cell.
+  const { cardWidth } = useCardGrid();
 
   let content: ReactNode;
   if (state.status === "loading") {
@@ -122,6 +127,8 @@ export function ReservationsScreen({
               timeZone={timeZone}
               width={cardWidth}
               menuRef={menuRefFor ? menuRefFor(card.giftId) : undefined}
+              menuExpanded={menuOpenId === card.giftId}
+              extendRef={extendRefFor ? extendRefFor(card.giftId) : undefined}
               onOpenGift={function openGift() {
                 onOpenGift(card);
               }}
@@ -165,7 +172,7 @@ export function ReservationsScreen({
               {onBack ? (
                 <Pressable
                   role="button"
-                  aria-label={tGift("backToList")}
+                  aria-label={t("backToList")}
                   onPress={onBack}
                   alignSelf="flex-start"
                   justifyContent="center"
@@ -174,7 +181,7 @@ export function ReservationsScreen({
                   testID="reservations-back"
                 >
                   <Text kind="button" tone="primary">
-                    {tGift("backToList")}
+                    {t("backToList")}
                   </Text>
                 </Pressable>
               ) : null}
@@ -187,7 +194,6 @@ export function ReservationsScreen({
               </XStack>
               <YStack
                 testID="reservations-content"
-                ref={attachContainer}
                 paddingTop="$2"
                 paddingBottom="$section-gap"
                 gap="$grid-gap"

@@ -2,8 +2,11 @@ import { View } from "@tamagui/core";
 import { YStack } from "@tamagui/stacks";
 import { forwardRef, useState, type ComponentRef } from "react";
 import { BottomSheet } from "./bottom-sheet";
+import { MoreVertical } from "./icons";
 import { Pressable } from "./pressable";
 import { Text } from "./text";
+import { spacing } from "./tokens";
+import { useThemeColor } from "./theme-color";
 
 /** One row of the ⋮ menu. `destructive` is drawn red and goes after the divider. */
 export type OverflowMenuItem = {
@@ -17,20 +20,19 @@ export type OverflowMenuItem = {
 export type OverflowMenuProps = {
   /**
    * The accessible name of the trigger, e.g. «Действия: Алёна» (`EXPERIENCE.md`
-   * → подпись ⋮ для диктора). The visible glyph is only the ellipsis.
+   * → подпись ⋮ для диктора). The trigger is icon-only, so the name is required.
    */
   label: string;
   /** The heading of the opened layer, e.g. the person's name. */
   title: string;
   items: OverflowMenuItem[];
-  /** The visible glyph of the trigger; vertical `⋮` by default (`DESIGN.md` → v8). */
-  glyph?: string;
   testID?: string;
 };
 
 /**
- * `DESIGN.md` → PersonRow / Мелкие элементы: the `⋮` trigger is a 44 × 44 control
- * (v8: the dots stand in a column) and the menu itself is `{components.user-menu}`.
+ * `DESIGN.md` → OverflowMenu / PersonRow / Мелкие элементы: the trigger is a
+ * 44 × 44 control with the `MoreVertical` glyph (16 px) — never the text
+ * character «⋮» — and the menu itself is `{components.user-menu}`.
  * A phone shows the actions in a bottom sheet with the person's name in the heading;
  * a divider separates the destructive actions and they stay last, whatever order the
  * caller passes.
@@ -40,8 +42,9 @@ export type OverflowMenuProps = {
  * put focus back on it after an action.
  */
 export const OverflowMenu = forwardRef<ComponentRef<typeof Pressable>, OverflowMenuProps>(
-  function OverflowMenu({ label, title, items, glyph = "⋮", testID }, ref) {
+  function OverflowMenu({ label, title, items, testID }, ref) {
     const [open, setOpen] = useState(false);
+    const iconColor = useThemeColor("muted-foreground");
     const ordered = [
       ...items.filter((item) => !item.destructive),
       ...items.filter((item) => item.destructive),
@@ -77,9 +80,7 @@ export const OverflowMenu = forwardRef<ComponentRef<typeof Pressable>, OverflowM
           borderRadius="$md"
           testID={testID}
         >
-          <Text kind="body" tone="muted" aria-hidden>
-            {glyph}
-          </Text>
+          <MoreVertical size={spacing["icon-small"]} color={iconColor} />
         </Pressable>
         <BottomSheet open={open} title={title} onClose={closeMenu}>
           <YStack gap="$1">

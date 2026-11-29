@@ -14,6 +14,7 @@ const zone = vi.hoisted(() => ({ deviceTimeZone: vi.fn() }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
+  navigate: vi.fn(),
   back: vi.fn(),
   canGoBack: vi.fn(() => true),
 }));
@@ -286,6 +287,31 @@ describe("экран «Мои брони»", () => {
   });
 
   /**
+   * D-75: a reservation is a foreign wish, so the card carries the heart into the
+   * prefilled form. It sits in the card cell next to the card button, not inside it;
+   * after losing access (`canOpenGift = false`) the source is unreachable, so the
+   * heart is gone with the card link.
+   */
+  it("сердечко открывает форму с источником, без доступа — сердечка нет", async () => {
+    respond(listAnswer([card(), card({ giftId: "g2", titleSnapshot: "Свитер", canOpenGift: false })]));
+    await mount();
+
+    const heart = container.querySelector<HTMLAnchorElement>(
+      '[data-testid="reservation-g1-heart"]',
+    );
+    expect(heart, "сердечко брони").not.toBeNull();
+    expect(heart?.getAttribute("href")).toBe("/gifts/new?from=gift:g1");
+    expect(heart?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
+
+    const link = cardLink("g1");
+    expect(link?.contains(heart as Node)).toBe(false);
+
+    await click(heart);
+    expect(navigation.navigate).toHaveBeenCalledWith("/gifts/new?from=gift:g1");
+    expect(container.querySelector('[data-testid="reservation-g2-heart"]')).toBeNull();
+  });
+
+  /**
    * Story 6.2: «Брони» — корень вкладки. Ручной ссылки «К моему вишлисту» нет, за
    * «назад» отвечает системная кнопка Android (она ведёт на «Вишлист»).
    */
@@ -353,7 +379,7 @@ describe("экран «Мои брони»", () => {
 
     expect(control("Продлить до…")).toBeUndefined();
     expect(control("Подарил")).toBeDefined();
-    expect(byLabel("Меню")).toBeDefined();
+    expect(byLabel("Меню: Плед")).toBeDefined();
   });
 
   it("до срока «Продлить до…» остаётся", async () => {
@@ -525,7 +551,7 @@ describe("экран «Мои брони»", () => {
     respond(listAnswer([card()]));
     await mount();
 
-    await click(byLabel("Меню"));
+    await click(byLabel("Меню: Плед"));
     await settle(20);
     await click(dialogControl("Снять бронь"));
     await settle(300);
@@ -560,7 +586,8 @@ describe("экран «Мои брони»", () => {
     await click(cardLink());
     expect(navigation.push).toHaveBeenCalledWith({
       pathname: "/gifts/[id]",
-      params: { id: "g1" },
+      // D-78: «Назад» со страницы желания возвращает в «Мои брони».
+      params: { id: "g1", from: "reservations" },
     });
   });
 
@@ -591,7 +618,7 @@ describe("экран «Мои брони»", () => {
     expect(control("Продлить до…")).toBeUndefined();
     expect(control("Подарил")).toBeUndefined();
     expect(byLabel("Купил")).toBeDefined();
-    expect(byLabel("Меню")).toBeDefined();
+    expect(byLabel("Меню: Плед")).toBeDefined();
   });
 
   it("возврат на экран тихо перечитывает список", async () => {
@@ -638,7 +665,7 @@ describe("экран «Мои брони»", () => {
       expect(updateCalls()).toHaveLength(1);
 
       await click(control("Продлить до…"));
-      await click(byLabel("Меню"));
+      await click(byLabel("Меню: Плед"));
       await settle(10);
       expect(dialogElement()).toBeNull();
       expect(updateCalls()).toHaveLength(1);
@@ -654,7 +681,7 @@ describe("экран «Мои брони»", () => {
       const resolvePending = respondPending();
       await mount();
 
-      await click(byLabel("Меню"));
+      await click(byLabel("Меню: Плед"));
       await settle(20);
       await click(dialogControl("Снять бронь"));
       await settle(300);
@@ -680,5 +707,63 @@ describe("экран «Мои брони»", () => {
       await settle(20);
       expect(text()).toContain("Броней нет");
     });
+  });
+});
+
+/**
+ * Story 6.4 (`DESIGN.md` → «Куда уходит фокус»): the card's ⋮ and «Продлить до…»
+ * take focus back when their layers close, and the ⋮ reports the open menu.
+ */
+describe("фокус после закрытия слоёв", () => {
+  it("⋮ сообщает aria-expanded, пока меню открыто", async () => {
+    respond(listAnswer([card()]));
+    await mount();
+
+    const menu = byLabel("Меню: Плед");
+    expect(menu?.getAttribute("aria-expanded")).toBe("false");
+    await click(menu);
+    await settle(20);
+
+    expect(byLabel("Меню: Плед")?.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("продление: «Отмена» возвращает фокус на «Продлить до…»", async () => {
+    respond(listAnswer([card({ dueAt: dueSoon() })]));
+    await mount();
+
+    const cta = container.querySelector<HTMLElement>('[data-testid="reservation-g1-extend"]');
+    expect(cta).not.toBeNull();
+    cta?.focus();
+    expect(document.activeElement).toBe(cta);
+
+    await click(cta);
+    await settle(20);
+    expect(dialogElement()).not.toBeNull();
+
+    await click(dialogControl("Отмена"));
+    await settle(300);
+
+    expect(dialogElement()).toBeNull();
+    expect(document.activeElement).toBe(cta);
+  });
+
+  it("снятие брони: «Отмена» возвращает фокус на ⋮ карточки", async () => {
+    respond(listAnswer([card()]));
+    await mount();
+
+    const menu = byLabel("Меню: Плед");
+    expect(menu).not.toBeNull();
+    await click(menu);
+    await settle(20);
+
+    await click(dialogControl("Снять бронь"));
+    await settle(300);
+    expect(dialogElement()?.textContent).toContain("Снять бронь? Желание снова станет открытым.");
+
+    await click(dialogControl("Отмена"));
+    await settle(300);
+
+    expect(dialogElement()).toBeNull();
+    expect(document.activeElement).toBe(menu);
   });
 });

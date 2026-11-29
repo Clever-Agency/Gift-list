@@ -1,5 +1,5 @@
 import { type BlockedCard, type Me } from "@gift-list/contracts";
-import { Button, Column, EmptyState, Heading, PageContainer, PageScroll, PersonRow, PersonRowSkeleton, Pressable, SafeArea, Screen, Switch, Text, YStack } from "@gift-list/ui";
+import { Button, Column, EmptyState, Heading, PageContainer, PageScroll, PersonRow, PersonRowSkeleton, Pressable, ringInset, SafeArea, Screen, Switch, Text, YStack } from "@gift-list/ui";
 import { router, Stack } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -306,11 +306,17 @@ function SettingsForm({
                 <YStack gap="$grid-gap" paddingTop="$section-gap" testID="account-section">
                   <Heading level={2}>{t("settings.account.title")}</Heading>
                   <YStack
+                    testID="account-list"
                     borderWidth={1}
                     borderColor="$border"
                     borderRadius="$md"
                     backgroundColor="$surface"
                     overflow="hidden"
+                    // The rounded card clips its content, and both rows are
+                    // `Pressable`s with the focus ring: the inset keeps the ring
+                    // whole (`docs/ui-rules.md` §1, D-84). The last row keeps no
+                    // divider, so no line floats above the bottom border.
+                    padding={ringInset}
                   >
                     <SettingsRow
                       label={t("settings.account.signOut")}
@@ -323,6 +329,7 @@ function SettingsForm({
                       onPress={askDeleteAccount}
                       destructive
                       disabled={deleting || signingOut}
+                      last
                       testID="settings-delete-account"
                     />
                   </YStack>
@@ -448,12 +455,15 @@ function SettingsRow({
   onPress,
   destructive = false,
   disabled = false,
+  last = false,
   testID,
 }: {
   label: string;
   onPress: () => void;
   destructive?: boolean;
   disabled?: boolean;
+  /** The last row closes the rounded card: no divider under it. */
+  last?: boolean;
   testID?: string;
 }) {
   return (
@@ -467,7 +477,7 @@ function SettingsRow({
       justifyContent="center"
       paddingHorizontal="$3"
       paddingVertical={12}
-      borderBottomWidth={1}
+      borderBottomWidth={last ? 0 : 1}
       borderColor="$border"
       cursor="pointer"
     >

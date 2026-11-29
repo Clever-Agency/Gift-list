@@ -182,6 +182,9 @@ describe("client and Next catalogs", () => {
     expect(next.web.skipToContent).toBe("Перейти к содержимому");
     expect(client.common.skipToContent).toBe("Перейти к содержимому");
     expect(client.common.buyMyself).toBe("Куплю сам");
+    // The fixed sentence of an irreversible action (D-80, `ConfirmDialog` variant
+    // «irreversible»); the screen never types it by hand.
+    expect(client.common.irreversible).toBe("Отменить это действие будет нельзя.");
   });
 
   it("falls back to ru for an unknown locale", () => {
@@ -269,6 +272,21 @@ describe("navigation copy", () => {
   });
 });
 
+/**
+ * CLE-150/P2.7 и `docs/ui-rules.md` → правило 9: уровни видимости желания — короткие
+ * существительные в именительном падеже, одни и те же слова в форме и на странице
+ * желания, как у «Моих дат» («Все / Друзья / Только я»).
+ */
+describe("wish visibility copy", () => {
+  it("names the three levels «Все», «Друзья», «Секрет»", () => {
+    expect(getMessages("ru").app.gift.visibility).toEqual({
+      PUBLIC: "Все",
+      FRIENDS: "Друзья",
+      SECRET: "Секрет",
+    });
+  });
+});
+
 describe("invite confirmation copy", () => {
   /**
    * CLE-73 followup: the name is not declined (AD-24), so the sentence names
@@ -345,7 +363,8 @@ describe("closing copy", () => {
     expect(closed.delete).toBe("Удалить");
     expect(closed.sectionOwner).toBe("Получено ({count})");
     expect(closed.sectionViewer).toBe("Уже подарено");
-    expect(closed.menuLabel).toBe("Меню");
+    // Story 6.4: the ⋯ of a card is named after its wish, not just «Меню».
+    expect(closed.menuLabel).toBe("Меню: {title}");
 
     expect(toast.closed).toBe("Отмечено полученным");
     expect(toast.undo).toBe("Отменить");
@@ -365,6 +384,9 @@ describe("closing copy", () => {
     );
     expect(app.gift.closed.undoWithTime.replace("{minutes}", "7")).toBe(
       "Вернуть в открытые · ещё 7 мин",
+    );
+    expect(app.gift.closed.menuLabel.replace("{title}", "Наушники")).toBe(
+      "Меню: Наушники",
     );
   });
 

@@ -61,6 +61,7 @@ type AppCatalog = {
       linkInvalid: string;
       linkTooLong: string;
       tags: string;
+      tagsTooMany: string;
       tagEmpty: string;
       tagTooLong: string;
       tagDuplicate: string;
@@ -632,6 +633,8 @@ describe("GiftForm: отправка", () => {
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toBe(message);
     expect(alert?.parentElement).toBe(field(label).parentElement);
+    // An error is `role="alert"`; a live region on top of it would announce twice.
+    expect(alert?.hasAttribute("aria-live")).toBe(false);
   });
 
   it("serverError с неизвестным полем — общая ошибка формы", async () => {
@@ -639,6 +642,7 @@ describe("GiftForm: отправка", () => {
 
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toBe(form.error.form);
+    expect(alert?.hasAttribute("aria-live")).toBe(false);
     expect(text()).not.toContain("Что-то не так");
     expect(fieldText(form.field.title)).not.toContain(form.error.titleRequired);
     expect(fieldText(form.field.price)).not.toContain(form.error.priceInvalid);
@@ -902,6 +906,10 @@ describe("GiftForm: теги", () => {
     });
 
     expect(text()).toContain(form.field.tagsError);
+    const catalogAlert = Array.from(container.querySelectorAll('[role="alert"]')).find(
+      (node) => node.textContent === form.field.tagsError,
+    );
+    expect(catalogAlert?.hasAttribute("aria-live")).toBe(false);
     // The catalogue failed, but the stored choice is still visible and removable.
     expect(tagIsSelected("мечта")).toBe(true);
     expect(text()).toContain("своё");
@@ -1014,7 +1022,7 @@ describe("GiftForm: теги", () => {
     await type(form.field.title, "Свитер");
     await openCustomTag();
     await type(form.field.tagCustom, "  своё  ");
-    expect(fieldText(form.field.tagCustom)).toContain("из 30");
+    expect(fieldText(form.field.tagCustom)).toContain("из 20");
     await press(form.field.tagAdd);
 
     expect(field(form.field.tagCustom).value).toBe("");
@@ -1026,7 +1034,7 @@ describe("GiftForm: теги", () => {
     );
   });
 
-  it("дубль своего тега и текст длиннее 30 кодовых точек не добавляются", async () => {
+  it("дубль своего тега и текст длиннее 20 кодовых точек не добавляются", async () => {
     await mount({ tagCatalog: catalog });
 
     await openCustomTag();
@@ -1036,10 +1044,10 @@ describe("GiftForm: теги", () => {
     await press(form.field.tagAdd);
     expect(fieldText(form.field.tagCustom)).toContain(form.error.tagDuplicate);
 
-    await type(form.field.tagCustom, "😀".repeat(31));
+    await type(form.field.tagCustom, "😀".repeat(21));
     await press(form.field.tagAdd);
     expect(fieldText(form.field.tagCustom)).toContain(
-      form.error.tagTooLong.replace("{max}", "30"),
+      form.error.tagTooLong.replace("{max}", "20"),
     );
   });
 
@@ -1339,19 +1347,19 @@ describe("GiftForm: теги", () => {
     expect(text()).toContain("своё");
   });
 
-  it("30 эмодзи принимаются: длина считается кодовыми точками, как в контракте", async () => {
+  it("20 эмодзи принимаются: длина считается кодовыми точками, как в контракте", async () => {
     const onSubmit = await mount({ tagCatalog: catalog });
-    const thirty = "😀".repeat(30);
+    const twenty = "😀".repeat(20);
 
     await type(form.field.title, "Свитер");
     await openCustomTag();
-    await type(form.field.tagCustom, thirty);
+    await type(form.field.tagCustom, twenty);
     await press(form.field.tagAdd);
     expect(fieldText(form.field.tagCustom)).not.toContain(form.error.tagTooLong);
 
     await submit();
     expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ tags: [{ text: thirty }] }),
+      expect.objectContaining({ tags: [{ text: twenty }] }),
     );
   });
 
@@ -1395,18 +1403,138 @@ describe("GiftForm: теги", () => {
 
     await type(form.field.title, "Свитер");
     await openCustomTag();
-    await type(form.field.tagCustom, "😀".repeat(31));
+    await type(form.field.tagCustom, "😀".repeat(21));
     await submit();
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(fieldText(form.field.tagCustom)).toContain(
-      form.error.tagTooLong.replace("{max}", "30"),
+      form.error.tagTooLong.replace("{max}", "20"),
     );
-    expect(announce).toHaveBeenCalledWith(form.error.tagTooLong.replace("{max}", "30"));
+    expect(announce).toHaveBeenCalledWith(form.error.tagTooLong.replace("{max}", "20"));
     // UI5: the invalid custom-tag field is focused and scrolled like any other field.
     const input = customTagInput() as HTMLInputElement;
     expect(document.activeElement).toBe(input);
     expect(scrollIntoView.mock.instances[0]).toBe(input);
+  });
+
+  it("старое желание с шестью тегами не сохраняется: «Оставьте не больше 5 тегов»", async () => {
+    const onSubmit = await mount({
+      tagCatalog: catalog,
+      initialValues: {
+        title: "Свитер",
+        tags: [
+          { catalogId: "tag_dream", label: "мечта" },
+          { catalogId: "tag_need", label: "нужно сейчас" },
+          { catalogId: "tag_someday", label: "когда-нибудь" },
+          { text: "своё" },
+          { text: "ещё" },
+          { text: "шестое" },
+        ],
+      },
+    });
+
+    await submit();
+
+    const copy = form.error.tagsTooMany.replace("{max}", "5");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(text()).toContain(copy);
+    expect(announce).toHaveBeenCalledWith(copy);
+    // The group carries the count message: no single chip is to blame.
+    const group = container.querySelector(
+      `[role="group"][aria-label="${form.field.tags}"]`,
+    );
+    expect(group?.getAttribute("aria-invalid")).toBe("true");
+    const described = group?.getAttribute("aria-describedby");
+    expect(document.getElementById(described as string)?.textContent).toBe(copy);
+    // Nothing is dropped on the way in: the stored set is shown as it is.
+    expect(text()).toContain("шестое");
+  });
+
+  it("сокращение старого набора до пяти тегов разрешает сохранение", async () => {
+    const onSubmit = await mount({
+      tagCatalog: catalog,
+      initialValues: {
+        title: "Свитер",
+        tags: [
+          { catalogId: "tag_dream", label: "мечта" },
+          { catalogId: "tag_need", label: "нужно сейчас" },
+          { catalogId: "tag_someday", label: "когда-нибудь" },
+          { text: "своё" },
+          { text: "ещё" },
+          { text: "шестое" },
+        ],
+      },
+    });
+
+    await submit();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await press("Убрать тег шестое");
+    expect(text()).not.toContain(form.error.tagsTooMany.replace("{max}", "5"));
+
+    await submit();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]?.[0].tags).toHaveLength(5);
+  });
+
+  it("набранный шестой тег при отправке остаётся чипом и блокирует сохранение", async () => {
+    const onSubmit = await mount({
+      tagCatalog: catalog,
+      initialValues: {
+        title: "Свитер",
+        tags: [
+          { catalogId: "tag_dream", label: "мечта" },
+          { catalogId: "tag_need", label: "нужно сейчас" },
+          { catalogId: "tag_someday", label: "когда-нибудь" },
+          { text: "своё" },
+          { text: "ещё" },
+        ],
+      },
+    });
+
+    await openCustomTag();
+    await type(form.field.tagCustom, "шестое");
+    await submit();
+
+    const copy = form.error.tagsTooMany.replace("{max}", "5");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(text()).toContain("шестое");
+    expect(text()).toContain(copy);
+    expect(announce).toHaveBeenCalledWith(copy);
+  });
+
+  it("сохранённый свой тег длиннее 20 знаков подсвечивается и блокирует сохранение", async () => {
+    const long = "😀".repeat(21);
+    const onSubmit = await mount({
+      tagCatalog: catalog,
+      initialValues: {
+        title: "Свитер",
+        tags: [{ text: long }, { text: "своё" }],
+      },
+    });
+
+    await submit();
+
+    const copy = form.error.tagTooLong.replace("{max}", "20");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(text()).toContain(copy);
+    // Q-09: the long custom tag itself is marked, and the message describes it.
+    const remove = button(`Убрать тег ${long}`);
+    expect(remove?.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      document.getElementById(remove?.getAttribute("aria-describedby") as string)
+        ?.textContent,
+    ).toBe(copy);
+    const group = container.querySelector(
+      `[role="group"][aria-label="${form.field.tags}"]`,
+    );
+    expect(group?.getAttribute("aria-invalid")).toBeNull();
+
+    await press(`Убрать тег ${long}`);
+    await submit();
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: [{ text: "своё" }] }),
+    );
   });
 
   it("изменение набора тегов делает форму грязной, возврат к исходному — снова чистой", async () => {
@@ -1436,9 +1564,10 @@ describe("GiftForm: теги", () => {
     const alerts = Array.from(container.querySelectorAll('[role="alert"]'));
     expect(
       alerts.some(
-        (node) => node.textContent === form.error.tags.replace("{max}", "30"),
+        (node) => node.textContent === form.error.tags.replace("{max}", "20"),
       ),
     ).toBe(true);
+    expect(alerts.every((node) => !node.hasAttribute("aria-live"))).toBe(true);
     const group = container.querySelector('[role="group"][aria-label="Теги (необязательно)"]');
     expect(group?.getAttribute("aria-invalid")).toBe("true");
     expect(group?.getAttribute("aria-describedby")).toBe(
@@ -1453,7 +1582,7 @@ describe("GiftForm: теги", () => {
 
     const alerts = Array.from(container.querySelectorAll('[role="alert"]'));
     expect(alerts.some((node) => node.textContent === form.error.tagUnavailable)).toBe(true);
-    expect(text()).not.toContain(form.error.tags.replace("{max}", "30"));
+    expect(text()).not.toContain(form.error.tags.replace("{max}", "20"));
   });
 
   /** Q-09: the number counts the submitted body, not the order of the catalogue chips. */
@@ -1561,7 +1690,7 @@ describe("GiftForm: теги", () => {
     const invalid = container.querySelectorAll('[aria-invalid="true"]');
     expect(invalid).toHaveLength(1);
     expect(invalid[0]?.getAttribute("role")).toBe("group");
-    expect(text()).toContain(form.error.tags.replace("{max}", "30"));
+    expect(text()).toContain(form.error.tags.replace("{max}", "20"));
   });
 
   it("номер вне отправленного набора не подсвечивает ни один чип", async () => {

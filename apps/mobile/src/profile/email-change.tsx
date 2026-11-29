@@ -99,6 +99,7 @@ export function EmailChangeBlock({
             label={profile("emailChange.newEmail")}
             value={value}
             onChangeText={onChange}
+            required
             error={error}
             inputRef={input}
             input={{
@@ -133,7 +134,7 @@ export function EmailChangeBlock({
             {profile("emailChange.sent", { email: sentTo ?? "" })}
           </Text>
           {error ? (
-            <Text kind="caption" tone="destructive" role="alert" aria-live="polite">
+            <Text kind="caption" tone="destructive" role="alert">
               {error}
             </Text>
           ) : null}

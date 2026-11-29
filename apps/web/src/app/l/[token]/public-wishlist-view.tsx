@@ -11,6 +11,7 @@ import {
   Column,
   EmptyState,
   Heading,
+  joinCardName,
   LinkText,
   StatusPill,
   TagChipList,
@@ -20,16 +21,10 @@ import {
   YStack,
 } from "@gift-list/ui";
 import { PublicPageFrame } from "@/components/public-page-frame";
+import styles from "@/components/public-page-frame.module.css";
 import type { LinkView } from "./link-page";
 
 export type PublicWishlistData = Extract<LinkView, { kind: "gifts" }>;
-
-/** The wire status is upper-case; the visual pill takes the lower-case tone. */
-const STATUS_PILL = {
-  OPEN: "open",
-  RESERVED: "reserved",
-  CLOSED: "closed",
-} as const;
 
 export type PublicWishlistViewProps = {
   view: PublicWishlistData;
@@ -87,6 +82,23 @@ export function PublicWishlistView({
     const tagLabels = gift.tags.map(function labelOfTag(tag) {
       return tag.label;
     });
+    // `DESIGN.md` → Доступность: the pressable zone of the card is named by one
+    // phrase — title, price, status and all tags, built by the shared helper of
+    // `@gift-list/ui` (CLE-135). D-77: an open wish is not labelled; a reserved one
+    // is marked by the lock, and its word joins the phrase; the reservation line
+    // stays out of the name and adds no new disclosure.
+    const statusLabel =
+      gift.status === "RESERVED"
+        ? messages.app.gift.reservedOverlay
+        : gift.status === "CLOSED"
+          ? messages.app.gift.status.CLOSED
+          : null;
+    const pressLabel = joinCardName([
+      gift.title,
+      price,
+      statusLabel,
+      tagLabels.length > 0 ? tagLabels.join(", ") : null,
+    ]);
     // Story 5.7 / «Подписи брони»: the guest sees the stage «Подарено» (and
     // «Куплено» since Story 5.5) by `reservationLabel`; the shared holder name is
     // a separate line and follows the «Показывать другим гостям, что дарю я» toggle.
@@ -107,6 +119,7 @@ export function PublicWishlistView({
                 {tWishlist("reservedByPrefix")}
               </Text>
               <a
+                className={styles.link}
                 href={`/u/${encodeURIComponent(gift.reservedBy.nick)}`}
                 style={{ textDecoration: "none" }}
               >
@@ -136,13 +149,17 @@ export function PublicWishlistView({
       >
         <WishCard
           title={gift.title}
+          description={gift.description}
           closed={gift.status === "CLOSED"}
           price={price}
           status={
-            <StatusPill
-              status={STATUS_PILL[gift.status]}
-              label={messages.app.gift.status[gift.status]}
-            />
+            gift.status === "CLOSED" ? (
+              <StatusPill status="closed" label={messages.app.gift.status.CLOSED} />
+            ) : undefined
+          }
+          reserved={gift.status === "RESERVED"}
+          reservedLabel={
+            gift.status === "RESERVED" ? messages.app.gift.reservedOverlay : undefined
           }
           tags={
             tagLabels.length > 0 ? (
@@ -155,11 +172,12 @@ export function PublicWishlistView({
           }
           reservation={reservation}
           width="100%"
-          pressLabel={gift.title}
+          pressLabel={pressLabel}
           href={cardHref}
         />
         {href ? (
           <a
+            className={styles.link}
             href={href}
             aria-label={t("buyMyselfLabel", { title: gift.title })}
             style={{ textDecoration: "none", alignSelf: "flex-start" }}

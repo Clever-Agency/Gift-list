@@ -59,6 +59,42 @@ describe("Avatar: фото и инициалы", () => {
     );
   });
 
+  it("контрастная обводка: 1 px border-strong снаружи и 1 px surface внутри", async () => {
+    const { container, render } = mounted();
+    await render(<Avatar name="Анна Ковалёва" testID="avatar" />);
+
+    const node = container.querySelector<HTMLElement>("[data-testid='avatar']") as HTMLElement;
+    // The outer box paints the `surface` part of the ring through its padding, the
+    // 1 px frame is `border-strong`; 2 px together, inside the token size.
+    expect(declarationsFor(node, "background-color").map((one) => one.value)).toContain(
+      "var(--surface)",
+    );
+    expect(declarationsFor(node, "border-color").map((one) => one.value)).toContain(
+      "var(--border-strong)",
+    );
+    expect(declarationsFor(node, "border-width").map((one) => one.value)).toContain("1px");
+    expect(declarationsFor(node, "padding").map((one) => one.value)).toContain("1px");
+    // The picture plate keeps the muted fill inside the ring.
+    const frame = container.querySelector<HTMLElement>("[data-testid='avatar-frame']") as HTMLElement;
+    expect(declarationsFor(frame, "background-color").map((one) => one.value)).toContain(
+      "var(--muted)",
+    );
+  });
+
+  it("без букв в имени — иконка человека, а не пустой круг", async () => {
+    const { container, render } = mounted();
+    await render(<Avatar name="😀" testID="avatar" />);
+
+    const frame = container.querySelector<HTMLElement>("[data-testid='avatar-frame']") as HTMLElement;
+    expect(frame.textContent).toBe("");
+    expect(frame.querySelector("svg")).not.toBeNull();
+    expect(frame.querySelector("svg")?.getAttribute("width")).toBe("20");
+    // The name still names the avatar for a screen reader.
+    expect(
+      container.querySelector<HTMLElement>("[data-testid='avatar']")?.getAttribute("aria-label"),
+    ).toBe("😀");
+  });
+
   it("decorative прячет аватар от диктора рядом с написанным именем", async () => {
     const { container, render } = mounted();
     await render(<Avatar name="Анна Ковалёва" decorative testID="avatar" />);
@@ -76,9 +112,13 @@ describe("avatarInitials", () => {
     expect(avatarInitials("  ольга   ли ")).toBe("ОЛ");
   });
 
-  it("одно слово, пустое имя и суррогатная пара", () => {
+  it("одно слово, пустое имя и эмодзи", () => {
     expect(avatarInitials("Анна")).toBe("А");
     expect(avatarInitials("   ")).toBe("");
-    expect(avatarInitials("😀 Плед")).toBe("😀П");
+    // An emoji is not a letter: it is skipped, so the fallback glyph takes over
+    // instead of a lone emoji in the circle.
+    expect(avatarInitials("😀 Плед")).toBe("П");
+    expect(avatarInitials("😀")).toBe("");
+    expect(avatarInitials("👩‍👩‍👧 Семья")).toBe("С");
   });
 });

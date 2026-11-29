@@ -20,6 +20,7 @@ import {
 } from "@gift-list/ui";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
 import {
   markReservationGiven,
@@ -29,6 +30,7 @@ import {
 import { fetchViewerGift, releaseMyReservation, reserveGift } from "@/api/viewer-gift";
 import { getBrandName } from "@/config/env";
 import { needsSurpriseWarning } from "@/domain/surprise-warning";
+import { shouldNavigateInApp, type LinkPressEvent } from "@/navigation/link-press";
 import { useAuth } from "@/session/auth-context";
 import { paramValue } from "@/session/return-path";
 import { mutationErrorMessage } from "@/session/form-issue";
@@ -69,10 +71,16 @@ export default function GiftDetailScreen() {
     openReserve?: string;
     listToken?: string;
     title?: string;
+    /** Ник владельца, если желание открыли из его списка `/u/{ник}` (D-78). */
+    ownerNick?: string;
+    /** Откуда пришли: из «Моих броней» — «Назад» ведёт обратно туда (`/reservations`). */
+    from?: string;
   }>();
   const id = paramValue(params.id);
   const listToken = paramValue(params.listToken);
   const wishTitle = paramValue(params.title);
+  const ownerNick = paramValue(params.ownerNick);
+  const fromReservations = paramValue(params.from) === "reservations";
   const openReserve = paramValue(params.openReserve) === "1";
   const [state, setState] = useState<ScreenState>(
     id ? { status: "loading" } : { status: "missing" },
@@ -88,6 +96,15 @@ export default function GiftDetailScreen() {
   const [dateError, setDateError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const reserveInFlight = useRef(false);
+  // «Куда уходит фокус» (`DESIGN.md`): every layer returns focus to the control
+  // that opened it. The `*FormKey` values start a fresh layer on each opening
+  // without remounting it while it closes — a remount there would swallow
+  // `onClosed`, and the focus would stay on `<body>`.
+  const reserveButtonRef = useRef<FocusTarget>(null);
+  const releaseButtonRef = useRef<FocusTarget>(null);
+  const extendButtonRef = useRef<FocusTarget>(null);
+  const [reserveFormKey, setReserveFormKey] = useState(0);
+  const [extendFormKey, setExtendFormKey] = useState(0);
   // D-49 (CLE-124): «Изменить» of an open non-secret wish asks the neutral question
   // first (`EXPERIENCE.md` → Interaction Primitives, «Правка желания»). The question
   // reads only the owner's own card — no reservation field ever reaches the page
@@ -159,6 +176,7 @@ export default function GiftDetailScreen() {
           result.gift.quantity === "SINGLE" &&
           result.gift.status === "OPEN"
         ) {
+          setReserveFormKey((value) => value + 1);
           setConfirmOpen(true);
         }
         return;
@@ -186,6 +204,46 @@ export default function GiftDetailScreen() {
   // The owner never gets a reserve button, a hint or a release: the page is the
   // wish as an open card, plus «Изменить» (D-49, AD-15 (14)).
   const isGuest = viewer === "guest";
+  // D-75: a guest copies the wish with the same access the page was read with —
+  // a public link list keeps its `listToken` in the source address.
+  const heartHref =
+    isGuest && id
+      ? `/gifts/new?from=gift:${encodeURIComponent(id)}` +
+        (listToken ? `&listToken=${encodeURIComponent(listToken)}` : "")
+      : undefined;
+  // D-78 / правило 13: «Назад» со страницы желания ведёт к списку, из которого её
+  // открыли, а не на «мой» экран. Приоритет — самый точный источник: брони, публичный
+  // список по ссылке, чужой профиль (ник приходит параметром от карточки), и лишь
+  // потом свой вишлист. Ошибка/пустой ответ сюда не доходят — ссылки нет в разметке.
+  const backFromSource = Boolean(fromReservations || listToken || ownerNick);
+  const backHref = fromReservations
+    ? "/reservations"
+    : listToken
+      ? `/wishlist/${encodeURIComponent(listToken)}`
+      : ownerNick
+        ? `/u/${encodeURIComponent(ownerNick)}`
+        : "/";
+  const backLabel = fromReservations ? tReservations("backToList") : undefined;
+  /**
+   * Чужое желание, открытое без списка-источника (уведомление, вставленная ссылка,
+   * прямая ссылка из браузера): «Назад» уводит по истории, если она есть, и только
+   * без неё — на главную. `href` остаётся `/`, чтобы Ctrl/Cmd и средняя кнопка
+   * открывали обычную ссылку; обычный левый клик решает `shouldNavigateInApp`, как
+   * у остальных ссылок приложения (CLE-150, правило 13).
+   */
+  function handleBackPress(event?: unknown) {
+    const click = event as LinkPressEvent | undefined;
+    if (Platform.OS === "web" && !shouldNavigateInApp(click)) return;
+    click?.preventDefault?.();
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.navigate("/");
+  }
+  // TODO(П4): у владельца «Назад» будет вести на `/u/<свой ник>`, пока — на свой
+  // вишлист на `/`; у владельца история не подменяет список (D-78, CLE-150).
+  const backOnPress = isGuest && !backFromSource ? handleBackPress : undefined;
   const showReserveCta =
     isGuest && current?.quantity === "SINGLE" && current?.status === "OPEN";
   // Story 5.2 (A-14): only the live holder gets `reservation` from the server, so
@@ -384,7 +442,13 @@ export default function GiftDetailScreen() {
     });
   }
 
+  function openReserveConfirm() {
+    setReserveFormKey((value) => value + 1);
+    setConfirmOpen(true);
+  }
+
   function openExtend() {
+    setExtendFormKey((value) => value + 1);
     setExtendError(null);
     setExtendOpen(true);
   }
@@ -393,6 +457,19 @@ export default function GiftDetailScreen() {
     if (holderBusy) return;
     setExtendOpen(false);
     setExtendError(null);
+  }
+
+  /** The layers have left the tree: focus goes back to the control that opened them. */
+  function restoreReserveFocus() {
+    restoreFocus(reserveButtonRef.current);
+  }
+
+  function restoreReleaseFocus() {
+    restoreFocus(releaseButtonRef.current);
+  }
+
+  function restoreExtendFocus() {
+    restoreFocus(extendButtonRef.current);
   }
 
   /**
@@ -494,6 +571,10 @@ export default function GiftDetailScreen() {
                 <GiftDetail
                   gift={current}
                   viewer={viewer}
+                  backHref={backHref}
+                  backLabel={backLabel}
+                  backOnPress={backOnPress}
+                  heartHref={heartHref}
                   actions={
                     viewer === "owner" && current.status !== "CLOSED" ? (
                       <Button
@@ -505,14 +586,14 @@ export default function GiftDetailScreen() {
                       />
                     ) : showReserveCta ? (
                       <Button
+                        ref={reserveButtonRef as never}
                         label={tGift("reserveCta")}
                         variant="reserve"
-                        onPress={function openConfirm() {
-                          setConfirmOpen(true);
-                        }}
+                        onPress={openReserveConfirm}
                       />
                     ) : showRelease ? (
                       <Button
+                        ref={releaseButtonRef as never}
                         label={tGift("release.confirm")}
                         variant="secondary"
                         disabled={holderBusy}
@@ -594,6 +675,7 @@ export default function GiftDetailScreen() {
                           после Срока — сервер отвечает `RESERVATION_DUE_PASSED`. */}
                       {canExtendReservation(current.reservation, timeZone) ? (
                         <Button
+                          ref={extendButtonRef as never}
                           label={tReservations("extend")}
                           variant="outline"
                           onPress={openExtend}
@@ -632,7 +714,7 @@ export default function GiftDetailScreen() {
         </PageScroll>
         {current ? (
           <ReserveConfirm
-            key={confirmOpen ? "open" : "closed"}
+            key={`reserve-${reserveFormKey}`}
             open={confirmOpen}
             title={current.title}
             timeZone={timeZone}
@@ -642,6 +724,7 @@ export default function GiftDetailScreen() {
               setDateError(null);
               setConfirmOpen(false);
             }}
+            onClosed={restoreReserveFocus}
             onConfirm={submitReserve}
           />
         ) : null}
@@ -653,18 +736,20 @@ export default function GiftDetailScreen() {
               if (releaseBusy) return;
               setReleaseConfirmOpen(false);
             }}
+            onClosed={restoreReleaseFocus}
             onConfirm={submitRelease}
           />
         ) : null}
         {current?.reservation ? (
           <ReservationExtendDialog
-            key={extendOpen ? "extend-open" : "extend-closed"}
+            key={`extend-${extendFormKey}`}
             open={extendOpen}
             timeZone={timeZone}
             currentDueOn={current.reservation.dueAt}
             busy={actionBusy}
             dateError={extendError ?? undefined}
             onClose={cancelExtend}
+            onClosed={restoreExtendFocus}
             onConfirm={function confirmExtend(dueOn) {
               void submitExtend(dueOn);
             }}

@@ -30,13 +30,25 @@ export const GIFT_PRICE_AMOUNT_MAX = 2_147_483_647;
 export const GIFT_LINK_URL_MAX = 2048;
 
 /**
- * Story 2.5 / AD-22: custom tag text is at most 30 characters, counted in
- * Unicode code points — the unit of PostgreSQL `VARCHAR(30)` and of
- * {@link textLength}, where an emoji outside the BMP is one character but two JS
- * units. The cap is checked by an explicit `refine` below, so the unit stays
- * written down here and does not depend on how the library measures a string.
+ * Story 2.5 / AD-22, D-66: a wish carries at most five tags, fixed or custom.
+ * The cap lives on the tag list of a create/edit body only, so a wish saved
+ * before this rule (or written outside the API) still opens with all its tags;
+ * the owner brings it under the limit the next time the form saves it.
  */
-export const GIFT_TAG_TEXT_MAX = 30;
+export const GIFT_TAGS_MAX = 5;
+
+/**
+ * Story 2.5 / AD-22, D-66: custom tag text is at most 20 characters, counted in
+ * Unicode code points — the unit of {@link textLength}, where an emoji outside
+ * the BMP is one character but two JS units. The cap is checked by an explicit
+ * `refine` below, so the unit stays written down here and does not depend on how
+ * the library measures a string.
+ *
+ * The database column stays `VARCHAR(30)`: wishes saved before this limit may
+ * hold a 21–30 character tag, and they are shown as they are. Only a write that
+ * carries `tags` is checked, so editing the title of such a wish still works.
+ */
+export const GIFT_TAG_TEXT_MAX = 20;
 
 const httpUrlSchema = z.url({ protocol: /^https?$/ });
 
@@ -91,6 +103,16 @@ const linkUrlFieldSchema = z.preprocess(
 );
 const visibilityFieldSchema = z.enum(VISIBILITIES);
 const quantityFieldSchema = z.enum(QUANTITIES);
+
+/**
+ * The per-field rules of a wish, exported for the editorial collections of
+ * Story 10.1 (CLE-143): a collection title, description and URL are capped
+ * exactly like a wish, so the numbers and the trimming are not copied a second
+ * time. `giftLinkUrlSchema` also carries the optional `http(s)` rule.
+ */
+export const giftTitleSchema = titleFieldSchema;
+export const giftDescriptionSchema = descriptionFieldSchema;
+export const giftLinkUrlSchema = linkUrlFieldSchema;
 
 const CALENDAR_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -181,9 +203,14 @@ export type GiftTagInput = z.infer<typeof giftTagInputSchema>;
  * catalog id or the same trimmed custom text may appear once. Comparison is
  * exact (case-sensitive), because the database is byte-exact too; no
  * normalisation beyond trimming is invented here.
+ *
+ * D-66: the list is capped at {@link GIFT_TAGS_MAX}. A body without `tags`
+ * carries no tag list at all, so neither this cap nor the text rule touches the
+ * stored tags of an older wish.
  */
 const giftTagListSchema = z
   .array(giftTagInputSchema)
+  .max(GIFT_TAGS_MAX)
   .superRefine(function hasNoDuplicateTags(tags, context) {
     const catalogIds = new Set<string>();
     const texts = new Set<string>();
@@ -257,6 +284,8 @@ export type GiftUpdate = {
   /**
    * Full replacement of the tag set. Absent keeps the stored tags; an explicit
    * empty array clears them. Anything else replaces all rows in one transaction.
+   * D-66: a body without this key is not checked against the limits, so an older
+   * wish with six or more (or longer) tags stays editable until the tags change.
    */
   tags?: GiftTagInput[];
 };

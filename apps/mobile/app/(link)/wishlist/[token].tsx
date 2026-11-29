@@ -81,14 +81,13 @@ function WishlistContent({ token, auth, params }: {
   // W12.21: the page gutter is the Tamagui media clause
   // `$page-gutter medium:$page-gutter-lg`, so the browser lays it out with a CSS
   // media query and the phone reads the same theme key.
-  // W12.23: the column count and the card width (`DESIGN.md` → Layout → columns) are
-  // grid math, so on the web they follow the measured content area, not the window:
-  // a classic scrollbar makes the window wider than this section by its own width.
-  // The link skeleton and the wish cards share the one measurement, and until it
-  // lands the hook keeps the phone's `cardGrid(windowWidth, insets)` numbers.
+  // D-84 п. 18: the web grid is a CSS grid (`CardGridList`) — the columns are a
+  // media clause and a card fills its cell, so `cardWidth` is `"100%"` for the
+  // skeleton and the wish cards alike, and nothing measures the section. The phone
+  // keeps `cardGrid(windowWidth, insets)` numbers.
   // Destructured: React's `refs` lint rule treats an object that holds a ref callback
   // as a ref, and a member read of it during render is an error.
-  const { cardWidth, attachContainer } = useCardGrid();
+  const { cardWidth } = useCardGrid();
   const [state, setState] = useState<ScreenState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -208,6 +207,13 @@ function WishlistContent({ token, auth, params }: {
   const closedGifts = allGifts.filter(function onlyClosed(gift) {
     return gift.status === "CLOSED" && gift.archivedAt === null;
   });
+  // D-75: a heart never sits on the owner's own wishes. A signed-out owner is not
+  // known here; the link page treats every visitor as a guest and the heart then
+  // leads to login (the same path «Куплю сам» takes).
+  const viewerIsOwner =
+    auth.state.status === "ready" &&
+    state.status === "ready" &&
+    auth.state.user.nick.toLowerCase() === state.owner.nick.toLowerCase();
 
   function retry() {
     setToast(null);
@@ -254,7 +260,6 @@ function WishlistContent({ token, auth, params }: {
             >
               <YStack
                 testID="public-wishlist-content"
-                ref={attachContainer}
                 flexGrow={1}
                 paddingTop="$2"
                 paddingBottom="$section-gap"
@@ -301,6 +306,7 @@ function WishlistContent({ token, auth, params }: {
                                   gift={gift}
                                   width={cardWidth}
                                   listToken={token}
+                                  heart={!viewerIsOwner}
                                 />
                               );
                             })}
@@ -323,6 +329,7 @@ function WishlistContent({ token, auth, params }: {
                                   gift={gift}
                                   width={cardWidth}
                                   listToken={token}
+                                  heart={!viewerIsOwner}
                                 />
                               );
                             })}

@@ -151,13 +151,14 @@ export default function LoginScreen() {
           <Text kind="body">{t("login.forReserve", { title: reserveTitle })}</Text>
         ) : null}
         {issue && !issue.field ? (
-          <Text role="alert" aria-live="polite">
+          <Text role="alert">
             {issue.text}
           </Text>
         ) : null}
         <TextField
           inputRef={emailRef}
           label={t("form.email")}
+          required
           value={email}
           onChangeText={change("email", setEmail)}
           error={fieldError("email")}
@@ -173,6 +174,7 @@ export default function LoginScreen() {
         <PasswordField
           inputRef={passwordRef}
           label={t("form.password")}
+          required
           value={password}
           onChangeText={change("password", setPassword)}
           error={fieldError("password")}

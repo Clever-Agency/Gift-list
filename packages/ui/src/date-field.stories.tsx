@@ -33,6 +33,8 @@ const meta = {
         component: `
 The date field of a wish (\`DESIGN.md\` → Поле даты). In the browser it is a real \`<input type="date">\` — the picker, the keyboard and the locale are the browser's own; on a phone it is a button that opens the system picker (\`date-field.native.tsx\`). The package is controlled: \`value\` and \`onChange\` belong to the caller.
 
+The field and the «Сбросить» button share one 48 px line (\`$control-height\`) and are centred vertically: the date text, the browser's calendar button and the clear button all sit on the same middle axis (D-84, п. 23).
+
 What is not a prop:
 
 - \`value\` is \`YYYY-MM-DD\`, or \`""\` when no day is chosen; the clear button appears only with a day set and a \`clearable\` field.
@@ -40,7 +42,7 @@ What is not a prop:
 - \`clearable={false}\` hides the clear button of a date that cannot be empty, e.g. a reservation deadline.
 - \`placeholder\`, \`displayValue\` and \`doneLabel\` are the phone half's copy (the empty button, the chosen day, the sheet's done action); the browser input has its own empty state, so the catalog does not turn them.
 - The error is one string: rendered once under the field, announced as an alert and linked with \`aria-describedby\` and \`aria-invalid\`. The «есть ошибка» handle stands a ready-made message in.
-- Hover and focus are CSS states, not props: hover the field, open the picker or press Tab.
+- Hover and focus are CSS states, not props: hover the field, open the picker or press Tab. The keyboard ring is the shared \`$ring\` 2 px ring with a 2 px offset, the same one every field and button draws (CLE-135); the 1 px frame turns \`$ring\` too.
         `.trim(),
       },
     },
@@ -103,6 +105,13 @@ What is not a prop:
       defaultValue: "true",
       control: "boolean",
     }),
+    required: propDoc({
+      description:
+        "The date cannot be empty (D-84): a contrast `*` after the label and `aria-required` on the input. A phone hears the word passed as `requiredLabel`.",
+      type: "boolean",
+      defaultValue: "false",
+      control: "boolean",
+    }),
     placeholder: propDoc({
       description: "Phone only: the text of the empty button before a day is chosen.",
       type: "string",
@@ -142,6 +151,7 @@ What is not a prop:
     hint: "После этого дня желание уйдёт в архив",
     clearLabel: "Сбросить",
     clearable: true,
+    required: false,
     testID: "date-field",
     hasError: false,
   },
@@ -179,6 +189,17 @@ export const WithError: Story = {
   },
 };
 
+/**
+ * A required date (D-84), e.g. a reservation deadline: the contrast `*` follows
+ * the label, the input carries `aria-required` and «Сбросить» is hidden.
+ */
+export const Required: Story = {
+  args: { required: true, clearLabel: undefined },
+  render: function RequiredStory(args) {
+    return <DateFieldStory {...args} />;
+  },
+};
+
 /** No day chosen: the hint under the field, no clear button. */
 export const Empty: Story = {
   tags: ["!dev"],
@@ -188,7 +209,7 @@ export const Empty: Story = {
   },
 };
 
-/** A day is set: the «Сбросить» button appears next to the input. */
+/** A day is set: the «Сбросить» button appears in the same 48 px line as the input, both centred. */
 export const WithDate: Story = {
   tags: ["!dev"],
   render: function WithDateStory(args) {

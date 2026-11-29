@@ -61,7 +61,7 @@ const TEXT_TONES = {
 
 export type VisibilityChipProps = {
   tone: VisibilityTone;
-  /** «Всем» / «Друзьям» / «Секрет»: the word carries the meaning. */
+  /** «Все» / «Друзья» / «Секрет»: the word carries the meaning. */
   label: string;
   /**
    * The icon (globe / users / lock), drawn by the app with its icon set. It is

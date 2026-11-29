@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { DateField } from "./date-field";
-import { createMount } from "./test-utils";
+import { createMount, declarationsFor, stateOf, stateValues } from "./test-utils";
 
 const mounted = createMount();
 
@@ -60,6 +60,38 @@ describe("DateField (web): доступность", () => {
     );
     expect(errorNode?.textContent).toBe("Дата в прошлом");
     expect(errorNode?.getAttribute("role")).toBe("alert");
+    // The alert role is already assertive: no polite live region next to it.
+    expect(errorNode?.getAttribute("aria-live")).toBeNull();
+
+    await render(
+      <DateField
+        label="Срок желания"
+        value=""
+        onChange={noop}
+        clearLabel="Сбросить"
+        hint="После этого дня желание уйдёт в архив"
+      />,
+    );
+    const hintNode = container.querySelector(
+      `[id="${input(container).getAttribute("aria-describedby")}"]`,
+    );
+    expect(hintNode?.getAttribute("role")).toBeNull();
+    expect(hintNode?.getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("видимый фокус — кольцо $ring 2 px с отступом 2, как у полей", async () => {
+    const { container, render } = mounted();
+    await render(<DateField label="Подарю до" value="" onChange={noop} clearLabel="Убрать" />);
+
+    const field = input(container);
+    const ring = declarationsFor(field)
+      .filter((one) => one.property.startsWith("outline") && stateOf(one) === "focus-visible")
+      .map((one) => `${one.property}:${one.value}`)
+      .sort();
+    expect(ring).toEqual(
+      ["outline-color:var(--ring)", "outline-style:solid", "outline-width:2px"].sort(),
+    );
+    expect(declarationsFor(field, "outline-offset").map((one) => one.value)).toEqual(["2px"]);
   });
 });
 
@@ -106,5 +138,55 @@ describe("DateField (web): границы и кнопка очистки", () =>
     const clear = container.querySelector('[role="button"]');
     expect(clear?.getAttribute("aria-label")).toBe("Убрать дату");
     expect(clear?.textContent).toBe("Убрать дату");
+  });
+});
+
+describe("DateField (web): строка выровнена по центру (п. 23, D-84)", () => {
+  it("у поля высота и строка = $control-height, без вертикальных отступов", async () => {
+    const { container, render } = mounted();
+    await render(
+      <DateField
+        label="Подарю до"
+        value="2026-12-10"
+        onChange={noop}
+        clearLabel="Убрать дату"
+        testID="date"
+      />,
+    );
+
+    const field = input(container);
+    expect(stateValues(field, "base", "height")).toContain("var(--t-size-control-height)");
+    expect(stateValues(field, "base", "line-height")).toContain("48px");
+    // No padding of its own: it would push the line box off the centre.
+    expect(
+      stateValues(field, "base", "padding-top").filter((value) => value !== "0" && value !== "0px"),
+    ).toEqual([]);
+    expect(
+      stateValues(field, "base", "padding-bottom").filter(
+        (value) => value !== "0" && value !== "0px",
+      ),
+    ).toEqual([]);
+  });
+
+  it("поле и кнопка очистки — дети одной строки с alignItems: center", async () => {
+    const { container, render } = mounted();
+    await render(
+      <DateField
+        label="Подарю до"
+        value="2026-12-10"
+        onChange={noop}
+        clearLabel="Убрать дату"
+        testID="date"
+      />,
+    );
+
+    const row = container.querySelector('[data-testid="date-row"]') as HTMLElement;
+    expect(row).not.toBeNull();
+    expect(stateValues(row, "base", "align-items")).toContain("center");
+    expect(stateValues(row, "base", "min-height")).toContain("var(--t-size-control-height)");
+
+    // The clear button shares the row with the input, so it sits on the same line.
+    const clear = container.querySelector('[role="button"]') as HTMLElement;
+    expect(row.contains(clear)).toBe(true);
   });
 });

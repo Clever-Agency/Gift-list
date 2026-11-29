@@ -224,6 +224,11 @@ export default function MyProfileScreen() {
     router.push("/settings");
   }
 
+  /** Story 10.1: «Подборки» is one of the profile rows (`DESIGN.md` → «Профиль»). */
+  function openCollections() {
+    router.push("/collections");
+  }
+
   function openOwnProfile() {
     if (auth.state.status !== "ready") return;
     const route = profileRoute(auth.state.user.nick);
@@ -304,6 +309,7 @@ export default function MyProfileScreen() {
                 <MyDatesSection onToast={showToast} onExpired={expireSession} />
                 <ProfileMenu
                   onOpenProfile={openOwnProfile}
+                  onOpenCollections={openCollections}
                   onOpenSettings={openSettings}
                   onSignOut={handleSignOut}
                   signingOut={signingOut}
@@ -570,6 +576,7 @@ function ProfileDetails({
           label={t("form.name")}
           value={name}
           onChangeText={changeName}
+          required
           error={nameMessage}
           hint={nameHint}
           inputRef={nameInput}
@@ -594,6 +601,7 @@ function ProfileDetails({
           label={t("form.nick")}
           value={nick}
           onChangeText={changeNick}
+          required
           error={nickMessage}
           hint={nickHint}
           inputRef={nickInput}
@@ -924,7 +932,7 @@ function AboutFields({
           />
         </XStack>
         {errors.birthday ? (
-          <Text kind="caption" tone="destructive" role="alert" aria-live="polite">
+          <Text kind="caption" tone="destructive" role="alert">
             {errors.birthday}
           </Text>
         ) : null}

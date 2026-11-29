@@ -48,20 +48,29 @@ export function InvitePreviewView({ view, locale, brand }: InvitePreviewViewProp
   const signInHref = `/login?next=${view.to}`;
 
   const header = (
+    // `width="100%"` on the window, not on the content column: the column is capped
+    // at `$max-wide` and centred, so inside it «Войти» drifts away from the right
+    // edge of a wide window (D-84 п. 25). The bar spans the page and keeps the same
+    // gutter as the content: the brand at the left, the action at the right.
     <XStack
+      testID="invite-header"
       width="100%"
       minHeight="$header"
       alignItems="center"
+      justifyContent="space-between"
+      gap="$2"
+      paddingHorizontal="$page-gutter"
       backgroundColor="$background"
       borderBottomWidth={1}
       borderColor="$border"
     >
-      <Column size="wide">
-        <XStack alignItems="center" justifyContent="space-between" gap="$2">
-          <Text kind="display-sm">{brand}</Text>
-          <Button variant="ghost" label={t("signIn")} href={signInHref} />
-        </XStack>
-      </Column>
+      <Text kind="display-sm">{brand}</Text>
+      <Button
+        variant="ghost"
+        label={t("signIn")}
+        href={signInHref}
+        testID="invite-header-sign-in"
+      />
     </XStack>
   );
 

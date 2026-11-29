@@ -24,6 +24,7 @@ const meta = {
       { value: "RU", label: "Россия" },
     ],
     onChange: noop,
+    required: false,
     search: {
       label: "Найти страну",
       placeholder: "Название страны",
@@ -39,6 +40,11 @@ type Story = StoryObj<typeof meta>;
 function noop() {}
 
 export const Playground: Story = {};
+
+/** A required picker (D-84): the contrast `*` follows the visible label. */
+export const Required: Story = {
+  args: { required: true },
+};
 
 /** The real layer with the search field, opened by the story. */
 export const Opened: Story = {

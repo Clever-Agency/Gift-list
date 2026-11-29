@@ -505,7 +505,7 @@ export default function EditGiftScreen() {
   const deleteWarning = state.status === "ready" && needsSurpriseWarning(state.gift);
 
   return (
-    <Screen>
+    <Screen starfieldIntensity="subtle">
       <SafeArea>
         <Stack.Screen options={{ title: giftForm("pageTitle.edit", { brand }) }} />
         {/* A form reads best narrow: `DESIGN.md` → Layout → max-form. The gutter is

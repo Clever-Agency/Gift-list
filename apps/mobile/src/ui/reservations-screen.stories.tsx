@@ -96,7 +96,7 @@ export const List: Story = {
   args: base,
 };
 
-/** Корень вкладки «Брони»: ссылки «К моему вишлисту» нет, панель держит safe area. */
+/** Корень вкладки «Брони»: ссылки «К броням» нет, панель держит safe area. */
 export const WithoutBack: Story = {
   tags: ["!dev"],
   args: { ...base, onBack: undefined },

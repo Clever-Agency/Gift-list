@@ -166,6 +166,34 @@ export const ListWithError: Story = {
   },
 };
 
+/** A required group (D-84): the contrast `*` follows the heading, the group is `aria-required`. */
+function ChoiceListRequiredStory() {
+  return (
+    <ChoiceList label="Кто видит" heading="Кто видит" variant="row" required>
+      <Choice
+        variant="row"
+        label="Все"
+        hint="Видно любому вошедшему"
+        selected
+        onPress={noop}
+      />
+      <Choice variant="row" label="Друзья" hint="Только принятым друзьям" selected={false} onPress={noop} />
+    </ChoiceList>
+  );
+}
+
+ChoiceListRequiredStory.displayName = "ChoiceListRequiredStory";
+
+export const ListRequired: Story = {
+  render: function ListRequiredStory() {
+    return (
+      <YStack width={360} maxWidth="100%">
+        <ChoiceListRequiredStory />
+      </YStack>
+    );
+  },
+};
+
 /** `row`: resting, without a hint line. */
 export const RowUnselected: Story = {
   tags: ["!dev"],

@@ -7,6 +7,12 @@ import { useThemeColor } from "./theme-color";
 /** Two calm tints, never at random: the same seed always paints the same plate. */
 const TINTS = ["$accent", "$muted"] as const;
 
+/**
+ * The size of the moon (and of the lock of `PhotoOverlay`) on the photo plate: the
+ * one mark that may sit on a picture, so both plates stay the same weight.
+ */
+export const PHOTO_MARK_SIZE = 28;
+
 function placeholderTint(seed: string): string {
   const sum = Array.from(seed).reduce(function codePoint(total, char) {
     return total + (char.codePointAt(0) ?? 0);
@@ -53,7 +59,7 @@ export function PhotoPlaceholder({ seed = "", monogram, testID }: PhotoPlacehold
           {monogram}
         </Text>
       ) : (
-        <Moon size={28} color={ink} />
+        <Moon size={PHOTO_MARK_SIZE} color={ink} />
       )}
     </YStack>
   );

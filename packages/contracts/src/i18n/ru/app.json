@@ -6,6 +6,7 @@
     "nick": "Ник",
     "showPassword": "Показать пароль",
     "confirmPassword": "Повторите пароль",
+    "required": "обязательно",
     "passwordMismatch": "Пароли не совпадают.",
     "submitLogin": "Войти",
     "submitRegister": "Зарегистрироваться",
@@ -110,6 +111,25 @@
     "archiveBack": "Назад",
     "search": "Поиск",
     "friends": "Друзья"
+  },
+  "collections": {
+    "title": "Подборки",
+    "pageTitle": "Подборки — {brand}",
+    "emptyTitle": "Подборок пока нет",
+    "emptyText": "Скоро здесь появятся идеи подарков.",
+    "addToWishlist": "Добавить в мой вишлист",
+    "viewCollections": "Посмотреть подборки",
+    "itemCount": "{count, plural, one {# идея} few {# идеи} many {# идей} other {# идей}}",
+    "ideasLabel": "Идеи подборки",
+    "itemPageTitle": "Идея подборки — {brand}",
+    "itemLoading": "Загружаем идею",
+    "itemBack": "Назад к подборке",
+    "link": "Ссылка",
+    "loading": "Загружаем подборки",
+    "detailLoading": "Загружаем подборку",
+    "loadError": "Не получилось загрузить. Проверьте сеть.",
+    "loadErrorGeneric": "Не получилось загрузить. Попробуйте ещё раз.",
+    "retry": "Повторить"
   },
   "settings": {
     "title": "Настройки",
@@ -279,9 +299,10 @@
       "RESERVED": "Забронирован",
       "CLOSED": "Получен"
     },
+    "reservedOverlay": "Забронировано",
     "visibility": {
-      "PUBLIC": "Всем",
-      "FRIENDS": "Друзьям",
+      "PUBLIC": "Все",
+      "FRIENDS": "Друзья",
       "SECRET": "Секрет"
     },
     "quantity": {
@@ -327,7 +348,7 @@
       "delete": "Удалить",
       "sectionOwner": "Получено ({count})",
       "sectionViewer": "Уже подарено",
-      "menuLabel": "Меню"
+      "menuLabel": "Меню: {title}"
     },
     "detail": {
       "pageTitle": "Желание — {brand}",
@@ -364,7 +385,7 @@
     "loadErrorGeneric": "Не получилось загрузить. Попробуйте ещё раз.",
     "retry": "Повторить",
     "giftNotFound": "Желание не найдено.",
-    "backToList": "К моему вишлисту"
+    "backToList": "Назад к списку желаний"
   },
   "reservations": {
     "title": "Мои брони",
@@ -391,7 +412,8 @@
     "extendDateLabel": "Новая дата",
     "extendConfirm": "Подтвердить",
     "extendCancel": "Отмена",
-    "release": "Снять бронь"
+    "release": "Снять бронь",
+    "backToList": "К броням"
   },
   "toast": {
     "close": "Закрыть"
@@ -668,6 +690,7 @@
       "linkInvalid": "Укажите ссылку вида https://…",
       "linkTooLong": "Ссылка — до {max} символов.",
       "tags": "Проверьте теги: до {max} символов и без повторов.",
+      "tagsTooMany": "Оставьте не больше {max} тегов.",
       "tagEmpty": "Напишите свой тег.",
       "tagTooLong": "Свой тег — до {max} символов.",
       "tagDuplicate": "Такой тег уже добавлен.",
@@ -686,7 +709,10 @@
     "loadErrorGeneric": "Не получилось загрузить. Попробуйте ещё раз.",
     "retry": "Повторить",
     "giftNotFound": "Желание не найдено.",
-    "backToList": "К моему вишлисту"
+    "backToList": "К моему вишлисту",
+    "sourceLoading": "Заполняем из источника…",
+    "sourceUnavailable": "Не удалось подтянуть данные — заполните вручную",
+    "sourceTagsTrimmed": "Из источника взяли не все теги: в желании — до {max} тегов, каждый свой тег — до {length} символов."
   },
   "smoke": {
     "wishes": "{count, plural, one {# желание} few {# желания} many {# желаний} other {# желаний}}"

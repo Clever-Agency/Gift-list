@@ -11,6 +11,7 @@ const {
   txFindFirst,
   update,
   transaction,
+  moderationFindMany,
   PrismaClientKnownRequestError,
 } = vi.hoisted(() => {
   class PrismaClientKnownRequestError extends Error {
@@ -31,6 +32,7 @@ const {
     txFindFirst: vi.fn(),
     update: vi.fn(),
     transaction: vi.fn(),
+    moderationFindMany: vi.fn(),
     PrismaClientKnownRequestError,
   };
 });
@@ -40,6 +42,7 @@ vi.mock("@/db/client", () => ({
   prisma: {
     list: { findUnique, findMany },
     gift: { create, findFirst, update, findMany },
+    customTagModeration: { findMany: moderationFindMany },
     $transaction: transaction,
   },
 }));
@@ -120,6 +123,7 @@ beforeEach(() => {
   txFindFirst.mockReset();
   update.mockReset();
   transaction.mockReset();
+  moderationFindMany.mockReset();
   getSession.mockResolvedValue({ user: { id: "u1" }, session: { token: "t" } });
   findUnique.mockResolvedValue({ id: "l1" });
   findMany.mockResolvedValue([]);
@@ -127,6 +131,7 @@ beforeEach(() => {
   txFindFirst.mockResolvedValue(giftRow());
   create.mockResolvedValue(giftRow());
   update.mockResolvedValue({ id: "g1" });
+  moderationFindMany.mockResolvedValue([]);
   transaction.mockImplementation(
     async (callback: (tx: unknown) => Promise<unknown>) =>
       callback({ gift: { findFirst: txFindFirst, update } }),
@@ -197,15 +202,16 @@ describe("POST /api/v1/me/gifts caps", () => {
 });
 
 /**
- * W6 ceiling with the current caps: 121 tags of 30 astral code points alongside
- * maxed title, description and link fit in 32 KiB (32 745 B). The 122nd tag is
- * still schema-valid and answers an honest 413, before the session or the DB.
+ * The body ceiling of a gift mutation. D-66 caps a tag list at five and a custom
+ * text at 20 code points, so a schema-valid body is well under the 32 KiB limit;
+ * the limit still answers an honest 413 for an oversized body before the session
+ * or the database, and the tag caps themselves answer VALIDATION.
  */
 describe("POST /api/v1/me/gifts body ceiling", () => {
   const encoder = new TextEncoder();
   const emoji = "😀";
 
-  function maxedGift(tagCount: number) {
+  function maxedGift() {
     return {
       title: emoji.repeat(120),
       description: emoji.repeat(2000),
@@ -214,48 +220,115 @@ describe("POST /api/v1/me/gifts body ceiling", () => {
       linkUrl: `https://e.co/${emoji.repeat(2035)}`,
       visibility: "PUBLIC",
       quantity: "SINGLE",
-      tags: Array.from({ length: tagCount }, function tag(_unused, index) {
-        return { text: emoji.repeat(29) + String.fromCodePoint(0x1f600 + index) };
+      tags: Array.from({ length: 5 }, function tag(_unused, index) {
+        return { text: emoji.repeat(19) + String.fromCodePoint(0x1f600 + index) };
       }),
     };
   }
 
-  it("accepts 121 max-length tags (32 745 B) and answers 413 for 122 (32 877 B)", async () => {
-    expect(encoder.encode(JSON.stringify(maxedGift(121))).length).toBe(32_745);
-    expect(encoder.encode(JSON.stringify(maxedGift(122))).length).toBe(32_877);
+  it("accepts a maxed schema-valid body, which now stays below 32 KiB", async () => {
+    const body = maxedGift();
+    const bytes = encoder.encode(JSON.stringify(body)).length;
+    expect(bytes).toBeLessThan(32 * 1024);
 
     const { POST } = await import("./route");
+    const res = await POST(post(body));
+    expect(res.status).toBe(201);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
 
-    const atCeiling = await POST(post(maxedGift(121)));
-    expect(atCeiling.status).toBe(201);
+  it("answers 413 for a body over the ceiling before the session or the DB", async () => {
+    const oversized = { title: "Книга", description: emoji.repeat(9000) };
+    expect(encoder.encode(JSON.stringify(oversized)).length).toBeGreaterThan(32 * 1024);
 
-    const overCeiling = await POST(post(maxedGift(122)));
-    expect(overCeiling.status).toBe(413);
-    expect(await overCeiling.json()).toEqual({
+    const { POST } = await import("./route");
+    const res = await POST(post(oversized));
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({
       ok: false,
       code: "VALIDATION",
       message: "Payload too large",
       reason: "PAYLOAD_TOO_LARGE",
     });
-    expect(create).toHaveBeenCalledTimes(1);
-    expect(getSession).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+    expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for six tags, which the cap rejects before the ceiling", async () => {
+    const { POST } = await import("./route");
+    const res = await POST(
+      post({
+        title: "Книга",
+        tags: ["а", "б", "в", "г", "д", "е"].map(function tag(text) {
+          return { text };
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual(invalid("tags"));
+    expect(create).not.toHaveBeenCalled();
   });
 });
 
-describe("PATCH /api/v1/me/gifts/[id] with a stored value above a cap", () => {  it("edits another field of a gift whose stored title is longer than the cap", async () => {
+describe("POST /api/v1/me/gifts tag limits (D-66)", () => {
+  it("stores five tags", async () => {
+    const { POST } = await import("./route");
+    const tags = Array.from({ length: 5 }, function tag(_unused, index) {
+      return { text: `тег-${index}` };
+    });
+    const res = await POST(post({ title: "Книга", tags }));
+
+    expect(res.status).toBe(201);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          tags: {
+            create: tags.map(function row(tag) {
+              return { customText: tag.text, aggregateEligible: false };
+            }),
+          },
+        }),
+      }),
+    );
+  });
+
+  it("rejects a 21-character tag with the field `tags` and writes nothing", async () => {
+    const { POST } = await import("./route");
+    const res = await POST(post({ title: "Книга", tags: [{ text: "😀".repeat(21) }] }));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual(invalid("tags.0.text"));
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /api/v1/me/gifts/[id] with a stored value above a cap", () => {
+  const storedOpen = {
+    title: "Старая книга",
+    description: null,
+    linkUrl: null,
+    priceAmount: null,
+    priceCurrency: null,
+    status: "OPEN",
+    visibility: "PUBLIC",
+    quantity: "SINGLE",
+    archivedAt: null,
+    reservedById: null,
+    expiresOn: null,
+    updatedAt: new Date("2026-11-01T00:00:00.000Z"),
+    list: { owner: { timeZone: null } },
+  };
+  /** D-66: a wish saved before the limit may hold seven tags and a long text. */
+  const legacyTags = Array.from({ length: 7 }, function tag(_unused, index) {
+    return { tagId: null, customText: `старый-тег-${index}`, tag: null };
+  });
+
+  it("edits another field of a gift whose stored title is longer than the cap", async () => {
     // A row written before the cap (or outside the API) may hold any length;
     // the schema only sees the fields the body carries.
     txFindFirst
-      .mockResolvedValueOnce({
-        priceAmount: null,
-        priceCurrency: null,
-        status: "OPEN",
-        visibility: "PUBLIC",
-        quantity: "SINGLE",
-        archivedAt: null,
-        reservedById: null,
-        updatedAt: new Date("2026-11-01T00:00:00.000Z"),
-      })
+      .mockResolvedValueOnce(storedOpen)
       .mockResolvedValueOnce(giftRow({ title: "я".repeat(5000), visibility: "SECRET" }));
 
     const { PATCH } = await import("./[id]/route");
@@ -263,10 +336,43 @@ describe("PATCH /api/v1/me/gifts/[id] with a stored value above a cap", () => { 
 
     expect(res.status).toBe(200);
     expect(update).toHaveBeenCalledWith({
-      where: { id: "g1", archivedAt: null, updatedAt: new Date("2026-11-01T00:00:00.000Z") },
+      where: { id: "g1", archivedAt: null, updatedAt: storedOpen.updatedAt },
       data: { visibility: "SECRET" },
       select: { id: true },
     });
     expect((await res.json()).data.title).toHaveLength(5000);
+  });
+
+  it("edits a gift whose stored tags are above the limit when the body has no tags", async () => {
+    txFindFirst
+      .mockResolvedValueOnce(storedOpen)
+      .mockResolvedValueOnce(giftRow({ title: "Новая книга", tags: legacyTags }));
+
+    const { PATCH } = await import("./[id]/route");
+    const res = await PATCH(patch({ title: "Новая книга" }), context);
+
+    expect(res.status).toBe(200);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: "g1", archivedAt: null, updatedAt: storedOpen.updatedAt },
+      data: { title: "Новая книга" },
+      select: { id: true },
+    });
+    expect((await res.json()).data.tags).toHaveLength(7);
+  });
+
+  it("rejects a body with seven tags with the field `tags` and writes nothing", async () => {
+    const { PATCH } = await import("./[id]/route");
+    const res = await PATCH(
+      patch({
+        tags: legacyTags.map(function tag(row) {
+          return { text: row.customText };
+        }),
+      }),
+      context,
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual(invalid("tags"));
+    expect(transaction).not.toHaveBeenCalled();
   });
 });

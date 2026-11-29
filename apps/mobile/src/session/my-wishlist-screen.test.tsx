@@ -1,14 +1,13 @@
 // @vitest-environment happy-dom
 import { PRODUCT_NAME, formatDate, formatPrice, type GiftCard } from "@gift-list/contracts";
 import { breakpoints, spacing } from "@gift-list/ui";
-import { act, type ReactNode } from "react";
+import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "@/session/auth-context";
 import { controls, dialogElement, settle } from "@/test/dom";
-import { observeContentWidth, type SimulatedContent } from "@/test/layout";
 import { declarationsFor, findByPaint, paintedSpace, paintedValue } from "@/test/tamagui-css";
-import { cardGrid, cardGridForContent, pageGutter } from "@/ui/card-grid";
+import { pageGutter } from "@/ui/card-grid";
 import MyWishlistScreen from "../../app/(app)/(tabs)/index";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
@@ -19,6 +18,7 @@ const copier = vi.hoisted(() => ({ copyMyInviteLink: vi.fn() }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
+  navigate: vi.fn(),
   setParams: vi.fn(),
 }));
 /**
@@ -26,6 +26,11 @@ const navigation = vi.hoisted(() => ({
  * over in `?toast=`, and `setParams` is where the list drops it again.
  */
 const search = vi.hoisted(() => ({ params: {} as Record<string, string | undefined> }));
+/**
+ * The `hint` of every `Button`: the phone reads it as `accessibilityHint`, which
+ * react-native-web correctly drops from the DOM, so the prop is captured here.
+ */
+const copyHints = vi.hoisted(() => ({ values: [] as (string | undefined)[] }));
 
 /**
  * `useFocusEffect` stand-in: expo-router runs the callback while the screen is focused
@@ -55,6 +60,15 @@ const focusStore = vi.hoisted(() => {
 });
 
 vi.mock("@/api/client", () => api);
+vi.mock("@gift-list/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@gift-list/ui")>();
+  function ButtonWithHint(props: ComponentProps<typeof actual.Button>) {
+    copyHints.values.push(props.hint);
+    return <actual.Button {...props} />;
+  }
+  ButtonWithHint.displayName = "ButtonWithHint";
+  return { ...actual, Button: ButtonWithHint };
+});
 vi.mock("@/platform/session-token", () => store);
 vi.mock("@/platform/clipboard", () => clipboard);
 vi.mock("@/invite/copy-link", () => copier);
@@ -223,8 +237,6 @@ function giftsAnswer(cards: unknown[], publicToken?: string) {
 
 let root: Root;
 let container: HTMLElement;
-/** W12.23: the content width a browser would report for the column. */
-let measuredLayout: SimulatedContent;
 
 /** Everything on screen, layers included: a `Dialog` is portalled outside the container. */
 function text(): string {
@@ -251,6 +263,26 @@ function button(label: string): HTMLElement | undefined {
   return controls(document).find((node) =>
     (node.textContent ?? "").includes(label),
   );
+}
+
+/**
+ * The «+» card of D-84 п. 14: a real `<a href="/gifts/new">` inside the first
+ * `listitem`, named by its caption. It is a link, not a button, so `controls` above
+ * (buttons, radios) never finds it — the same as a wish card.
+ */
+function addCard(): HTMLAnchorElement | null {
+  return container.querySelector<HTMLAnchorElement>(
+    '[data-testid="wishlist-add-card"] a[role="link"]',
+  );
+}
+
+async function pressAddCard() {
+  const target = addCard();
+  expect(target, "карточка «+»").not.toBeNull();
+  await act(async () => {
+    target?.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+  });
+  await settle(10);
 }
 
 async function press(label: string) {
@@ -368,13 +400,13 @@ NickSwitcher.displayName = "NickSwitcher";
 
 beforeEach(() => {
   vi.resetAllMocks();
-  measuredLayout = observeContentWidth();
   // Story 2.4: the clipboard write succeeds unless a test says otherwise.
   clipboard.copyText.mockResolvedValue(true);
   // Story 4.7: the own invite link is copied unless a test says otherwise.
   copier.copyMyInviteLink.mockResolvedValue("copied");
   focusStore.reset();
   search.params = {};
+  copyHints.values.length = 0;
   zone.deviceTimeZone.mockReturnValue("Europe/Minsk");
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -384,7 +416,6 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
-  measuredLayout.restore();
   vi.unstubAllEnvs();
   // Back to the browser mock's own (unmeasured) width for the next test.
   Reflect.deleteProperty(document.documentElement, "clientWidth");
@@ -482,6 +513,8 @@ describe("мой вишлист: каркас страницы", () => {
  * `wishlist-actions` stays on the actions group itself; the h1 is its sibling in the
  * row, not part of it. Nothing forces the width: the row wraps only when the title
  * and the buttons do not fit, so no control is clipped, hidden or shrunk.
+ * D-84 п. 14: «Добавить желание» is not one of those buttons — the «+» card of the
+ * grid opens the composer.
  */
 describe("мой вишлист: заголовок и действия в одной строке", () => {
   it("h1 и группа действий — соседи в строке wishlist-header, h1 вне wishlist-actions", async () => {
@@ -502,7 +535,8 @@ describe("мой вишлист: заголовок и действия в од�
     // The existing controls keep their testIDs and roles inside the actions group.
     expect(actions?.querySelector('[data-testid="wishlist-copy-link"]')).not.toBeNull();
     expect(actions?.querySelector('[data-testid="wishlist-copy-link-info"]')).not.toBeNull();
-    expect(actions?.textContent).toContain("Добавить желание");
+    // D-84 п. 14: the composer button left the header for the first grid card.
+    expect(actions?.textContent).not.toContain("Добавить желание");
   });
 
   it("пока список грузится, h1 остаётся в строке, а действий нет", async () => {
@@ -523,7 +557,7 @@ describe("мой вишлист: заголовок и действия в од�
     expect(actions).not.toBeNull();
     expect(getComputedStyle(actions as HTMLElement).width).not.toBe("100%");
     // Wrapping, not hiding: every control is still there and usable on a phone.
-    expect(button("Добавить желание")).toBeDefined();
+    expect(addCard()).not.toBeNull();
     expect(button("Скопировать ссылку")?.getAttribute("aria-disabled")).toBe("false");
     expect(infoTrigger()).not.toBeNull();
 
@@ -564,6 +598,7 @@ describe("мой вишлист: список", () => {
     expect(container.querySelectorAll('[data-testid="wish-card-skeleton"]')).toHaveLength(3);
     expect(text()).not.toContain("Пока пусто");
     expect(button("Добавить желание")).toBeUndefined();
+    expect(addCard()).toBeNull();
   });
 
   /**
@@ -615,7 +650,7 @@ describe("мой вишлист: список", () => {
     expect(text()).toContain("Свитер");
     expect(text()).toContain(formatPrice(1050, "BYN", "ru"));
     expect(text()).toContain("Книга");
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
     expect(text()).toContain("Получен");
     expect(text()).not.toContain("Забронирован");
     expect(text()).not.toContain("Берёт Олег");
@@ -636,9 +671,43 @@ describe("мой вишлист: список", () => {
     const list = container.querySelector('[role="list"]');
     expect(list).not.toBeNull();
     const items = list?.querySelectorAll('[role="listitem"]') ?? [];
-    expect(items).toHaveLength(2);
-    expect(items[0]?.textContent).toContain("Наушники");
-    expect(items[1]?.textContent).toContain("Свитер");
+    // D-84 п. 14: the first cell of the grid is the «+» card, then the wishes in order.
+    expect(items).toHaveLength(3);
+    expect(items[0]?.textContent).toContain("Добавить желание");
+    expect(items[0]?.querySelector('a[href="/gifts/new"]')).not.toBeNull();
+    expect(items[1]?.textContent).toContain("Наушники");
+    expect(items[2]?.textContent).toContain("Свитер");
+  });
+
+  /**
+   * D-84 п. 14: the first cell is the «+» card, and it is the only way to start a
+   * new wish — neither the header nor the empty state has a composer button. The
+   * browser keeps a real `<a href>`: a plain left click goes through the router,
+   * Ctrl/Cmd/middle click stays with the browser (a new tab).
+   */
+  it("первая карточка сетки — «+»: ведёт на /gifts/new, Cmd-клик оставлен браузеру", async () => {
+    respond(giftsAnswer([gift()], "tok"));
+    await mount();
+
+    const card = addCard();
+    expect(card?.getAttribute("href")).toBe("/gifts/new");
+    const first = container.querySelector('[role="list"] [role="listitem"]');
+    expect(first?.contains(card ?? null)).toBe(true);
+    expect(text()).not.toContain("Посмотреть подборки");
+
+    navigation.navigate.mockClear();
+    await pressAddCard();
+    expect(navigation.navigate).toHaveBeenCalledWith("/gifts/new");
+
+    // Ctrl/Cmd/middle click is the browser's own: the SPA must not navigate.
+    navigation.navigate.mockClear();
+    await act(async () => {
+      card?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true }),
+      );
+    });
+    await settle(10);
+    expect(navigation.navigate).not.toHaveBeenCalled();
   });
 
   /**
@@ -652,16 +721,21 @@ describe("мой вишлист: список", () => {
     await mount();
 
     const items = container.querySelectorAll('[role="list"] [role="listitem"]');
-    expect(items).toHaveLength(2);
+    // D-84 п. 14: the «+» card takes the first cell; the wish cards follow it.
+    expect(items).toHaveLength(3);
 
     // The label is the `DESIGN.md` content phrase; the card itself is the link.
-    const card = items[0]?.querySelector('[role="link"]') as HTMLElement | null;
+    const card = items[1]?.querySelector('[role="link"]') as HTMLElement | null;
     expect(card?.getAttribute("aria-label")).toContain("Наушники");
     expect(card?.getAttribute("aria-label")).not.toContain("Изменить");
     // The link and its ⋯ menu: two controls, and no visibility chip next to them.
-    expect(items[0]?.querySelectorAll('[role="link"]')).toHaveLength(1);
-    expect(items[0]?.querySelectorAll('[role="button"]')).toHaveLength(1);
-    expect(items[0]?.querySelector("[aria-label^='Видимость:']")).toBeNull();
+    expect(items[1]?.querySelectorAll('[role="link"]')).toHaveLength(1);
+    expect(items[1]?.querySelectorAll('[role="button"]')).toHaveLength(1);
+    expect(items[1]?.querySelector("[aria-label^='Видимость:']")).toBeNull();
+    // Story 6.4: the ⋯ is named after its wish, and the closed menu says so.
+    const menu = items[1]?.querySelector('[role="button"]') as HTMLElement | null;
+    expect(menu?.getAttribute("aria-label")).toBe("Меню: Наушники");
+    expect(menu?.getAttribute("aria-expanded")).toBe("false");
 
     await act(async () => {
       card?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -687,18 +761,35 @@ describe("мой вишлист: список", () => {
     });
   });
 
-  it("пустой вишлист: «Пока пусто» и «Добавить желание» ведёт в форму", async () => {
+  /**
+   * D-84 п. 14 (`docs/ui-rules.md` §14, `EXPERIENCE.md` → «Мой вишлист / Пока
+   * пусто»): the empty wishlist has no composer button — the grid is one «+» card
+   * and the text above it. Story 10.1 keeps the ghost «Посмотреть подборки».
+   */
+  it("пустой вишлист: «Пока пусто», текст и одна карточка «+» в сетке вместо кнопки", async () => {
     respond(giftsAnswer([]));
     await mount();
 
     expect(text()).toContain("Пока пусто");
     expect(text()).toContain("Добавьте первое желание — название и, по желанию, цену-ориентир.");
-    // Review N4: подборки вне объёма, поэтому в пустом состоянии нет ghost-кнопки —
-    // одна основная CTA (`DESIGN.md` → EmptyState: не больше одной кнопки).
-    expect(button("Посмотреть подборки")).toBeUndefined();
-    expect(text()).not.toContain("Посмотреть подборки");
-    await press("Добавить желание");
-    expect(navigation.push).toHaveBeenCalledWith("/gifts/new");
+    // There is no separate «Добавить желание» button any more — only the card.
+    expect(button("Добавить желание")).toBeUndefined();
+    const grid = container.querySelector('[role="list"]');
+    expect(grid?.querySelectorAll('[role="listitem"]')).toHaveLength(1);
+    const card = addCard();
+    expect(card?.getAttribute("href")).toBe("/gifts/new");
+    expect(card?.getAttribute("aria-label")).toBe("Добавить желание");
+
+    // Story 10.1: the empty wishlist offers the ghost «Посмотреть подборки» next to
+    // the one primary CTA (`EXPERIENCE.md` → «Мой вишлист / Пока пусто»); the
+    // earlier Review N4 note said the area was out of scope.
+    expect(button("Посмотреть подборки")).toBeDefined();
+    await press("Посмотреть подборки");
+    expect(navigation.push).toHaveBeenCalledWith("/collections");
+
+    navigation.navigate.mockClear();
+    await pressAddCard();
+    expect(navigation.navigate).toHaveBeenCalledWith("/gifts/new");
   });
 
   /**
@@ -713,6 +804,7 @@ describe("мой вишлист: список", () => {
     expect(text()).not.toContain("Пока пусто");
     expect(text()).not.toContain("Добавьте первое желание");
     expect(button("Добавить желание")).toBeUndefined();
+    expect(addCard()).toBeNull();
     expect(button("Повторить")).toBeDefined();
   });
 
@@ -885,6 +977,11 @@ describe("мой вишлист: копирование ссылки", () => {
     expect(copy?.tabIndex).toBe(0);
     copy?.focus();
     expect(document.activeElement).toBe(copy);
+    // The phone has no `aria-describedby`: the same reason goes to `hint` and
+    // reaches the phone as `accessibilityHint` (react-native-web drops it from DOM).
+    expect(copyHints.values).toContain(
+      "Нет желаний, открытых для всех: приватные и архивные не показываются.",
+    );
     expect(container.querySelector("#wishlist-copy-link-reason")?.textContent).toContain(
       "Нет желаний, открытых для всех: приватные и архивные не показываются.",
     );
@@ -1417,7 +1514,7 @@ describe("мой вишлист: у владельца нет признаков
     }
   }
 
-  it("карточка из старого ответа: «Открыт», без имени, полосы и «Снять бронь»", async () => {
+  it("карточка из старого ответа: без статуса, имени, полосы и «Снять бронь»", async () => {
     respond(
       giftsAnswer([
         gift({
@@ -1429,7 +1526,8 @@ describe("мой вишлист: у владельца нет признаков
     );
     await mount();
 
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
+    expect(text()).not.toContain("Забронирован");
     await expectNoReservation(text());
     expect(text()).not.toContain("Снять бронь");
     expect(container.querySelector("[data-testid='owner-action-label']")).toBeNull();
@@ -1448,12 +1546,14 @@ describe("мой вишлист: у владельца нет признаков
     );
     await mount();
 
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
     await expectNoReservation(text());
     expect(text()).not.toContain("Снять бронь");
     // The card reads as open, and the page it links to has no reservation either:
     // that is `gift-detail-screen.test` (AD-15 (14)).
-    const card = container.querySelector('[role="listitem"] [role="link"]') as HTMLElement;
+    const card = container.querySelector(
+      '[role="listitem"]:not([data-testid="wishlist-add-card"]) [role="link"]',
+    ) as HTMLElement;
     expect(card.getAttribute("aria-label")).not.toContain("Забронирован");
   });
 });
@@ -1725,24 +1825,16 @@ describe("мой вишлист: архив", () => {
 });
 
 /**
- * W12.19: the main screen lays itself out with the Tamagui media clause
- * `$page-gutter medium:$page-gutter-lg` instead of `useWindowDimensions` +
- * `pageGutter(width)`. The window width is still read for the card grid alone: the
- * column count and the card width of `cardGrid` are grid maths, not a CSS
- * breakpoint (`sprint-change-proposal-2026-11-10-ui-polish.md:323`), and the
- * skeleton of a loading list follows the same grid.
+ * D-84 п. 18: the main screen lays itself out with Tamagui media clauses — the page
+ * gutter is `$page-gutter medium:$page-gutter-lg`, and the card grid is a real CSS
+ * grid (`CardGridList`): two columns up to `bp-expanded`, three from it, every card
+ * on the whole width of its cell. No pixel width is computed in JS, so a resize can
+ * never make the last card of a row jump; the loading skeleton stands in the same grid.
  *
- * The tests pin both halves: the gutter is a CSS media query with the same 600
- * boundary `pageGutter` uses, and the rendered card width is `cardGrid(width)` with
- * the whole row still fitting inside the column. Widths come from the CSS Tamagui
- * actually generated (see `@/test/tamagui-css`), not from a browser layout: real
- * rendering on a phone and in a browser is a manual check.
- *
- * W12.23 moved the numbers to the measured content area: this DOM never lays anything
- * out, so these tests see the `cardGrid(width)` fallback, and the measured path has its
- * own suite below.
+ * Widths come from the CSS Tamagui actually generated (see `@/test/tamagui-css`), not
+ * from a browser layout: real rendering on a phone and in a browser is a manual check.
  */
-describe("W12.19: главный экран на медиа-пропсах", () => {
+describe("D-84 п. 18: главный экран на медиа-пропсах", () => {
   /** Four wishes, as the coordinator's mock: three statuses, two visibilities, one tag. */
   const board: GiftCard[] = [
     gift({ id: "g1", title: "Наушники", tags: [{ catalogId: "tag_dream", label: "мечта" }] }),
@@ -1773,16 +1865,27 @@ describe("W12.19: главный экран на медиа-пропсах", () 
     return node as HTMLElement;
   }
 
-  /** The first wish card of the grid; it is painted with `cardGrid().cardWidth`. */
+  /** The first wish card of the grid; it fills its cell (`width: 100%`). */
   function gridCard(): HTMLElement {
-    const node = container.querySelector<HTMLElement>('[role="list"] [role="listitem"]');
+    const node = container.querySelector<HTMLElement>(
+      '[role="list"] [role="listitem"]:not([data-testid="wishlist-add-card"])',
+    );
     expect(node, "карточка желания").not.toBeNull();
     return node as HTMLElement;
   }
 
-  /** The width an element is painted with, as a number of pixels. */
-  function paintedWidth(element: Element, width: number): number {
-    return Number.parseFloat(paintedValue(element, "width", width) ?? "");
+  /** The grid element itself: the `role="list"` around the cards. */
+  function grid(): HTMLElement {
+    const node = container.querySelector<HTMLElement>('[role="list"]');
+    expect(node, "сетка желаний").not.toBeNull();
+    return node as HTMLElement;
+  }
+
+  /** The number of tracks of a `grid-template-columns` value (`repeat(N, …)`). */
+  function columnsOf(element: Element, width: number): number | undefined {
+    const value = paintedValue(element, "grid-template-columns", width);
+    const found = value?.match(/repeat\(\s*(\d+)\s*,/);
+    return found == null ? undefined : Number(found[1]);
   }
 
   /**
@@ -1844,53 +1947,57 @@ describe("W12.19: главный экран на медиа-пропсах", () 
     { width: 1024, columns: 3 },
     { width: 1280, columns: 3 },
   ])(
-    "ширина $width px: $columns колонка(и), карточка с CSS-отступом не шире колонки",
+    "ширина $width px: $columns колонки по медиа-правилу, карточка на всю ячейку",
     async ({ width, columns }) => {
       await mountAt(width);
-      const cssGutter = paintedSpace(pageColumn(), "padding-inline", width) ?? 0;
-      const cardWidth = paintedWidth(gridCard(), width);
-      const gap = spacing["grid-gap"];
 
-      // The window still reaches the grid — and only the grid: the count and the
-      // width of the cards are `cardGrid` maths, the gutter above is CSS.
-      expect(cardGrid(width).columns).toBe(columns);
-      expect(cardWidth).toBeCloseTo(cardGrid(width).cardWidth, 5);
-      expect(cssGutter).toBe(pageGutter(width));
-
-      // Grid and CSS gutter agree on the same 600 boundary: the whole row fits the
-      // column `min(window, max-wide)` (the W12.15 pattern).
-      const row = columns * cardWidth + (columns - 1) * gap + cssGutter * 2;
-      expect(row).toBeLessThanOrEqual(Math.min(width, spacing["max-wide"]) + 1e-6);
+      expect(columnsOf(grid(), width)).toBe(columns);
+      // The card fills the grid cell: no pixel width comes from JS.
+      expect(paintedValue(gridCard(), "width", width)).toBe("100%");
+      // The gutter and the grid agree on the same boundaries.
+      expect(paintedSpace(pageColumn(), "padding-inline", width)).toBe(pageGutter(width));
     },
   );
 
-  it("отступ не зависит от ширины окна, а до сетки ширина доходит (контроль)", async () => {
+  /**
+   * The point of the CSS grid: between the breakpoints nothing changes, so a smooth
+   * resize cannot add or remove a row while the cards still fit.
+   */
+  it("на ширинах 359…1440 число колонок меняется только на bp-expanded", async () => {
     await mountAt(360);
-    const narrowRules = declarationsFor(pageColumn(), "padding-inline").map(
-      (rule) => `${rule.minWidth}:${rule.value}`,
-    );
-    const narrowCard = gridCard().className;
+    const rules = declarationsFor(grid(), "grid-template-columns");
+    const transitions: number[] = [];
 
-    await remountAt(1280);
+    function columnsAtWidth(width: number): number {
+      let columns = 0;
+      for (const rule of rules) {
+        if (rule.minWidth !== null && width < rule.minWidth) continue;
+        columns = Number(/repeat\(\s*(\d+)\s*,/.exec(rule.value)?.[1] ?? 0);
+      }
+      return columns;
+    }
 
-    // The gutter is the same CSS at both widths: the window width never touches it.
-    expect(
-      declarationsFor(pageColumn(), "padding-inline").map(
-        (rule) => `${rule.minWidth}:${rule.value}`,
-      ),
-    ).toEqual(narrowRules);
-    // The control: the grid really reads the window, so the equality above is not
-    // «green by inertia».
-    expect(gridCard().className).not.toBe(narrowCard);
-    expect(paintedWidth(gridCard(), 1280)).toBeCloseTo(cardGrid(1280).cardWidth, 5);
+    let previous = columnsAtWidth(359);
+    for (let width = 360; width <= 1440; width += 1) {
+      const current = columnsAtWidth(width);
+      if (current !== previous) transitions.push(width);
+      previous = current;
+    }
+
+    expect(transitions).toEqual([breakpoints.expanded]);
   });
 
-  it("skeleton загрузки получает ту же ширину карточки из cardGrid", async () => {
+  it("skeleton загрузки стоит в той же сетке и не получает пиксельной ширины", async () => {
     await mountAt(1024, new Promise(() => {}));
 
     const skeleton = container.querySelector<HTMLElement>('[data-testid="wish-card-skeleton"]');
     expect(skeleton).not.toBeNull();
-    expect(paintedWidth(skeleton as Element, 1024)).toBeCloseTo(cardGrid(1024).cardWidth, 5);
+    expect(paintedValue(skeleton as Element, "width", 1024)).toBe("100%");
+
+    const region = container.querySelector<HTMLElement>('[data-testid="my-wishlist-loading"]');
+    expect(region, "область загрузки").not.toBeNull();
+    expect(paintedValue(region as Element, "display", 1024)).toBe("grid");
+    expect(columnsOf(region as Element, 1024)).toBe(3);
   });
 
   it("экран отрисован: заголовок, сетка из трёх желаний, «Получено (1)» и подвал", async () => {
@@ -1901,7 +2008,8 @@ describe("W12.19: главный экран на медиа-пропсах", () 
       "Мой вишлист",
     );
     // Story 5.3: the closed wish is not in the active grid until «Получено (1)» opens.
-    expect(container.querySelectorAll('[role="list"] [role="listitem"]')).toHaveLength(3);
+    // D-84 п. 14: the first cell is the «+» card, so three wishes make four cells.
+    expect(container.querySelectorAll('[role="list"] [role="listitem"]')).toHaveLength(4);
     expect(text()).toContain("Получено (1)");
     expect(text()).toContain("мечта");
     expect(container.querySelector('[data-testid="page-footer"]')).not.toBeNull();
@@ -1918,53 +2026,12 @@ describe("W12.19: главный экран на медиа-пропсах", () 
     expect(paintedSpace(body as Element, "gap", 360)).toBe(spacing["grid-gap"]);
   });
 
-  /**
-   * W12.23: the grid follows the measured content area, not the window. A 600 px window
-   * with a classic ~15 px scrollbar leaves a 585 px column, so the cards get
-   * 585 − 2·24 = 537 px of content; v8 puts two cards in it, and the right gutter is
-   * 24 px again. Without a scrollbar the numbers are the ones the width tests pinned.
-   */
-  describe("W12.23: сетка по ширине контента", () => {
-    it("окно 600 px, колонка 537 px: две карточки, ряд влезает в колонку", async () => {
-      await mountAt(600);
-      await measuredLayout.measure(537);
+  it("ширина карточки — 100% на любой ширине окна: ни пикселей, ни дроби", async () => {
+    await mountAt(600);
+    expect(paintedValue(gridCard(), "width", 600)).toBe("100%");
 
-      const cssGutter = paintedSpace(pageColumn(), "padding-inline", 600) ?? 0;
-      const cardWidth = paintedWidth(gridCard(), 600);
-      const gap = spacing["grid-gap"];
-
-      expect(cssGutter).toBe(spacing["page-gutter-lg"]);
-      expect(cardWidth).toBeCloseTo(cardGridForContent(537).cardWidth, 5);
-      expect(cardGridForContent(537).columns).toBe(2);
-      // Two cards and the gap fill the 537 px column exactly, so the right edge of the
-      // last card sits on the 24 px gutter and not 9 px from it.
-      expect(cardWidth * 2 + gap).toBeCloseTo(537, 5);
-      expect(cardWidth * 2 + gap + cssGutter * 2).toBe(585);
-    });
-
-    it.each([
-      { width: 360, columns: 2, card: 156 },
-      { width: 600, columns: 2, card: 268 },
-      { width: 1024, columns: 3, card: 314.67 },
-      { width: 1280, columns: 3, card: 346.67 },
-    ])(
-      "окно $width px без скроллбара: карточка $card px — прежние числа",
-      async ({ width, columns, card }) => {
-        await mountAt(width);
-        const gutter = pageGutter(width);
-        const content = Math.min(width, spacing["max-wide"]) - gutter * 2;
-        await measuredLayout.measure(content);
-
-        const cardWidth = paintedWidth(gridCard(), width);
-
-        expect(cardGrid(width).columns).toBe(columns);
-        expect(cardWidth).toBeCloseTo(card, 2);
-        expect(cardWidth).toBeCloseTo(cardGrid(width).cardWidth, 5);
-
-        const row = cardWidth * columns + spacing["grid-gap"] * (columns - 1) + gutter * 2;
-        expect(row).toBeLessThanOrEqual(Math.min(width, spacing["max-wide"]) + 1e-6);
-      },
-    );
+    await remountAt(1280);
+    expect(paintedValue(gridCard(), "width", 1280)).toBe("100%");
   });
 });
 
@@ -2111,6 +2178,10 @@ describe("мой вишлист: закрытие желания", () => {
 
     await pressTestId("wishlist-card-menu-g1");
     await settle();
+    // Story 6.4: the ⋯ says its dialog is open, and its name carries the wish.
+    const menu = container.querySelector<HTMLElement>('[data-testid="wishlist-card-menu-g1"]');
+    expect(menu?.getAttribute("aria-expanded")).toBe("true");
+    expect(menu?.getAttribute("aria-label")).toBe("Меню: Наушники");
     expect(dialogElement()?.textContent).toContain("Отметить полученным");
     await pressInDialog("Отметить полученным");
     // The menu leaves the tree first, then the confirmation opens.

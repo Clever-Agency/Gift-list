@@ -20,6 +20,7 @@ export {
   type TypographyRole,
 } from "./tokens";
 export { createGiftListConfig, type FontFamilies, type GiftListConfig } from "./config";
+export { CARD_GRID_TEMPLATE, GRID_COLUMNS, gridTemplateColumns } from "./grid";
 export { GiftListProvider, type GiftListProviderProps } from "./provider";
 
 export { Column, PageContainer, Screen, View, XStack, YStack, ZStack } from "./layout";
@@ -36,6 +37,7 @@ export { SkipLink, type SkipLinkProps } from "./skip-link";
 export { Heading, LinkText, Text, type HeadingProps, type TextProps } from "./text";
 export { ScrollView, type ScrollViewProps } from "./scroll";
 export { focusRing } from "./focus-ring";
+export { ringInset, ringInsetStyle } from "./ring-inset";
 export { Pressable, type PressableProps } from "./pressable";
 export { Switch, type SwitchProps } from "./switch";
 export { Button, type ButtonProps, type ButtonVariant } from "./button";
@@ -48,6 +50,7 @@ export {
 } from "./icon-button";
 export {
   AlertTriangle,
+  ArrowLeft,
   CalendarCheck,
   Check,
   CheckCircle,
@@ -56,18 +59,31 @@ export {
   Eye,
   EyeOff,
   Heart,
+  Home,
   Info,
+  Lock,
+  Mail,
+  MailOpen,
   Moon,
+  MoreVertical,
+  Plus,
   Search,
+  Settings,
   Star,
   User,
   Users,
 } from "./icons";
 export { Photo, type PhotoProps } from "./photo";
-// Catalog-only drafts (`CollectionCard`, `PartnerStoreCard`, `PartnerStoreRail`,
-// `FriendsTwoPane`): stories import them by path, so the app barrel stays free
-// of modules no screen uses (web bundle budget, CLE-141/S0-1).
+// Catalog-only drafts (`PartnerStoreCard`, `PartnerStoreRail`, `FriendsTwoPane`):
+// stories import them by path, so the app barrel stays free of modules no screen
+// uses (web bundle budget, CLE-141/S0-1). `CollectionCard` left that group with
+// the «Подборки» screen of Story 10.1 and is exported here now.
 export { PhotoPlaceholder, type PhotoPlaceholderProps } from "./photo-placeholder";
+export { PhotoOverlay, type PhotoOverlayProps } from "./photo-overlay";
+export { WishPhoto, type WishPhotoProps } from "./wish-photo";
+export { HeartButton, type HeartButtonProps } from "./heart-button";
+export { AddCard, type AddCardProps } from "./add-card";
+export { CollectionCard, type CollectionCardProps } from "./collection-card";
 export { Avatar } from "./avatar";
 export {
   avatarInitials,
@@ -89,6 +105,7 @@ export {
   type TextFieldProps,
 } from "./text-field";
 export { Choice, ChoiceList, type ChoiceListProps, type ChoiceProps } from "./choice";
+export { RequiredMark } from "./required-mark";
 export {
   TagChip,
   TagChipList,
@@ -102,6 +119,7 @@ export { StatusPill, type StatusPillProps, type StatusPillStatus } from "./statu
 export { RelationshipChip, type RelationshipChipProps } from "./relationship-chip";
 // `VisibilityChip` is catalog-only as well: the app shows its own rows.
 export { WishCard, type WishCardProps } from "./wish-card";
+export { joinCardName } from "./card-name";
 export { Skeleton, WishCardSkeleton, type WishCardSkeletonProps } from "./skeleton";
 export { LoadingCards, type LoadingCardsProps } from "./loading-cards";
 export {
@@ -116,6 +134,7 @@ export {
   type OverflowMenuProps,
 } from "./overflow-menu";
 export { SegmentTabs, type SegmentTab, type SegmentTabsProps } from "./segment-tabs";
+export { NavTabs, type NavTabItem, type NavTabsProps } from "./nav-tabs";
 export { EmptyState, type EmptyStateProps } from "./empty-state";
 export { Toast, type ToastProps, type ToastTone } from "./toast";
 export { Dialog, type DialogProps } from "./dialog";
@@ -127,3 +146,4 @@ export { focusField, focusInLayer, restoreFocus, type FocusTarget } from "./focu
 export { pressOnKeyDown } from "./press";
 export { Bell } from "./icons";
 export { NotificationRow, type NotificationRowProps } from "./notification-row";
+export { StarfieldBackground, type StarfieldBackgroundProps } from "./starfield/starfield-background";

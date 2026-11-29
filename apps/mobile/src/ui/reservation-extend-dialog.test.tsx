@@ -167,8 +167,9 @@ describe("ReservationExtendDialog", () => {
     // а ошибка связана через aria-describedby и читается как alert.
     const input = dateInput();
     expect(input).not.toBeNull();
+    // D-84: the deadline cannot be empty, so the label carries the contrast `*`.
     expect(dialogElement()?.querySelector(`label[for="${input?.id}"]`)?.textContent).toBe(
-      "Новая дата",
+      "Новая дата*",
     );
     expect(input?.getAttribute("aria-label")).toBeNull();
     expect(input?.getAttribute("aria-invalid")).toBe("true");

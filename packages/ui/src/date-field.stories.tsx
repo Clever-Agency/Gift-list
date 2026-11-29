@@ -33,6 +33,8 @@ const meta = {
         component: `
 The date field of a wish (\`DESIGN.md\` → Поле даты). In the browser it is a real \`<input type="date">\` — the picker, the keyboard and the locale are the browser's own; on a phone it is a button that opens the system picker (\`date-field.native.tsx\`). The package is controlled: \`value\` and \`onChange\` belong to the caller.
 
+The field and the «Сбросить» button share one 48 px line (\`$control-height\`) and are centred vertically: the date text, the browser's calendar button and the clear button all sit on the same middle axis (D-84, п. 23).
+
 What is not a prop:
 
 - \`value\` is \`YYYY-MM-DD\`, or \`""\` when no day is chosen; the clear button appears only with a day set and a \`clearable\` field.
@@ -207,7 +209,7 @@ export const Empty: Story = {
   },
 };
 
-/** A day is set: the «Сбросить» button appears next to the input. */
+/** A day is set: the «Сбросить» button appears in the same 48 px line as the input, both centred. */
 export const WithDate: Story = {
   tags: ["!dev"],
   render: function WithDateStory(args) {

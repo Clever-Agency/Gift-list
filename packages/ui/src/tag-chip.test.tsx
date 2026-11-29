@@ -2,7 +2,14 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TagChip, TagChipList } from "./tag-chip";
-import { createMount, errorMessages, nativeOnlyAttributes, stateValues } from "./test-utils";
+import {
+  createMount,
+  declarationsFor,
+  errorMessages,
+  nativeOnlyAttributes,
+  stateOf,
+  stateValues,
+} from "./test-utils";
 
 const mounted = createMount();
 
@@ -103,6 +110,40 @@ describe("TagChip: свой тег", () => {
     const remove = container.querySelector('[role="button"]') as HTMLElement;
     expect(remove.getAttribute("aria-invalid")).toBe("true");
     expect(remove.getAttribute("aria-describedby")).toBe("tags-error");
+  });
+
+  it("крестик — иконка Close 16 px в зоне 44×44, цвет muted → foreground на hover и press (D-84)", async () => {
+    const { container, render } = mounted();
+    await render(
+      <TagChip
+        variant="custom"
+        label="своё"
+        removeLabel="Убрать тег своё"
+        onRemove={vi.fn()}
+        testID="custom"
+      />,
+    );
+
+    const remove = container.querySelector('[aria-label="Убрать тег своё"]') as HTMLElement;
+    // The typed «×» is gone: the cross is an icon, and the svg keeps itself out
+    // of the accessible name (the button's `aria-label` names the action).
+    expect(remove.textContent).toBe("");
+    const icon = remove.querySelector("svg") as SVGElement;
+    expect(icon).not.toBeNull();
+    expect(icon.getAttribute("width")).toBe("16");
+    expect(icon.getAttribute("height")).toBe("16");
+    expect(icon.getAttribute("stroke")).toBe("currentColor");
+    expect(icon.getAttribute("aria-hidden")).toBe("true");
+
+    // The 44 px touch target stays; the ink is muted at rest and darkens.
+    expect(stateValues(remove, "base", "min-height")).toContain("var(--t-size-touch-target)");
+    expect(stateValues(remove, "base", "min-width")).toContain("var(--t-size-touch-target)");
+    expect(stateValues(remove, "base", "color")).toContain("var(--muted-foreground)");
+    expect(stateValues(remove, "hover", "color")).toContain("var(--foreground)");
+    expect(stateValues(remove, "press", "color")).toContain("var(--foreground)");
+    expect(declarationsFor(remove, "color").map((one) => stateOf(one))).toEqual(
+      expect.arrayContaining(["base", "hover", "press"]),
+    );
   });
 });
 

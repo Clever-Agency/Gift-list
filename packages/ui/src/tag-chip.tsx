@@ -1,10 +1,11 @@
-import { useTheme } from "@tamagui/core";
+import { isWeb, useTheme } from "@tamagui/core";
 import { XStack } from "@tamagui/stacks";
 import { forwardRef, type ComponentRef, type ReactNode } from "react";
 import { a11yHintProps } from "./a11y-hint";
-import { Star } from "./icons";
+import { Close, Star } from "./icons";
 import { Pressable } from "./pressable";
 import { Text } from "./text";
+import { useThemeColor } from "./theme-color";
 import { spacing } from "./tokens";
 
 export type TagChipVariant = "picker" | "card" | "custom";
@@ -121,6 +122,7 @@ export const TagChip = forwardRef<TagChipRef, TagChipProps>(function TagChip(
   const accentValue =
     accent && typeof accent.get === "function" ? accent.get("web") : undefined;
   const starColor = typeof accentValue === "string" ? accentValue : undefined;
+  const removeInk = useThemeColor("muted-foreground");
   const custom = variant === "custom";
 
   if (variant === "card") {
@@ -200,10 +202,19 @@ export const TagChip = forwardRef<TagChipRef, TagChipProps>(function TagChip(
           minWidth="$touch-target"
           alignItems="center"
           justifyContent="center"
+          // D-84, п. 17: a 16 px `Close` icon, not a typed «×» — the glyph was
+          // small and sat off the centre of its 44 px target. The ink is muted
+          // at rest and darkens on hover and press.
+          color="$muted-foreground hover:$foreground press:$foreground"
         >
-          <Text kind="caption" tone="muted" aria-hidden>
-            ×
-          </Text>
+          <Close
+            size={spacing["icon-small"]}
+            // The web svg inherits `currentColor`, so the button's `color`
+            // states (muted → foreground) paint the stroke. A phone has neither
+            // CSS inheritance nor hover: the muted ink is passed explicitly.
+            color={isWeb ? undefined : removeInk}
+            testID={testID ? `${testID}-remove-icon` : undefined}
+          />
         </Pressable>
       </XStack>
     );

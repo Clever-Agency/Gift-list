@@ -8,19 +8,25 @@ import { Pressable } from "./pressable";
 import { RequiredMark } from "./required-mark";
 import { requiredA11yProps } from "./required-a11y";
 import { Text } from "./text";
+import { spacing } from "./tokens";
 
 const DateInput = styled(BehaviorInput, {
   name: "GLDateInput",
   ...fontFor("body"),
   fontSize: "$body",
-  lineHeight: "$body",
+  // One line box of the whole control: the date text and the browser's own
+  // calendar button stay on the vertical centre (D-84, п. 23). The value needs
+  // its unit: a bare number is a CSS multiplier, not a length.
+  lineHeight: `${spacing["control-height"]}px`,
   color: "$foreground",
   backgroundColor: "$surface",
   borderWidth: 1,
   borderColor: "$border-strong focus:$ring",
   borderRadius: "$sm",
-  minHeight: "$control-height",
+  height: "$control-height",
   paddingHorizontal: "$3",
+  // No vertical padding: it would push the line box off the centre.
+  paddingVertical: 0,
   // The same 2 px `$ring` with a 2 px offset as every other field and control
   // (`DESIGN.md` → «Кольцо фокуса»); the 1 px border still turns `$ring` too.
   ...focusRing,
@@ -89,7 +95,12 @@ export const DateField = forwardRef<ComponentRef<typeof DateInput>, DateFieldPro
           {label}
           {required ? <RequiredMark /> : null}
         </Text>
-        <XStack alignItems="center" gap="$2">
+        <XStack
+          testID={testID ? `${testID}-row` : undefined}
+          alignItems="center"
+          minHeight="$control-height"
+          gap="$2"
+        >
           <DateInput
             ref={ref}
             id={id}
@@ -109,6 +120,7 @@ export const DateField = forwardRef<ComponentRef<typeof DateInput>, DateFieldPro
               onPress={clear}
               minHeight="$touch-target"
               minWidth="$touch-target"
+              alignItems="center"
               justifyContent="center"
             >
               <Text kind="button">{clearLabel}</Text>

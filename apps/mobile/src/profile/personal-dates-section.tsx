@@ -40,6 +40,12 @@ export type PersonalDatesSectionProps = {
   ) => Promise<PersonalDateSaveResult>;
   /** The answer says whether the row was removed; the screen owns the toast. */
   onDelete: (id: string) => Promise<boolean>;
+  /**
+   * Draw the section title. The block keeps it where it is a part of a longer
+   * of a longer page; its own page `/settings/dates` is already named by the `h1`,
+   * so a second «Мои даты» there would repeat the heading.
+   */
+  heading?: boolean;
 };
 
 type FormState = {
@@ -81,7 +87,7 @@ function formFromDate(date: PersonalDate): FormState {
 }
 
 /**
- * «Мои даты» on `/profile` (Story 7.5, FR-38, AD-23): the owner's list, the
+ * «Мои даты» on `/settings/dates` (Story 7.5, FR-38, AD-23): the owner's list, the
  * inline add/edit form and the delete confirmation. The block is presentational:
  * the screen owns the requests and the toasts, so a story can show every state,
  * including a failed save, without a server. Rows show the title, the date (a
@@ -94,6 +100,7 @@ export function PersonalDatesSection({
   onRetry,
   onSave,
   onDelete,
+  heading = true,
 }: PersonalDatesSectionProps) {
   const d = useTranslations("app.profile.dates");
   const locale = useLocale();
@@ -333,7 +340,7 @@ export function PersonalDatesSection({
 
   return (
     <YStack gap="$grid-gap" testID="profile-dates">
-      <Heading level={2}>{d("title")}</Heading>
+      {heading ? <Heading level={2}>{d("title")}</Heading> : null}
 
       {status === "loading" ? (
         <Text kind="caption" tone="muted">

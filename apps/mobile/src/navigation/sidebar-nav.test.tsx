@@ -6,10 +6,10 @@ import { declarationsFor } from "@/test/tamagui-css";
 import { SidebarNav } from "./sidebar-nav";
 
 /**
- * The side menu of Story 6.2 (wave C): five sections with the full names, the
- * current root marked with `aria-current`, the friend-request badge and the user
- * card leading to «Профиль». The data of the badge belongs to wave B and arrives
- * as a prop here, so the tests hand it in directly.
+ * The side menu of Story 6.9 / D-69: five sections with icons and labels, the
+ * current root marked with `aria-current`, the friend-request badge on
+ * «Сообщество» and the user card leading to «Профиль». The data of the badge
+ * belongs to wave B and arrives as a prop here, so the tests hand it in directly.
  */
 const path = vi.hoisted(() => ({ pathname: "/" }));
 const navigation = vi.hoisted(() => ({ navigate: vi.fn() }));
@@ -48,7 +48,7 @@ vi.mock("use-intl", async () => {
     readFileSync(join(root, "packages/contracts/src/i18n/ru/notifications.json"), "utf8"),
   ) as Record<string, unknown>;
 
-  /** The ICU plural of `app.nav.friendsBadge`: «1 запрос / 2 запроса / 5 запросов». */
+  /** The ICU plural of `app.nav.communityBadge`: «1 запрос / 2 запроса / 5 запросов». */
   function plural(template: string, values?: Record<string, unknown>): string {
     const match = /\{(\w+),\s*plural,\s*([\s\S]*)\}/.exec(template);
     if (!match) return template;
@@ -106,9 +106,9 @@ const user = { name: "Аня", nick: "anya" };
 let root: Root;
 let container: HTMLElement;
 
-async function mount(friendsCount?: number | null) {
+async function mount(requestsCount?: number | null) {
   await act(async () => {
-    root.render(<SidebarNav friendsCount={friendsCount} testID="sidebar-nav" />);
+    root.render(<SidebarNav requestsCount={requestsCount} testID="sidebar-nav" />);
   });
 }
 
@@ -121,7 +121,7 @@ function card(): HTMLElement | null {
 }
 
 function badge(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('[data-testid="sidebar-nav-friends-badge"]');
+  return document.querySelector<HTMLElement>('[data-testid="sidebar-nav-community-badge"]');
 }
 
 /**
@@ -166,7 +166,7 @@ afterEach(async () => {
 });
 
 describe("SidebarNav", () => {
-  it("пять разделов в порядке UX-A13, логотип и landmark «Разделы»", async () => {
+  it("пять разделов D-69 с иконками и подписями, логотип и landmark «Разделы»", async () => {
     await mount();
 
     const nav = document.querySelector<HTMLElement>('nav[aria-label="Разделы"]');
@@ -176,18 +176,22 @@ describe("SidebarNav", () => {
     const sections = Array.from(nav?.querySelectorAll("a") ?? []).slice(0, 5);
     expect(sections.map((item) => item.getAttribute("href"))).toEqual([
       "/",
-      "/search",
-      "/friends",
+      "/u/anya",
+      "/community/friends",
       "/reservations",
-      "/profile",
+      "/settings",
     ]);
     expect(sections.map((item) => item.textContent)).toEqual([
+      expect.stringContaining("Главная"),
       expect.stringContaining("Мой вишлист"),
-      expect.stringContaining("Поиск"),
-      expect.stringContaining("Друзья"),
-      expect.stringContaining("Мои брони"),
-      expect.stringContaining("Профиль"),
+      expect.stringContaining("Сообщество"),
+      expect.stringContaining("Брони"),
+      expect.stringContaining("Настройки"),
     ]);
+    // The side menu always draws the glyph and the label; the label is the name.
+    for (const section of sections) {
+      expect(section.querySelector("svg")).not.toBeNull();
+    }
   });
 
   it("показывает отдельный пункт уведомлений для получателя с сессией", async function notificationsLink() {
@@ -200,35 +204,42 @@ describe("SidebarNav", () => {
   it("активный пункт — корень, а у вложенного экрана — раздел по маршруту", async () => {
     await mount();
     expect(link("/")?.getAttribute("aria-current")).toBe("page");
-    expect(link("/search")?.getAttribute("aria-current")).toBeNull();
+    expect(link("/settings")?.getAttribute("aria-current")).toBeNull();
 
-    path.pathname = "/friends";
+    path.pathname = "/community/friends";
     await act(async () => {
       root.render(<SidebarNav testID="sidebar-nav" />);
     });
-    expect(link("/friends")?.getAttribute("aria-current")).toBe("page");
+    expect(link("/community/friends")?.getAttribute("aria-current")).toBe("page");
     expect(link("/")?.getAttribute("aria-current")).toBeNull();
 
     // AD-30: a direct entry on a nested screen marks the section of its route
     // (there is no remembered root in this standalone mount).
-    path.pathname = "/settings";
+    path.pathname = "/settings/personal";
     await act(async () => {
       root.render(<SidebarNav testID="sidebar-nav" />);
     });
-    expect(link("/profile")?.getAttribute("aria-current")).toBe("page");
+    expect(link("/settings")?.getAttribute("aria-current")).toBe("page");
     expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 
     path.pathname = "/gifts/new";
     await act(async () => {
       root.render(<SidebarNav testID="sidebar-nav" />);
     });
-    expect(link("/")?.getAttribute("aria-current")).toBe("page");
+    expect(link("/u/anya")?.getAttribute("aria-current")).toBe("page");
 
     path.pathname = "/u/anya";
     await act(async () => {
       root.render(<SidebarNav testID="sidebar-nav" />);
     });
-    expect(link("/friends")?.getAttribute("aria-current")).toBe("page");
+    expect(link("/u/anya")?.getAttribute("aria-current")).toBe("page");
+
+    // Another person's page is a screen of «Сообщество» (Story 6.9).
+    path.pathname = "/u/sergey";
+    await act(async () => {
+      root.render(<SidebarNav testID="sidebar-nav" />);
+    });
+    expect(link("/community/friends")?.getAttribute("aria-current")).toBe("page");
   });
 
   it("«Уведомления» — пункт меню, и ни один раздел не подсвечен", async () => {
@@ -239,32 +250,34 @@ describe("SidebarNav", () => {
     expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   });
 
-  it("badge «Друзья»: число, 99+, подпись с числом", async () => {
+  it("badge «Сообщество»: число, 99+, подпись с числом", async () => {
     await mount(2);
-    expect(link("/friends")?.textContent).toContain("2");
+    expect(link("/community/friends")?.textContent).toContain("2");
     expect(badge()?.textContent).toBe("2");
-    expect(link("/friends")?.getAttribute("aria-label")).toBe("Друзья, 2 запроса");
+    expect(link("/community/friends")?.getAttribute("aria-label")).toBe("Сообщество, 2 запроса");
 
     await act(async () => {
-      root.render(<SidebarNav friendsCount={120} testID="sidebar-nav" />);
+      root.render(<SidebarNav requestsCount={120} testID="sidebar-nav" />);
     });
     expect(badge()?.textContent).toBe("99+");
-    expect(link("/friends")?.getAttribute("aria-label")).toBe("Друзья, 120 запросов");
+    expect(link("/community/friends")?.getAttribute("aria-label")).toBe(
+      "Сообщество, 120 запросов",
+    );
   });
 
   it("badge нет при нуле и при отсутствии данных", async () => {
     await mount(0);
     expect(badge()).toBeNull();
-    expect(link("/friends")?.getAttribute("aria-label")).toBeNull();
+    expect(link("/community/friends")?.getAttribute("aria-label")).toBeNull();
 
     await act(async () => {
-      root.render(<SidebarNav friendsCount={null} testID="sidebar-nav" />);
+      root.render(<SidebarNav requestsCount={null} testID="sidebar-nav" />);
     });
     expect(badge()).toBeNull();
-    expect(link("/friends")?.getAttribute("aria-label")).toBeNull();
+    expect(link("/community/friends")?.getAttribute("aria-label")).toBeNull();
   });
 
-  it("карточка пользователя — ссылка в /profile, длинное имя не обрезается", async () => {
+  it("карточка пользователя — ссылка в /settings/personal, длинное имя не обрезается", async () => {
     const longName = "Александра-Екатерина Константинопольская";
     session.state = { status: "ready", user: { name: longName, nick: "alexandra" } };
     await mount();
@@ -272,7 +285,7 @@ describe("SidebarNav", () => {
     const node = card();
     expect(node).not.toBeNull();
     expect(node?.tagName).toBe("A");
-    expect(node?.getAttribute("href")).toBe("/profile");
+    expect(node?.getAttribute("href")).toBe("/settings/personal");
     expect(node?.textContent).toContain(longName);
     expect(node?.textContent).toContain("@alexandra");
 
@@ -312,19 +325,19 @@ describe("SidebarNav", () => {
   ] as const)("клик %s по пункту меню — браузеру, новой вкладке", async (_name, overrides) => {
     await mount();
 
-    const event = await click(link("/friends") as HTMLAnchorElement, overrides);
+    const event = await click(link("/community/friends") as HTMLAnchorElement, overrides);
 
     expect(event.defaultPrevented).toBe(false);
     expect(navigation.navigate).not.toHaveBeenCalled();
   });
 
-  it("обычный клик по карточке пользователя — /profile в приложении", async () => {
+  it("обычный клик по карточке пользователя — /settings/personal в приложении", async () => {
     await mount();
 
     const event = await click(card() as HTMLElement);
 
     expect(event.defaultPrevented).toBe(true);
-    expect(navigation.navigate).toHaveBeenCalledWith("/profile");
+    expect(navigation.navigate).toHaveBeenCalledWith("/settings/personal");
   });
 
   it("Ctrl-клик по карточке пользователя — браузеру", async () => {

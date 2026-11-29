@@ -206,18 +206,18 @@ describe("support link copy", () => {
 });
 
 /**
- * Story 6.2: названия разделов навигации и подпись badge входящих запросов.
- * «Разделы», «Вишлист», «Поиск», «Друзья», «Брони», «Профиль», «Мой вишлист»,
- * «Мои брони» — дословно из `EXPERIENCE.md` и `DESIGN.md`; «Мой профиль» и формы
+ * Story 6.2, ред. Story 6.9 / D-69: названия пяти разделов навигации и подпись
+ * badge входящих запросов. «Главная», «Мой вишлист», «Сообщество», «Брони»,
+ * «Настройки» — дословно из `EXPERIENCE.md` и `DESIGN.md`; «Мой профиль» и формы
  * множественного числа badge — новые, без утверждения в UX (Open Questions 6.2,
- * п. 13). Шаблон badge повторяет «Друзья, N запроса» из `DESIGN.md` → Badge.
+ * п. 13). Шаблон badge повторяет «Сообщество, N запроса».
  */
 describe("navigation copy", () => {
   /** The ICU plural of the catalog, resolved the way next-intl does for Russian. */
-  function friendsBadge(count: number): string {
-    const template = getMessages("ru").app.nav.friendsBadge;
+  function communityBadge(count: number): string {
+    const template = getMessages("ru").app.nav.communityBadge;
     const start = template.indexOf("{count, plural,");
-    if (start < 0) throw new Error("app.nav.friendsBadge без ICU-плюрала");
+    if (start < 0) throw new Error("app.nav.communityBadge без ICU-плюрала");
     // Everything after the plural header up to its closing brace: the four forms.
     const body = template.slice(start + "{count, plural,".length, -1);
     const forms = new Map<string, string>();
@@ -233,42 +233,61 @@ describe("navigation copy", () => {
     const nav = getMessages("ru").app.nav;
 
     expect(nav.sections).toBe("Разделы");
+    expect(nav.home).toBe("Главная");
     expect(nav.wishlist).toBe("Мой вишлист");
-    expect(nav.wishlistTab).toBe("Вишлист");
-    expect(nav.search).toBe("Поиск");
-    expect(nav.friends).toBe("Друзья");
-    expect(nav.reservations).toBe("Мои брони");
-    expect(nav.reservationsTab).toBe("Брони");
-    expect(nav.profile).toBe("Профиль");
-    expect(nav.myProfile).toBe("Мой профиль");
+    expect(nav.community).toBe("Сообщество");
+    expect(nav.reservations).toBe("Брони");
+    expect(nav.settings).toBe("Настройки");
 
     for (const text of Object.values(nav)) {
       expect(text.trim().length).toBeGreaterThan(0);
     }
   });
 
-  it("carries only the navigation keys of Story 6.2", () => {
+  it("carries only the navigation keys of Story 6.2 / 6.9", () => {
     expect(Object.keys(getMessages("ru").app.nav).sort()).toEqual([
-      "friends",
-      "friendsBadge",
-      "myProfile",
-      "profile",
+      "community",
+      "communityBadge",
+      "home",
       "reservations",
-      "reservationsTab",
-      "search",
       "sections",
+      "settings",
       "wishlist",
-      "wishlistTab",
     ]);
   });
 
   it("formats the incoming-request badge for 1, 2 and 5", () => {
-    const template = getMessages("ru").app.nav.friendsBadge;
+    const template = getMessages("ru").app.nav.communityBadge;
 
     expect(template).toContain("{count, plural");
-    expect(friendsBadge(1)).toBe("Друзья, 1 запрос");
-    expect(friendsBadge(2)).toBe("Друзья, 2 запроса");
-    expect(friendsBadge(5)).toBe("Друзья, 5 запросов");
+    expect(communityBadge(1)).toBe("Сообщество, 1 запрос");
+    expect(communityBadge(2)).toBe("Сообщество, 2 запроса");
+    expect(communityBadge(5)).toBe("Сообщество, 5 запросов");
+  });
+});
+
+/**
+ * CLE-152/П4.5, D-72, `EXPERIENCE.md` → Настройки: хаб — пять строк-пунктов.
+ * Подписи дословно из спеки (это те же слова, что в навигации и в меню профиля),
+ * а тема письма в поддержку называет продукт и версию сборки.
+ */
+describe("settings hub copy", () => {
+  it("names the five rows of D-72 verbatim", () => {
+    expect(getMessages("ru").app.settings.menu).toEqual({
+      personal: "Личные данные",
+      dates: "Мои даты",
+      app: "Параметры приложения",
+      support: "Написать в техподдержку",
+      signOut: "Выйти",
+    });
+  });
+
+  it("carries the app version in the support subject", () => {
+    const settings = getMessages("ru").app.settings;
+
+    expect(settings.supportSubject).toContain("{brand}");
+    expect(settings.supportSubject).toContain("{version}");
+    expect(settings.supportSubjectNoVersion).toContain("{brand}");
   });
 });
 

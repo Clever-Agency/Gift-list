@@ -537,7 +537,10 @@ describe("изменение желания: загрузка", () => {
     expect(button("К моему вишлисту")).toBeDefined();
 
     await press("К моему вишлисту");
-    expect(navigation.dismissTo).toHaveBeenCalledWith({ pathname: "/" });
+    expect(navigation.dismissTo).toHaveBeenCalledWith({
+      pathname: "/u/[nick]",
+      params: { nick: "anya" },
+    });
   });
 
   it("401 при загрузке: гасит сессию и уводит на вход с возвратом и причиной", async () => {
@@ -578,8 +581,8 @@ describe("изменение желания: сохранение", () => {
     expect(text()).not.toContain("Изменения сохранены.");
     expect(navigation.dismissTo).toHaveBeenCalledTimes(1);
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
     });
     expect(navigation.replace).not.toHaveBeenCalled();
   });
@@ -671,8 +674,8 @@ describe("изменение желания: сохранение", () => {
     // A field under the cap is still sent as before.
     expect(body.linkUrl).toBe("https://example.com/x");
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
     });
   });
 
@@ -831,8 +834,13 @@ describe("изменение желания: отмена", () => {
     await press("Отмена");
 
     expect(navigation.back).not.toHaveBeenCalled();
-    expect(navigation.dismissTo).toHaveBeenCalledWith({ pathname: "/" });
-    expect(guard.dispatched()).toEqual([{ type: "POP_TO", payload: { pathname: "/" } }]);
+    expect(navigation.dismissTo).toHaveBeenCalledWith({
+      pathname: "/u/[nick]",
+      params: { nick: "anya" },
+    });
+    expect(guard.dispatched()).toEqual([
+      { type: "POP_TO", payload: { pathname: "/u/[nick]", params: { nick: "anya" } } },
+    ]);
     expect(text()).not.toContain("Сохранить изменения?");
   });
 
@@ -895,8 +903,13 @@ describe("изменение желания: отмена", () => {
     await pressInDialog("Не сохранять");
 
     expect(navigation.back).not.toHaveBeenCalled();
-    expect(navigation.dismissTo).toHaveBeenCalledWith({ pathname: "/" });
-    expect(guard.dispatched()).toEqual([{ type: "POP_TO", payload: { pathname: "/" } }]);
+    expect(navigation.dismissTo).toHaveBeenCalledWith({
+      pathname: "/u/[nick]",
+      params: { nick: "anya" },
+    });
+    expect(guard.dispatched()).toEqual([
+      { type: "POP_TO", payload: { pathname: "/u/[nick]", params: { nick: "anya" } } },
+    ]);
     expect(text()).not.toContain("Сохранить изменения?");
   });
 
@@ -926,12 +939,12 @@ describe("изменение желания: отмена", () => {
 
     expect(text()).not.toContain("Сохранить изменения?");
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
     });
     // The saved draft leaves without a question, whatever the guard last saw.
     expect(guard.dispatched()).toEqual([
-      { type: "POP_TO", payload: { pathname: "/", params: { toast: "gift_updated" } } },
+      { type: "POP_TO", payload: { pathname: "/u/[nick]", params: { nick: "anya", toast: "gift_updated" } } },
     ]);
     expect(navigation.back).not.toHaveBeenCalled();
   });
@@ -1060,12 +1073,12 @@ describe("изменение желания: системное «назад»",
       quantity: "SINGLE",
     });
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
     });
     // The save has its own way out; the blocked back action is dropped.
     expect(guard.dispatched()).toEqual([
-      { type: "POP_TO", payload: { pathname: "/", params: { toast: "gift_updated" } } },
+      { type: "POP_TO", payload: { pathname: "/u/[nick]", params: { nick: "anya", toast: "gift_updated" } } },
     ]);
     expect(navigation.back).not.toHaveBeenCalled();
     expect(text()).not.toContain("Сохранить изменения?");
@@ -1236,8 +1249,8 @@ describe("изменение желания: видимость, read-only и у
       quantity: "UNLIMITED",
     });
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
     });
   });
 
@@ -1277,8 +1290,8 @@ describe("изменение желания: видимость, read-only и у
       quantity: "SINGLE",
     });
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
     });
   });
 
@@ -1500,8 +1513,8 @@ describe("изменение желания: видимость, read-only и у
     expect(gifts.deleteGift).toHaveBeenCalledTimes(1);
     expect(gifts.deleteGift).toHaveBeenCalledWith("g1");
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_deleted" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_deleted" },
     });
   });
 
@@ -1624,8 +1637,8 @@ describe("изменение желания: удаление заброниро
 
     expect(gifts.deleteGift).toHaveBeenCalledTimes(1);
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_deleted" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_deleted" },
     });
   });
 
@@ -1731,8 +1744,8 @@ describe("изменение желания: возврат фокуса пос�
     await pressExact("Удалить");
 
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_deleted" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_deleted" },
     });
     expect(dialogElement()).toBeNull();
     expect(document.activeElement).not.toBe(trigger);

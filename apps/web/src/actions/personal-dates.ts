@@ -44,7 +44,7 @@ const datesLimit = {
 };
 
 /**
- * Story 7.5: the owner's dates of `/profile` — every stored field, including
+ * Story 7.5: the owner's dates of `/settings/dates` - every stored field, including
  * both visibility switches, so the edit form shows the current choices.
  */
 export async function listMyDates(headers: Headers): Promise<ActionResult<PersonalDate[]>> {

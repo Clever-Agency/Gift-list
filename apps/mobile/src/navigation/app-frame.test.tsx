@@ -97,7 +97,7 @@ afterEach(async () => {
 });
 
 describe("AppFrame: оболочка вошедшего", () => {
-  it("на корне видны и меню, и нижние вкладки; выбран «Вишлист»", async () => {
+  it("на корне видны и меню, и нижние вкладки; выбран «Главная»", async () => {
     await mount(
       <AppFrame>
         <span data-testid="content" />
@@ -109,19 +109,32 @@ describe("AppFrame: оболочка вошедшего", () => {
     expect(tabBar()).not.toBeNull();
     expect(
       Array.from(tabBar()?.querySelectorAll("a") ?? []).map((item) => item.getAttribute("href")),
-    ).toEqual(["/", "/search", "/friends", "/reservations", "/profile"]);
+    ).toEqual(["/", "/u/anya", "/community/friends", "/reservations", "/settings"]);
+    // The bottom bar is icons only: the name is the accessible label, not text.
+    expect(
+      Array.from(tabBar()?.querySelectorAll("a") ?? []).map((item) =>
+        item.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Главная", "Мой вишлист", "Сообщество", "Брони", "Настройки"]);
     expect(selectedIn(tabBar())).toEqual(["/"]);
     expect(selectedIn(sidebar())).toEqual(["/"]);
   });
 
   it.each([
-    ["/u/anya", "/friends"],
-    ["/settings", "/profile"],
-    ["/gifts/new", "/"],
-    ["/gifts/gift-1", "/"],
-    ["/gifts/gift-1/edit", "/"],
-    ["/wishlist/tok-1", "/"],
-    ["/invite/tok-1", "/friends"],
+    ["/community/friends", "/community/friends"],
+    ["/community/search", "/community/friends"],
+    ["/friends", "/community/friends"],
+    ["/search", "/community/friends"],
+    ["/u/anya", "/u/anya"],
+    ["/u/sergey", "/community/friends"],
+    ["/settings", "/settings"],
+    ["/settings/personal", "/settings"],
+    ["/profile", "/settings"],
+    ["/gifts/new", "/u/anya"],
+    ["/gifts/gift-1", "/u/anya"],
+    ["/gifts/gift-1/edit", "/u/anya"],
+    ["/wishlist/tok-1", "/u/anya"],
+    ["/invite/tok-1", "/community/friends"],
   ])("прямой вход на %s: подсвечен %s", async (pathname, href) => {
     path.pathname = pathname;
     await mount(
@@ -134,8 +147,8 @@ describe("AppFrame: оболочка вошедшего", () => {
     expect(selectedIn(sidebar())).toEqual([href]);
   });
 
-  it("вложенный экран, открытый из «Друзей», оставляет подсвеченными «Друзей»", async () => {
-    path.pathname = "/friends";
+  it("вложенный экран, открытый из «Сообщества», оставляет подсвеченным «Сообщество»", async () => {
+    path.pathname = "/community/friends";
     await mount(
       <ActiveSectionProvider>
         <AppFrame>
@@ -143,7 +156,7 @@ describe("AppFrame: оболочка вошедшего", () => {
         </AppFrame>
       </ActiveSectionProvider>,
     );
-    expect(selectedIn(tabBar())).toEqual(["/friends"]);
+    expect(selectedIn(tabBar())).toEqual(["/community/friends"]);
 
     path.pathname = "/gifts/gift-1";
     await mount(
@@ -153,8 +166,8 @@ describe("AppFrame: оболочка вошедшего", () => {
         </AppFrame>
       </ActiveSectionProvider>,
     );
-    expect(selectedIn(tabBar())).toEqual(["/friends"]);
-    expect(selectedIn(sidebar())).toEqual(["/friends"]);
+    expect(selectedIn(tabBar())).toEqual(["/community/friends"]);
+    expect(selectedIn(sidebar())).toEqual(["/community/friends"]);
   });
 
   it("«Уведомления»: выбран пункт меню, ни одна вкладка снизу — нет", async () => {
@@ -209,10 +222,14 @@ describe("стек (app) и экраны без входа", () => {
 
   it.each([
     "(tabs)/index",
-    "(tabs)/search",
-    "(tabs)/friends",
     "(tabs)/reservations",
-    "(tabs)/profile",
+    "search",
+    "friends",
+    "profile",
+    "community/friends",
+    "community/search",
+    "community/contacts",
+    "friends/contacts",
     "settings",
     "notifications",
     "gifts/new",

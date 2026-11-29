@@ -18,7 +18,7 @@ const unauthenticated = {
 };
 
 /**
- * CLE-129 (D-59, AD-27): the display name is edited in `/profile`, not in
+ * CLE-129 (D-59, AD-27): the display name is edited in `/settings/personal`, not in
  * `/settings`. Only `User.name` and its search key `User.nameNormalized` change;
  * Better Auth's raw `/update-user` stays disabled, because it would write the
  * name past the normalised column and the circle search would stop finding the

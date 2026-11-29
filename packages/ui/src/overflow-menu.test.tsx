@@ -113,4 +113,41 @@ describe("OverflowMenu", () => {
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
   });
+
+  it("недоступный пункт остаётся в меню, не нажимается и объясняет причину", async () => {
+    const onPress = vi.fn();
+    const { container, render } = mounted();
+    await render(
+      <OverflowMenu
+        label="Действия: Алёна"
+        title="Алёна"
+        items={[
+          {
+            key: "copy",
+            label: "Скопировать ссылку",
+            onPress,
+            disabled: true,
+            hint: "Нет желаний, открытых для всех",
+          },
+          { key: "profile", label: "Открыть профиль", onPress: noop },
+        ]}
+      />,
+    );
+
+    await act(async () => {
+      trigger(container).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle(300);
+
+    const row = document.querySelector<HTMLElement>('[role="button"][aria-disabled="true"]');
+    expect(row, "недоступный пункт").not.toBeNull();
+    expect(row?.textContent).toContain("Скопировать ссылку");
+    expect(row?.textContent).toContain("Нет желаний, открытых для всех");
+
+    await act(async () => {
+      row?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(onPress).not.toHaveBeenCalled();
+  });
 });

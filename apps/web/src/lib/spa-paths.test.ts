@@ -8,11 +8,15 @@ import { NEXT_OWNED_PREFIXES, isNextOwnedPath, spaFallbackRewriteSources } from 
  */
 const SPA_ROUTE_PATHS = [
   "/",
+  // Story 6.9 / CLE-152/П4.6: old addresses stay on the SPA as redirect screens.
   "/search",
   "/friends",
   "/friends/contacts",
-  "/reservations",
   "/profile",
+  "/community/friends",
+  "/community/search",
+  "/community/contacts",
+  "/reservations",
   "/settings",
   "/notifications",
   "/collections",
@@ -104,10 +108,12 @@ describe("isNextOwnedPath", () => {
   });
 
   /**
-   * Story 6.2: the five sections and «Профиль» are Expo routes, so a browser that
-   * opens or refreshes `/profile`, `/friends` and the rest must land on the SPA,
-   * not on a Next 404. The App Link doubles `/l/*`, `/i/*` and `/.well-known/*`
-   * stay Next-owned (AD-26); `spa-paths.ts` itself needs no change for that.
+   * Story 6.2: the five sections and the old «Профиль» are Expo routes, so a
+   * browser that opens or refreshes `/profile`, `/friends` and the rest must land
+   * on the SPA, not on a Next 404; Story 6.9 answers the old ones with a redirect
+   * in `next.config.ts` (`legacy-redirects.test.ts`). The App Link doubles `/l/*`,
+   * `/i/*` and `/.well-known/*` stay Next-owned (AD-26); `spa-paths.ts` itself
+   * needs no change for that.
    */
   it("leaves the tab routes and /profile to the SPA, keeps the app links with Next", () => {
     for (const pathname of ["/", "/search", "/friends", "/reservations", "/profile"]) {

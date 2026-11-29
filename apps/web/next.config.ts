@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
+import { legacyRedirects } from "./src/lib/legacy-redirects";
 import { LINK_PAGE_HEADERS } from "./src/lib/link-page-headers";
 import { spaFallbackRewriteSources } from "./src/lib/spa-paths";
 
@@ -35,6 +36,11 @@ const nextConfig: NextConfig = {
         headers: [...LINK_PAGE_HEADERS],
       },
     ];
+  },
+  async redirects() {
+    // Story 6.9 (CLE-152/П4.6): old app addresses and old letters. Next answers
+    // these before the SPA fallback and passes their query string through.
+    return legacyRedirects();
   },
   async rewrites() {
     return {

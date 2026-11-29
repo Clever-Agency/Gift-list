@@ -3,7 +3,7 @@ import { updateName } from "@/actions/update-name";
 import { notFoundResponse, parseJsonBody, toResponse } from "@/lib/api-v1";
 
 /**
- * CLE-129/D-59: `/profile` changes the display name. The route follows
+ * CLE-129/D-59: `/settings/personal` changes the display name. The route follows
  * `/me/nick`: the body is checked by the shared contract (AD-12/AD-13), the
  * use-case owns the session and the write, and `PATCH` is the one method.
  */

@@ -131,11 +131,11 @@ describe("guardEmailChangeVerification", () => {
 
     const context = hookContext({
       token: await changeToken(),
-      callbackURL: "/profile?emailChanged=1",
+      callbackURL: "/settings/personal?emailChanged=1",
     });
 
     await expect(guardEmailChangeVerification(context)).rejects.toMatchObject({
-      location: "/profile?emailChanged=1&error=INVALID_TOKEN",
+      location: "/settings/personal?emailChanged=1&error=INVALID_TOKEN",
     });
     expect(userUpdate).not.toHaveBeenCalled();
   });
@@ -151,15 +151,15 @@ describe("guardEmailChangeVerification", () => {
 
     const older = hookContext({
       token: await changeToken({ updateTo: newEmail }),
-      callbackURL: "/profile?emailChanged=1",
+      callbackURL: "/settings/personal?emailChanged=1",
     });
     await expect(guardEmailChangeVerification(older)).rejects.toMatchObject({
-      location: "/profile?emailChanged=1&error=INVALID_TOKEN",
+      location: "/settings/personal?emailChanged=1&error=INVALID_TOKEN",
     });
 
     const newest = hookContext({
       token: await changeToken({ updateTo: "newer@example.com" }),
-      callbackURL: "/profile?emailChanged=1",
+      callbackURL: "/settings/personal?emailChanged=1",
     });
     await expect(guardEmailChangeVerification(newest)).resolves.toBeUndefined();
   });
@@ -170,9 +170,9 @@ describe("guardEmailChangeVerification", () => {
 
     await expect(
       guardEmailChangeVerification(
-        hookContext({ token: await changeToken(), callbackURL: "/profile?emailChanged=1" }),
+        hookContext({ token: await changeToken(), callbackURL: "/settings/personal?emailChanged=1" }),
       ),
-    ).rejects.toMatchObject({ location: "/profile?emailChanged=1&error=INVALID_TOKEN" });
+    ).rejects.toMatchObject({ location: "/settings/personal?emailChanged=1&error=INVALID_TOKEN" });
   });
 
   it("lets a pending change through and the notice then reaches the old address", async () => {
@@ -180,7 +180,7 @@ describe("guardEmailChangeVerification", () => {
 
     await expect(
       guardEmailChangeVerification(
-        hookContext({ token: await changeToken(), callbackURL: "/profile?emailChanged=1" }),
+        hookContext({ token: await changeToken(), callbackURL: "/settings/personal?emailChanged=1" }),
       ),
     ).resolves.toBeUndefined();
 
@@ -199,7 +199,7 @@ describe("guardEmailChangeVerification", () => {
     const plainToken = await signJWT({ email: oldEmail }, secret);
 
     await expect(
-      guardEmailChangeVerification(hookContext({ token: plainToken, callbackURL: "/profile" })),
+      guardEmailChangeVerification(hookContext({ token: plainToken, callbackURL: "/settings/personal" })),
     ).resolves.toBeUndefined();
     expect(userFindFirst).not.toHaveBeenCalled();
   });
@@ -213,7 +213,7 @@ describe("guardEmailChangeVerification", () => {
       }),
     ).resolves.toBeUndefined();
     await expect(
-      guardEmailChangeVerification(hookContext({ callbackURL: "/profile" })),
+      guardEmailChangeVerification(hookContext({ callbackURL: "/settings/personal" })),
     ).resolves.toBeUndefined();
     expect(userFindFirst).not.toHaveBeenCalled();
   });
@@ -233,14 +233,14 @@ describe("guardEmailChangeVerification", () => {
 
 describe("callbackWithError", () => {
   it("keeps an existing query and a hash of the callback", () => {
-    expect(callbackWithError("/profile?emailChanged=1", "INVALID_TOKEN")).toBe(
-      "/profile?emailChanged=1&error=INVALID_TOKEN",
+    expect(callbackWithError("/settings/personal?emailChanged=1", "INVALID_TOKEN")).toBe(
+      "/settings/personal?emailChanged=1&error=INVALID_TOKEN",
     );
-    expect(callbackWithError("/profile", "INVALID_TOKEN")).toBe(
-      "/profile?error=INVALID_TOKEN",
+    expect(callbackWithError("/settings/personal", "INVALID_TOKEN")).toBe(
+      "/settings/personal?error=INVALID_TOKEN",
     );
-    expect(callbackWithError("/profile#email", "INVALID_TOKEN")).toBe(
-      "/profile?error=INVALID_TOKEN#email",
+    expect(callbackWithError("/settings/personal#email", "INVALID_TOKEN")).toBe(
+      "/settings/personal?error=INVALID_TOKEN#email",
     );
   });
 });
@@ -251,7 +251,7 @@ describe("Better Auth /verify-email with a cancelled change", () => {
     delete globalForAuth.auth;
     vi.resetModules();
     const { GET } = await import("@/app/api/auth/[...all]/route");
-    const callback = encodeURIComponent("/profile?emailChanged=1");
+    const callback = encodeURIComponent("/settings/personal?emailChanged=1");
     return GET(
       new Request(
         `http://127.0.0.1:3000/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${callback}`,
@@ -266,7 +266,7 @@ describe("Better Auth /verify-email with a cancelled change", () => {
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(
-      "/profile?emailChanged=1&error=INVALID_TOKEN",
+      "/settings/personal?emailChanged=1&error=INVALID_TOKEN",
     );
     expect(userUpdate).not.toHaveBeenCalled();
   });

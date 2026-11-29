@@ -7,26 +7,27 @@ import {
   type VisiblePersonalDate,
 } from "@gift-list/contracts";
 import {
-  Avatar,
   Button,
   Column,
   Heading,
-  LinkText,
   LoadingCards,
   PageContainer,
   PageScroll,
+  RelationshipChip,
   SafeArea,
   Screen,
   spacing,
   Text,
   XStack,
   YStack,
+  type OverflowMenuItem,
 } from "@gift-list/ui";
-import { Link, router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { fetchProfile, type ProfileOwner } from "@/api/profile";
 import { getBrandName } from "@/config/env";
+import { copyMyInviteLink } from "@/invite/copy-link";
 import { requestBlock } from "@/profile/block-action";
 import { BlockConfirm } from "@/profile/block-confirm";
 import {
@@ -35,14 +36,12 @@ import {
   requestRelationshipAction,
   type RelationshipAction,
 } from "@/profile/relationship-action";
-import { RelationshipActions } from "@/profile/relationship-actions";
 import { profileRoute } from "@/profile/profile-route";
 import { ProfileDatesBlock } from "@/profile/profile-dates-block";
 import {
   requestSubscriptionAction,
   type SubscriptionAction,
 } from "@/profile/subscription-action";
-import { SubscriptionActions } from "@/profile/subscription-actions";
 import { useAuth } from "@/session/auth-context";
 import { signOutErrorMessage } from "@/session/form-issue";
 import { paramValue } from "@/session/return-path";
@@ -51,12 +50,16 @@ import { ClosedSection } from "@/ui/closed-section";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { EmptyState } from "@/ui/empty-state";
 import { NotFoundScreen } from "@/ui/not-found-screen";
+import { ProfileHeader } from "@/ui/profile-header";
 import { PublicGiftCard } from "@/ui/public-gift-card";
 import { SessionErrorScreen } from "@/ui/session-error-screen";
 import { SessionLoadingScreen } from "@/ui/session-loading-screen";
 import { SiteFooter } from "@/ui/site-footer";
 import { ToastHost } from "@/ui/toast";
 import { useCardGrid } from "@/ui/use-card-grid";
+import { copyWishlistShareLink } from "@/wishlist/copy-link";
+import { hasWishVisibleToEveryone } from "@/wishlist/share-availability";
+import { OwnerWishlist, type OwnerWishlistToast } from "@/wishlist/owner-wishlist";
 
 /**
  * A failed profile read offers the retry view; `not_found` is its own state, the
@@ -75,6 +78,11 @@ type ScreenState =
       owner: ProfileOwner;
       /** The viewer's closed relation from 4.1.2, or `NONE` when absent. */
       relationship: ProfileRelationship;
+      /**
+       * AD-6: the owner's share token, present only in the owner's own answer.
+       * `undefined` for a visitor, so the header never copies somebody else's link.
+       */
+      publicToken?: string;
       /**
        * Story 4.2.3: the profile-only live rejection window. `null` when the
        * server did not send the field, which means no cooldown is active.
@@ -100,6 +108,29 @@ type ScreenState =
   | { status: "error"; kind: "network" | "generic" };
 
 type ToastState = { message: string; tone: "info" | "error"; nick: string };
+
+/**
+ * П4.2: one row of the profile header menu before its handler is attached. The
+ * screen builds the closed set as data during render, and the handler runs only on
+ * a press — a ref read of the action path never happens while rendering.
+ */
+type ProfileMenuAction = {
+  key: string;
+  label: string;
+  kind:
+    | "edit"
+    | "copy-link"
+    | "copy-invite"
+    | "add-friend"
+    | "accept-invite"
+    | "reject-invite"
+    | "remove-friend"
+    | "subscription"
+    | "block";
+  destructive?: boolean;
+  disabled?: boolean;
+  hint?: string;
+};
 
 /**
  * Story 3.4 / AD-13: the app screen behind `/u/:nick`. An anonymous visitor
@@ -139,7 +170,21 @@ type ToastState = { message: string; tone: "info" | "error"; nick: string };
  * year, gender, country and «Обо мне») that the server sends only to the owner
  * and to a friend of an owner who opened the switch. The screen draws only that
  * block and never restores a hidden field; the own profile reads the same and
- * carries one extra «Изменить» link to `/profile`.
+ * carries one extra «Изменить» link to `/settings/personal`.
+ *
+ * П4.1 (D-71): `/u/:nick` is the shared wishlist screen. The own mode draws the
+ * owner's list exactly as `/` did — the first «+» card, the ⋯ menu of every card,
+ * «Получено (N)» and «Архив (N)» — through `OwnerWishlist`, which reads the owner
+ * route and keeps every state of the list.
+ *
+ * П4.2 (D-71): the header is the identity row and one `⋮` menu, never a row of
+ * buttons: the owner gets «Редактировать» and «Скопировать ссылку на вишлист»
+ * (the second is disabled with the reason while no wish is open to everyone);
+ * a visitor gets the relation and subscription actions of the closed
+ * relationship. Chips «Это вы» and «Зовёт в друзья» are gone: the first is not a
+ * relation, and the second belongs to the notifications. A relation chip stays
+ * for the states the person cannot act on (friends, awaiting an answer,
+ * declined), so the menu only carries what can be done.
  */
 export default function ProfileScreen() {
   const t = useTranslations("app");
@@ -148,6 +193,7 @@ export default function ProfileScreen() {
   const wishlist = useTranslations("app.wishlist");
   const myWishlist = useTranslations("app.myWishlist");
   const closedCopy = useTranslations("app.gift.closed");
+  const invite = useTranslations("app.invite");
   const common = useTranslations("common");
   const brand = getBrandName();
   const auth = useAuth();
@@ -170,6 +216,10 @@ export default function ProfileScreen() {
   );
   const [attempt, setAttempt] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
+  // П4.1: the owner's list inside this screen draws its own notices; the absolutely
+  // positioned toast has to stay on the screen, not inside the page scroll, so it is
+  // handed up here.
+  const [ownerToast, setOwnerToast] = useState<OwnerWishlistToast | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [pendingNick, setPendingNick] = useState<string | null>(null);
   const [subscriptionNick, setSubscriptionNick] = useState<string | null>(null);
@@ -263,6 +313,9 @@ export default function ProfileScreen() {
                 gifts: result.gifts,
                 owner: result.owner,
                 relationship: result.relationship,
+                ...(result.publicToken === undefined
+                  ? {}
+                  : { publicToken: result.publicToken }),
                 inviteCooldown: result.inviteCooldown ?? null,
                 subscribed: result.subscribed ?? false,
                 details: result.details ?? null,
@@ -321,9 +374,9 @@ export default function ProfileScreen() {
       ? { status: "loading" }
       : state;
   const viewer = auth.state.user;
-  // Story 5.3: the profile reads the same one list; closed wishes are shown in
-  // «Уже подарено» without actions. `/u/:nick` cards never carry `undoUntil`, so
-  // the owner's window and its actions stay on «Мой вишлист».
+  // Story 5.3: the profile reads the same one list; the viewer's closed wishes are
+  // shown in «Уже подарено» without actions. П4.1: the owner's closed cards keep the
+  // undo window and the ⋯ menu — `OwnerWishlist` owns them, exactly as `/` did.
   const allGifts = view.status === "ready" ? view.gifts : [];
   const activeGifts = allGifts.filter(function notClosed(gift) {
     return gift.status !== "CLOSED";
@@ -346,14 +399,204 @@ export default function ProfileScreen() {
     if (!leaveAfterBlock) return;
     setLeaveAfterBlock(false);
     if (router.canGoBack()) router.back();
-    else router.replace("/friends");
+    else router.replace("/community/friends");
   }
 
   const ownProfile =
     view.status === "ready" &&
     view.owner.nick.toLowerCase() === viewer.nick.toLowerCase();
-  const sending = pendingNick === nick;
-  const sendingSubscription = subscriptionNick === nick;
+  // AD-6 / Story 2.4: the share link is worth offering only when the owner's own
+  // answer carries the token and the list has a wish open to everyone. The rule
+  // lives in `hasWishVisibleToEveryone`, the same one the public read applies.
+  const canShare =
+    view.status === "ready" &&
+    view.publicToken !== undefined &&
+    hasWishVisibleToEveryone(view.gifts);
+
+  /**
+   * П4.2 (D-71): «Редактировать» opens the personal data page — the one form of
+   * name, nick, email and «О себе» (`/settings/personal`, П4.5). The `/profile`
+   * redirect of П4.6 keeps the old address working for bookmarks.
+   */
+  function openPersonalSettings() {
+    router.push("/settings/personal");
+  }
+
+  /** Story 2.4: one copy press, one toast; a refused write never claims success. */
+  async function copyWishlistLink() {
+    if (view.status !== "ready") return;
+    const result = await copyWishlistShareLink(view.publicToken ?? null);
+    setToast({
+      message: result === "copied" ? myWishlist("copyLinkDone") : myWishlist("copyLinkFailed"),
+      tone: result === "copied" ? "info" : "error",
+      nick: view.nick,
+    });
+  }
+
+  /**
+   * Story 4.7 (AD-21): the owner's invite link is `{origin}/i/{token}` and does
+   * not depend on what the public list shows, so it stays available in an empty
+   * or a private-only wishlist. П4.7 moved it here with the rest of the owner's
+   * actions after the old whole-page list, which carried the button, was removed.
+   * The token is read on the press, never on load.
+   */
+  async function copyInviteLink() {
+    if (view.status !== "ready") return;
+    const result = await copyMyInviteLink();
+    setToast({
+      message: result === "copied" ? invite("copyDone") : myWishlist("copyLinkFailed"),
+      tone: result === "copied" ? "info" : "error",
+      nick: view.nick,
+    });
+  }
+
+  /**
+   * П4.2 (D-71, D-81): one closed set of header actions for the profile. The
+   * owner edits and shares; a visitor acts on the relation and the subscription
+   * of this profile, and the block is always the last, destructive row. The
+   * disabled «Добавить в друзья» of a live rejection window keeps its place and
+   * carries the remaining hours as its reason, so nothing silently disappears.
+   *
+   * This builder is pure data: the handlers are attached when the menu is
+   * rendered, so no action path touches its in-flight refs during render.
+   */
+  function profileMenuActions(): ProfileMenuAction[] {
+    if (view.status !== "ready") return [];
+
+    if (ownProfile) {
+      return [
+        { key: "edit", kind: "edit", label: profile("editAction") },
+        {
+          key: "copy-link",
+          kind: "copy-link",
+          label: myWishlist("copyLink"),
+          disabled: !canShare,
+          ...(canShare ? {} : { hint: myWishlist("copyLinkDisabledReason") }),
+        },
+        {
+          key: "copy-invite",
+          kind: "copy-invite",
+          label: myWishlist("copyInviteLink"),
+        },
+      ];
+    }
+
+    const actions: ProfileMenuAction[] = [];
+    if (view.relationship === "FRIENDS") {
+      actions.push({
+        key: "remove-friend",
+        kind: "remove-friend",
+        label: profile("relationship.removeFriend"),
+        destructive: true,
+      });
+    } else if (view.relationship === "INCOMING_PENDING") {
+      actions.push({
+        key: "accept-invite",
+        kind: "accept-invite",
+        label: profile("relationship.acceptInvite"),
+      });
+      actions.push({
+        key: "reject-invite",
+        kind: "reject-invite",
+        label: profile("relationship.rejectInvite"),
+      });
+    } else if (
+      view.relationship === "NONE" &&
+      view.inviteCooldown?.rejected !== true
+    ) {
+      // A rejected invite is not a second chance: the chip «Отклонено» is the
+      // whole state until the sender starts a new one elsewhere. Any other live
+      // window shows the disabled row with its hours (A-16).
+      actions.push({
+        key: "add-friend",
+        kind: "add-friend",
+        label: profile("relationship.addFriend"),
+        disabled: view.inviteCooldown !== null,
+        ...(view.inviteCooldown === null
+          ? {}
+          : {
+              hint: profile("relationship.cooldown", {
+                hours: view.inviteCooldown.hours,
+              }),
+            }),
+      });
+    }
+
+    // A friend already sees more than a subscriber (EXPERIENCE, Story 4.6); the
+    // own profile never asks a visitor's question.
+    if (view.relationship !== "FRIENDS") {
+      actions.push({
+        key: "subscription",
+        kind: "subscription",
+        label: profile(
+          view.subscribed ? "subscription.unsubscribe" : "subscription.subscribe",
+        ),
+      });
+    }
+
+    actions.push({
+      key: "block",
+      kind: "block",
+      label: friends("menu.block"),
+      destructive: true,
+    });
+    return actions;
+  }
+
+  /** Runs the chosen header row; only a press reaches this path. */
+  function runProfileMenuAction(action: ProfileMenuAction) {
+    switch (action.kind) {
+      case "edit":
+        openPersonalSettings();
+        return;
+      case "copy-link":
+        void copyWishlistLink();
+        return;
+      case "copy-invite":
+        void copyInviteLink();
+        return;
+      case "add-friend":
+        void relationshipAction("add");
+        return;
+      case "accept-invite":
+        void relationshipAction("accept");
+        return;
+      case "reject-invite":
+        void relationshipAction("reject");
+        return;
+      case "remove-friend":
+        askRemoveFriend();
+        return;
+      case "subscription":
+        void subscriptionAction(
+          view.status === "ready" && view.subscribed ? "unsubscribe" : "subscribe",
+        );
+        return;
+      case "block":
+        askBlock();
+    }
+  }
+
+  const menuItems: OverflowMenuItem[] =
+    view.status === "ready"
+      ? profileMenuActions().map(function toMenuItem(action) {
+          return {
+            key: action.key,
+            label: action.label,
+            onPress: function runAction() {
+              // The handler runs only on a press; the action path reads its
+              // in-flight refs then, never while this row is rendered.
+              // eslint-disable-next-line react-hooks/refs
+              runProfileMenuAction(action);
+            },
+            ...(action.destructive === undefined
+              ? {}
+              : { destructive: action.destructive }),
+            ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
+            ...(action.hint === undefined ? {} : { hint: action.hint }),
+          };
+        })
+      : [];
 
   /**
    * Story 4.1.3 / 4.2.3: one action path for a first invite, an explicit
@@ -697,7 +940,7 @@ export default function ProfileScreen() {
    * Story 4.5 (FR-24, AD-10 step 4): a block cuts the friendship and both
    * subscriptions of the pair and hides each of them from the other (AD-7), so
    * the profile stops existing for this viewer: after the toast it leaves back
-   * (or to `/friends` when the route was opened directly). There is no
+   * (or to `/community/friends` when the route was opened directly). There is no
    * optimistic state to roll back — nothing on this screen survives the press.
    */
   async function blockAction() {
@@ -808,67 +1051,76 @@ export default function ProfileScreen() {
                   </YStack>
                 ) : (
                   <>
-                    <XStack testID="profile-owner" gap="$3" alignItems="center" width="100%">
-                      <Avatar
-                        name={view.owner.displayName}
-                        size="lg"
-                        decorative
-                        testID="profile-avatar"
-                      />
-                      <YStack flex={1} minWidth={0} gap="$1">
-                        <Heading level={1} kind="display-sm">
-                          {view.owner.displayName}
-                        </Heading>
-                        <Text kind="caption" tone="muted">
-                          {t("form.nickPreview", { nick: view.owner.nick })}
-                        </Text>
-                      </YStack>
-                      {ownProfile ? (
-                        <Link href="/profile" asChild>
-                          <LinkText
-                            render="a"
-                            role="link"
-                            aria-label={profile("editLabel")}
-                            testID="profile-edit"
-                          >
-                            {profile("edit")}
-                          </LinkText>
-                        </Link>
-                      ) : null}
-                    </XStack>
+                    <ProfileHeader
+                      displayName={view.owner.displayName}
+                      nickLabel={t("form.nickPreview", { nick: view.owner.nick })}
+                      actionsLabel={profile("actionsLabel", {
+                        name: view.owner.displayName,
+                      })}
+                      menuTitle={view.owner.displayName}
+                      items={menuItems}
+                    />
                     {view.details !== null ? (
                       <ProfileDetailsBlock details={view.details} />
                     ) : null}
                     <ProfileDatesBlock dates={view.dates} />
-                    <XStack flexWrap="wrap" alignItems="center" gap="$2">
-                      <RelationshipActions
-                        relationship={view.relationship}
-                        inviteCooldown={view.inviteCooldown}
-                        ownProfile={ownProfile}
-                        busy={sending}
-                        onAction={function actOnRelation(kind) {
-                          void relationshipAction(kind);
+                    {/*
+                      П4.2 (D-71): only the states without an action stay visible
+                      as a chip — «Друзья», «Ожидает ответа», «Отклонено»; the live
+                      invite window is the reason line of the disabled menu row.
+                      An incoming invite has no chip: «Зовёт в друзья» belongs to
+                      the notifications, and the menu offers the answer.
+                    */}
+                    {!ownProfile &&
+                    (view.relationship === "FRIENDS" ||
+                      view.relationship === "OUTGOING_PENDING" ||
+                      view.inviteCooldown?.rejected === true ||
+                      view.inviteCooldown !== null) ? (
+                      <XStack
+                        testID="profile-relation"
+                        flexWrap="wrap"
+                        alignItems="center"
+                        gap="$2"
+                      >
+                        {view.relationship === "FRIENDS" ? (
+                          <RelationshipChip
+                            label={profile("relationship.chips.FRIENDS")}
+                            testID="profile-relationship-chip"
+                          />
+                        ) : null}
+                        {view.relationship === "OUTGOING_PENDING" ? (
+                          <RelationshipChip
+                            label={profile("relationship.chips.OUTGOING_PENDING")}
+                            testID="profile-relationship-chip"
+                          />
+                        ) : null}
+                        {view.inviteCooldown?.rejected === true ? (
+                          <RelationshipChip
+                            label={profile("relationship.chips.REJECTED")}
+                            testID="profile-relationship-chip"
+                          />
+                        ) : null}
+                        {view.inviteCooldown !== null &&
+                        view.inviteCooldown.rejected !== true ? (
+                          <Text
+                            kind="caption"
+                            tone="muted"
+                            testID="profile-invite-cooldown"
+                          >
+                            {profile("relationship.cooldown", {
+                              hours: view.inviteCooldown.hours,
+                            })}
+                          </Text>
+                        ) : null}
+                      </XStack>
+                    ) : null}
+                    {ownProfile ? (
+                      <OwnerWishlist
+                        onToast={function showOwnerWishlistToast(next) {
+                          setOwnerToast(next);
                         }}
-                        onRemoveFriend={ownProfile ? undefined : askRemoveFriend}
-                        onBlock={ownProfile ? undefined : askBlock}
                       />
-                      {/*
-                        Story 4.6: a subscription is independent of the friend
-                        action and sits next to it. The own profile and a
-                        friendship have no subscription switch: EXPERIENCE says
-                        a friend sees more than a subscriber already.
-                      */}
-                      {!ownProfile && view.relationship !== "FRIENDS" ? (
-                        <SubscriptionActions
-                          subscribed={view.subscribed}
-                          busy={sendingSubscription}
-                          onAction={function actOnSubscription(kind) {
-                            void subscriptionAction(kind);
-                          }}
-                        />
-                      ) : null}
-                    </XStack>
-                    {allGifts.length === 0 ? (
+                    ) : allGifts.length === 0 ? (
                       <EmptyState title={wishlist("emptyTitle")} />
                     ) : (
                       <>
@@ -881,7 +1133,7 @@ export default function ProfileScreen() {
                                   gift={gift}
                                   width={cardWidth}
                                   ownerNick={view.owner.nick}
-                                  heart={!ownProfile}
+                                  heart
                                 />
                               );
                             })}
@@ -904,7 +1156,7 @@ export default function ProfileScreen() {
                                   gift={gift}
                                   width={cardWidth}
                                   ownerNick={view.owner.nick}
-                                  heart={!ownProfile}
+                                  heart
                                 />
                               );
                             })}
@@ -924,6 +1176,21 @@ export default function ProfileScreen() {
             message={toast.message}
             tone={toast.tone}
             onDismiss={dismissToast}
+            offsetBottom={spacing["page-gutter"]}
+          />
+        ) : null}
+        {/* П4.1: a notice of the owner's list («Отмечено полученным», «Ссылка
+            скопирована») is drawn here, on the screen, and not inside the scroll. */}
+        {ownerToast !== null ? (
+          <ToastHost
+            message={ownerToast.message}
+            tone={ownerToast.tone}
+            action={ownerToast.action}
+            actionRef={ownerToast.actionRef}
+            durationMs={ownerToast.durationMs}
+            onDismiss={function dismissOwnerToast() {
+              setOwnerToast(null);
+            }}
             offsetBottom={spacing["page-gutter"]}
           />
         ) : null}

@@ -36,6 +36,15 @@ vi.mock("expo-linking", () => ({ openURL: () => Promise.resolve() }));
  */
 vi.mock("expo-font", () => ({ useFonts: () => [true, null] }));
 
+/**
+ * The build version of `app-version/current-version` (CLE-86): the support row of
+ * `/settings` reads it for the `mailto:` subject. The screens are imported for
+ * their names only, so the config is a plain object.
+ */
+vi.mock("expo-constants", () => ({
+  default: { expoConfig: { version: "0.1.0" } },
+}));
+
 vi.mock("expo-localization", () => ({
   getLocales: () => [{ languageTag: "ru" }],
 }));
@@ -62,6 +71,9 @@ vi.mock("expo-router", async () => {
   function Screen() {
     return null;
   }
+  function Redirect() {
+    return null;
+  }
   function Stack() {
     return null;
   }
@@ -81,7 +93,7 @@ vi.mock("expo-router", async () => {
     setParams() {},
   };
 
-  return { Link, router, Stack, useFocusEffect, useLocalSearchParams };
+  return { Link, Redirect, router, Stack, useFocusEffect, useLocalSearchParams };
 });
 
 vi.mock("expo-router/html", async () => {

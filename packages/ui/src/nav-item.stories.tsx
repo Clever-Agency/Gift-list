@@ -1,15 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { XStack, YStack } from "@tamagui/stacks";
 import { formatUnionType, propDoc } from "../../../.storybook/argTypes";
-import { CalendarCheck, Heart, Search, User, Users } from "./icons";
+import { CalendarCheck, Heart, Home, Settings, Users } from "./icons";
 import { NavItem, type NavItemVariant } from "./nav-item";
 
 const NAV_VARIANTS = ["tab", "side"] as const satisfies readonly NavItemVariant[];
 
 /**
  * One item of the bottom tabs (`variant="tab"`) or the side menu (`variant="side"`),
- * `DESIGN.md` → Навигация приложения. The sandbox switches the variant and the
- * state, so the bar, the weight and the colour can be compared in one place.
+ * `DESIGN.md` → «Навигация приложения» (D-69). The sandbox switches the variant and
+ * the state, so the fill, the colour and the icon-only tab can be compared in one
+ * place.
  */
 const meta = {
   title: "UI/NavItem",
@@ -19,13 +20,17 @@ const meta = {
     docs: {
       description: {
         component: `
-One item of the bottom tabs or the side menu (\`DESIGN.md\` → Навигация приложения, \`components.tab-bar\` and \`components.nav-item\`). The selected section is marked by a 3 px \`primary\` bar, weight 600 and the \`primary\` colour — never by colour alone.
+One item of the bottom tabs or the side menu (\`DESIGN.md\` → «Навигация приложения», \`components.tab-bar\` and \`components.nav-item\`).
+
+- A **tab** is icon only: the glyph and, when there is one, the count. The name is not drawn — it stays with the screen reader as the item's \`aria-label\` — and the current section is a \`muted\` fill with the \`primary\` glyph. There is no 3 px bottom strip.
+- A **side** item draws the glyph, the full label and the badge on the right; the current one keeps the \`muted\` fill, weight 600 and the \`primary\` glyph, and there is no 3 px left strip either.
+- The selected section is never colour alone: \`aria-current="page"\` on the web and \`selected\` on a phone.
 
 What is not a prop:
 
 - The glyph is a slot: the screen passes its section icon, and the item tints it with the section colour in both themes.
-- The badge count is drawn by \`UI/Badge\` and is part of the accessible name of the item, never a colour-only cue: «Друзья, 2 запроса».
-- \`secondary\` is the full accessible name when the visible label is shortened («Брони» → «Мои брони»).
+- The badge count is drawn by \`UI/Badge\` and is part of the accessible name of the item, never a colour-only cue: «Сообщество, 2 запроса».
+- \`secondary\` is the full accessible name when it differs from the label.
 - \`isFocused\` comes from \`TabTrigger asChild\` and counts as selected.
 - The browser half is a real \`<a href>\`: «открыть в новой вкладке» and the context menu work without the router. The phone half is a \`Pressable\` with \`role="tab"\`.
 - Hover, press and focus are CSS states, not props: hover the item, hold it, press Tab.
@@ -36,20 +41,20 @@ What is not a prop:
   argTypes: {
     label: propDoc({
       description:
-        "The visible label: a tab uses the short form («Брони»), a sidebar item the full one.",
+        "The section name. A tab has no visible caption: the name is its `aria-label`; a side item draws it as the label.",
       type: "string",
       required: true,
       control: "text",
     }),
     secondary: propDoc({
       description:
-        "The full accessible name when the visible label is shortened, e.g. «Мои брони» or «Друзья, 2 запроса». Without it the name is the label plus the badge count.",
+        "The full accessible name, e.g. «Сообщество, 2 запроса». Without it the name is the label plus the badge count.",
       type: "string",
       control: "text",
     }),
     icon: propDoc({
       description:
-        "The section glyph, handed in by the screen (`Heart`, `Search`, …); it takes the section colour of the item.",
+        "The section glyph, handed in by the screen (`Home`, `Heart`, `Users`, `CalendarCheck`, `Settings`); it takes the section colour of the item.",
       type: "ReactNode",
       required: true,
       control: false,
@@ -61,20 +66,19 @@ What is not a prop:
     }),
     selected: propDoc({
       description:
-        "The current section: the 3 px `primary` bar, weight 600 and the `primary` colour, plus `aria-current` on the web and `selected` on a phone.",
+        "The current section: a `muted` fill and the `primary` glyph (and weight 600 for a side label), plus `aria-current` on the web and `selected` on a phone.",
       type: "boolean",
       required: true,
       defaultValue: "false",
     }),
     isFocused: propDoc({
-      description:
-        "Set by `TabTrigger asChild` on the active route; it counts as selected.",
+      description: "Set by `TabTrigger asChild` on the active route; it counts as selected.",
       type: "boolean",
       defaultValue: "false",
     }),
     variant: propDoc({
       description:
-        "`tab` — a share of the bottom bar: the glyph and a caption under it. `side` — a row of the desktop menu: the glyph, the label and the badge on the right.",
+        "`tab` — a share of the bottom bar: the glyph only, no caption. `side` — a row of the desktop menu: the glyph, the label and the badge on the right.",
       type: formatUnionType(NAV_VARIANTS),
       options: NAV_VARIANTS,
       defaultValue: "tab",
@@ -86,8 +90,7 @@ What is not a prop:
       control: "text",
     }),
     onPress: propDoc({
-      description:
-        "The press of a phone, and the callback of the web anchor; not a control.",
+      description: "The press of a phone, and the callback of the web anchor; not a control.",
       type: "(event?: unknown) => void",
       control: false,
     }),
@@ -98,14 +101,14 @@ What is not a prop:
     }),
   },
   args: {
-    label: "Друзья",
-    secondary: "Друзья, 2 запроса",
+    label: "Сообщество",
+    secondary: "Сообщество, 2 запроса",
     icon: <Users />,
     badge: 2,
     selected: false,
     isFocused: false,
     variant: "tab",
-    href: "/friends",
+    href: "/community/friends",
     testID: "nav-item",
   },
 } satisfies Meta<typeof NavItem>;
@@ -115,8 +118,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * The sandbox: switch `variant` between the bottom tab and the sidebar row — the
- * frame changes with it — and turn `label`, `badge` and `selected` in the panel.
+ * The sandbox: switch `variant` between the icon-only bottom tab and the sidebar
+ * row — the frame changes with it — and turn `badge` and `selected` in the panel.
  * The glyph stays a ready-made `Users`, and `href` keeps the item a real link.
  */
 export const Playground: Story = {
@@ -137,7 +140,7 @@ export const Playground: Story = {
   },
 };
 
-/** Incoming requests add the count pill; the full name says «Друзья, 2 запроса». */
+/** Incoming requests add the count pill; the name says «Сообщество, 2 запроса». */
 export const TabWithBadge: Story = {
   render: function TabWithBadgeStory(args) {
     return (
@@ -148,62 +151,65 @@ export const TabWithBadge: Story = {
   },
 };
 
-/** A resting tab: no bar, the label and the glyph in `muted-foreground`. */
+/** A resting tab: no fill, no caption, the glyph in `muted-foreground`. */
 export const Tab: Story = {
   tags: ["!dev"],
-  args: { badge: undefined, secondary: undefined, label: "Вишлист", icon: <Heart />, href: "/" },
+  args: {
+    badge: undefined,
+    secondary: undefined,
+    label: "Мой вишлист",
+    icon: <Heart />,
+    href: "/u/alena",
+    testID: "nav-tab",
+  },
   render: function TabStory(args) {
     return (
       <XStack width={360} maxWidth="100%" backgroundColor="$surface">
-        <NavItem {...args} variant="tab" testID="nav-tab" />
+        <NavItem {...args} variant="tab" />
       </XStack>
     );
   },
 };
 
-/** The current tab: the bar, the 600 label and the `primary` glyph. */
+/** The current tab: a `muted` fill around the glyph and the `primary` icon. */
 export const TabActive: Story = {
   tags: ["!dev"],
-  args: { badge: undefined, secondary: undefined, label: "Вишлист", icon: <Heart />, href: "/", selected: true },
+  args: {
+    badge: undefined,
+    secondary: undefined,
+    label: "Мой вишлист",
+    icon: <Heart />,
+    href: "/u/alena",
+    selected: true,
+    testID: "nav-tab-active",
+  },
   render: function TabActiveStory(args) {
     return (
       <XStack width={360} maxWidth="100%" backgroundColor="$surface">
-        <NavItem {...args} variant="tab" testID="nav-tab-active" />
+        <NavItem {...args} variant="tab" />
       </XStack>
     );
   },
 };
 
-/** Long Cyrillic copy stays on one line with an ellipsis instead of overflowing. */
-export const TabLongCyrillic: Story = {
-  tags: ["!dev"],
-  args: {
-    label: "Мои бронирования",
-    secondary: undefined,
-    badge: undefined,
-    icon: <CalendarCheck />,
-    href: "/reservations",
-  },
-  render: function TabLongCyrillicStory(args) {
-    return (
-      <XStack width={360} maxWidth="100%" backgroundColor="$surface">
-        <NavItem {...args} variant="tab" testID="nav-tab-long" />
-      </XStack>
-    );
-  },
-};
-
-/** The five sections at 360 px: equal shares, captions do not overflow. */
+/** The five sections at 360 px: equal shares, the current one filled. */
 export const TabsAt360: Story = {
   tags: ["!dev"],
   render: function TabsAt360Story() {
     return (
       <XStack width={360} maxWidth="100%" backgroundColor="$surface" borderTopWidth={1} borderColor="$border">
-        <NavItem label="Вишлист" icon={<Heart />} selected href="/" />
-        <NavItem label="Поиск" icon={<Search />} selected={false} href="/search" />
-        <NavItem label="Друзья" icon={<Users />} badge={2} selected={false} href="/friends" />
+        <NavItem label="Главная" icon={<Home />} selected href="/" />
+        <NavItem label="Мой вишлист" icon={<Heart />} selected={false} href="/u/alena" />
+        <NavItem
+          label="Сообщество"
+          secondary="Сообщество, 2 запроса"
+          icon={<Users />}
+          badge={2}
+          selected={false}
+          href="/community/friends"
+        />
         <NavItem label="Брони" icon={<CalendarCheck />} selected={false} href="/reservations" />
-        <NavItem label="Профиль" icon={<User />} selected={false} href="/profile" />
+        <NavItem label="Настройки" icon={<Settings />} selected={false} href="/settings" />
       </XStack>
     );
   },
@@ -215,7 +221,7 @@ export const Side: Story = {
   tags: ["!dev"],
   args: {
     variant: "side",
-    label: "Мои брони",
+    label: "Брони",
     secondary: undefined,
     badge: undefined,
     icon: <CalendarCheck />,
@@ -231,17 +237,17 @@ export const Side: Story = {
   },
 };
 
-/** The current sidebar item: `muted` background and the 3 px `primary` bar on the left. */
+/** The current sidebar item: `muted` fill, weight 600 and the `primary` glyph; no left strip. */
 export const SideActive: Story = {
   tags: ["!dev"],
   args: {
     variant: "side",
-    label: "Друзья",
-    secondary: "Друзья, 2 запроса",
+    label: "Сообщество",
+    secondary: "Сообщество, 2 запроса",
     icon: <Users />,
     badge: 2,
     selected: true,
-    href: "/friends",
+    href: "/community/friends",
   },
   render: function SideActiveStory(args) {
     return (

@@ -1,18 +1,22 @@
 // @vitest-environment happy-dom
 import type { Me, MyProfile, PersonalDate } from "@gift-list/contracts";
-import { act, cloneElement, type ReactElement } from "react";
+import { act, cloneElement, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthProvider } from "@/session/auth-context";
+import { MyDatesSection } from "@/profile/my-dates";
+import { AboutSection, PersonalDetails, useMyProfileFields } from "@/profile/personal-data";
+import { AuthProvider, useAuth } from "@/session/auth-context";
 import { controls, dialogElement, settle, typeInto } from "@/test/dom";
-import MyProfileScreen from "../../app/(app)/(tabs)/profile";
+import { ToastHost } from "@/ui/toast";
 
 /**
- * «Профиль» (CLE-129, D-59): the tab is a data screen now — avatar, name, nick
- * and email, each editable field with its own save, then «О себе» (birthday,
- * gender, country, «Обо мне» and the friends switch, T8.3), then the menu of the
- * own public profile, the settings, the support link and «Выйти». The nick form
- * moved here from «Настройки»; the email change comes with T9.
+ * «Личные данные» and «Мои даты»: the shared blocks of `/settings/personal` and
+ * `/settings/dates` (CLE-129, D-58, D-59; addresses by D-72 and Story 6.9). The
+ * old `/profile` tab is a redirect now, so the field rules mount the blocks
+ * themselves: name, nick and email each with their own save, «О себе» (birthday,
+ * gender, country, «Обо мне» and the friends switch, T8.3) and the personal
+ * dates. The page around them — gate, title, `?emailChanged=1`, deletion — is
+ * `settings-personal-screen.test.tsx`; the hub is `settings-screen.test.tsx`.
  */
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 const account = vi.hoisted(() => ({
@@ -37,23 +41,12 @@ const navigation = vi.hoisted(() => ({
   setParams: vi.fn(),
 }));
 const route = vi.hoisted(() => ({ params: {} as Record<string, string> }));
-/** A JS width a test hands the profile instead of the one `clientWidth` reports. */
-const dimensions = vi.hoisted(() => ({ width: null as number | null }));
 
 vi.mock("@/api/client", () => api);
 vi.mock("@/api/me", () => account);
 vi.mock("@/api/personal-dates", () => datesApi);
 vi.mock("@/platform/session-token", () => store);
 vi.mock("@/session/device-time-zone", () => zone);
-vi.mock("react-native", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("react-native")>();
-  // Only a test that sets `dimensions.width` changes what the hook returns.
-  function useWindowDimensions() {
-    const size = actual.useWindowDimensions();
-    return dimensions.width === null ? size : { ...size, width: dimensions.width };
-  }
-  return { ...actual, useWindowDimensions };
-});
 // The delete confirmation draws its close cross with `expo-symbols`, which loads
 // a symbol font at runtime; the icon is decorative here.
 vi.mock("expo-symbols", async () => {
@@ -285,13 +278,6 @@ function button(label: string): HTMLElement | undefined {
   return controls(container).find((node) => (node.textContent ?? "").includes(label));
 }
 
-/** A link by its visible text: «Написать в техподдержку» is a `SupportLink`, not a button. */
-function link(label: string): HTMLElement | undefined {
-  return Array.from(container.querySelectorAll<HTMLElement>('[role="link"]')).find(
-    (node) => (node.textContent ?? "").trim() === label,
-  );
-}
-
 async function press(label: string) {
   const target = button(label);
   expect(target, `кнопка «${label}»`).toBeDefined();
@@ -311,11 +297,52 @@ async function pressLabel(label: string) {
   await settle(10);
 }
 
+/**
+ * The two pages' shared blocks in one tree: the field rules do not depend on the
+ * page chrome, and «Мои даты» still needs its CRUD rules after the old profile
+ * tab left. `settings-personal-screen.test.tsx` mounts the real page.
+ */
+function PersonalFieldsHarness() {
+  const auth = useAuth();
+  const [toast, setToast] = useState<{ message: string; tone: "info" | "error" } | null>(null);
+  const profileData = useMyProfileFields(expireSession);
+
+  function showToast(message: string, tone: "info" | "error") {
+    setToast({ message, tone });
+  }
+
+  function dismissToast() {
+    setToast(null);
+  }
+
+  async function expireSession() {
+    await auth.signOut();
+  }
+
+  if (auth.state.status !== "ready") return null;
+
+  return (
+    <>
+      <PersonalDetails user={auth.state.user} onToast={showToast} onExpired={expireSession} />
+      <AboutSection
+        status={profileData.status}
+        fields={profileData.fields}
+        onRetry={profileData.retry}
+        onSaved={profileData.accept}
+        onToast={showToast}
+        onExpired={expireSession}
+      />
+      <MyDatesSection onToast={showToast} onExpired={expireSession} />
+      {toast ? <ToastHost message={toast.message} tone={toast.tone} onDismiss={dismissToast} /> : null}
+    </>
+  );
+}
+
 async function mount() {
   await act(async () => {
     root.render(
       <AuthProvider>
-        <MyProfileScreen />
+        <PersonalFieldsHarness />
       </AuthProvider>,
     );
   });
@@ -325,7 +352,6 @@ async function mount() {
 beforeEach(() => {
   vi.clearAllMocks();
   route.params = {};
-  dimensions.width = null;
   window.localStorage.clear();
   zone.deviceTimeZone.mockReturnValue("Europe/Minsk");
   account.getMyProfile.mockResolvedValue({ ok: true, data: profile });
@@ -347,65 +373,10 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-describe("профиль: гейт сессии", () => {
-  it("пока сессия неизвестна, показывает экран загрузки и никуда не уводит", async () => {
-    api.apiRequest.mockReturnValue(new Promise(() => {}));
-    await mount();
-
-    expect(navigation.replace).not.toHaveBeenCalled();
-    expect(container.querySelector('[data-testid="session-loading"]')).not.toBeNull();
-  });
-
-  it("аноним с /profile уходит на вход с возвратом в «Профиль»", async () => {
-    respond({ ok: false, code: "UNAUTHENTICATED", message: "" });
-    await mount();
-
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/profile" },
-    });
-    expect(text()).not.toContain("Мой профиль");
-  });
-
-  it("выход с уже погашенной сессией всё равно открывает вход", async () => {
+describe("личные данные: блок", () => {
+  it("аватар-инициалы, имя, @ник и email — в одном блоке", async () => {
     respond({ ok: true, data: user });
     await mount();
-
-    api.apiRequest.mockImplementation((path: string) =>
-      Promise.resolve(
-        path === "/api/v1/me"
-          ? { ok: true, data: user }
-          : path === "/api/v1/session"
-            ? { ok: false, code: "UNAUTHENTICATED", message: "" }
-            : { ok: true, data: { signedOut: true } },
-      ),
-    );
-    await press("Выйти");
-
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/profile" },
-    });
-  });
-
-  it("обрыв сети при проверке сессии — экран ошибки с «Повторить»", async () => {
-    respond({ ok: false, network: true });
-    await mount();
-
-    expect(navigation.replace).not.toHaveBeenCalled();
-    expect(container.querySelector('[data-testid="session-error"]')).not.toBeNull();
-    expect(text()).toContain("Нет связи с сервером");
-    expect(text()).toContain("Повторить");
-  });
-});
-
-describe("профиль: мои данные", () => {
-  it("аватар-инициалы, имя, @ник, email и меню — в одном экране", async () => {
-    respond({ ok: true, data: user });
-    await mount();
-
-    const heading = container.querySelector('[role="heading"][aria-level="1"]');
-    expect(heading?.textContent).toBe("Профиль");
 
     const avatar = container.querySelector('[data-testid="profile-avatar"]');
     expect(avatar).not.toBeNull();
@@ -418,11 +389,6 @@ describe("профиль: мои данные", () => {
     expect(container.querySelector('[data-testid="profile-email"]')?.textContent).toBe(
       "a@b.test",
     );
-
-    expect(button("Мой профиль")).toBeDefined();
-    expect(button("Настройки")).toBeDefined();
-    expect(link("Написать в техподдержку")).toBeDefined();
-    expect(button("Выйти")).toBeDefined();
   });
 
   it("показывает имя и ник из /me в полях с подписями", async () => {
@@ -438,17 +404,6 @@ describe("профиль: мои данные", () => {
     expect(
       controls(container).filter((node) => node.getAttribute("aria-label") === "Сохранить ник"),
     ).toHaveLength(1);
-  });
-
-  it("«Подборки» есть в меню (Story 10.1), уведомлений нет", async () => {
-    respond({ ok: true, data: user });
-    await mount();
-
-    expect(text()).toContain("Подборки");
-    expect(text()).not.toContain("Уведомлен");
-
-    await press("Подборки");
-    expect(navigation.push).toHaveBeenCalledWith("/collections");
   });
 });
 
@@ -506,7 +461,7 @@ describe("профиль: имя", () => {
     expect(field("Имя").value).toBe("Анна");
   });
 
-  it("401: сессия закончилась, вход с возвратом в «Профиль»", async () => {
+  it("401: сессия закончилась, токен очищен", async () => {
     respond({ ok: true, data: user });
     account.updateName.mockResolvedValue({
       ok: false,
@@ -519,10 +474,6 @@ describe("профиль: имя", () => {
     await pressLabel("Сохранить имя");
 
     expect(store.clearSessionToken).toHaveBeenCalled();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/profile", reason: "session_expired" },
-    });
   });
 });
 
@@ -794,7 +745,7 @@ describe("профиль: смена email", () => {
     expect(text()).not.toContain("Мы отправили письмо на");
   });
 
-  it("401 при отправке гасит сессию и ведёт на вход", async () => {
+  it("401 при отправке гасит сессию", async () => {
     respond({ ok: true, data: user });
     account.requestEmailChange.mockResolvedValue({
       ok: false,
@@ -808,67 +759,6 @@ describe("профиль: смена email", () => {
     await press("Отправить письмо");
 
     expect(store.clearSessionToken).toHaveBeenCalled();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/profile", reason: "session_expired" },
-    });
-  });
-
-  it("возврат с ?emailChanged=1: тост, новый адрес из /me и очищенный запрос", async () => {
-    route.params = { emailChanged: "1" };
-    const changed = { ...user, email: "new@example.com" };
-    let sessionReads = 0;
-    api.apiRequest.mockImplementation((path: string) => {
-      if (path === "/api/v1/me") {
-        sessionReads += 1;
-        return Promise.resolve({ ok: true, data: sessionReads === 1 ? user : changed });
-      }
-      return Promise.resolve({ ok: true, data: { signedOut: true } });
-    });
-    await mount();
-    await settle(20);
-
-    expect(navigation.setParams).toHaveBeenCalledWith({
-      emailChanged: undefined,
-      error: undefined,
-    });
-    expect(sessionReads).toBe(2);
-    expect(text()).toContain("Адрес изменён.");
-    expect(container.querySelector('[data-testid="profile-email"]')?.textContent).toBe(
-      "new@example.com",
-    );
-  });
-
-  it("возврат с просроченной ссылкой: понятный текст и очищенный запрос", async () => {
-    route.params = { error: "TOKEN_EXPIRED" };
-    respond({ ok: true, data: user });
-    await mount();
-    await settle(20);
-
-    expect(text()).toContain("Ссылка устарела. Запросите новое письмо.");
-    expect(navigation.setParams).toHaveBeenCalledWith({
-      emailChanged: undefined,
-      error: undefined,
-    });
-  });
-
-  it("просроченная ссылка приходит вместе с флагом успеха: ошибка важнее", async () => {
-    route.params = { emailChanged: "1", error: "TOKEN_EXPIRED" };
-    respond({ ok: true, data: user });
-    await mount();
-    await settle(20);
-
-    expect(text()).toContain("Ссылка устарела. Запросите новое письмо.");
-    expect(text()).not.toContain("Адрес изменён.");
-  });
-
-  it("неизвестный код ссылки: общий понятный текст", async () => {
-    route.params = { error: "SOMETHING_NEW" };
-    respond({ ok: true, data: user });
-    await mount();
-    await settle(20);
-
-    expect(text()).toContain("Не получилось подтвердить адрес. Запросите новое письмо.");
   });
 });
 
@@ -1018,7 +908,7 @@ describe("профиль: «О себе»", () => {
     expect(area("Обо мне")).toBeDefined();
   });
 
-  it("401 при загрузке «О себе» гасит сессию и ведёт на вход", async () => {
+  it("401 при загрузке «О себе» гасит сессию", async () => {
     respond({ ok: true, data: user });
     account.getMyProfile.mockResolvedValue({
       ok: false,
@@ -1029,10 +919,6 @@ describe("профиль: «О себе»", () => {
     await settle(20);
 
     expect(store.clearSessionToken).toHaveBeenCalled();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/profile", reason: "session_expired" },
-    });
   });
 });
 
@@ -1240,124 +1126,8 @@ describe("профиль: мои даты", () => {
   });
 });
 
-describe("профиль: подсказка установки", () => {
-  /** UX-DR11: below wide the browser hint is a card at the top of «Профиль». */
-  it("на узком окне рисует подсказку вверху экрана", async () => {
-    dimensions.width = 360;
-    respond({ ok: true, data: user });
-    vi.stubEnv("EXPO_PUBLIC_ANDROID_STORE_URL", "https://play.google.com/store/apps/details?id=app.giftlist.mobile");
-    vi.stubEnv("EXPO_PUBLIC_IOS_STORE_URL", "");
-    vi.stubEnv("EXPO_PUBLIC_IOS_APP_PUBLISHED", "");
-    await mount();
-
-    const hint = container.querySelector<HTMLElement>('[data-testid="install-hint"]');
-    expect(hint).not.toBeNull();
-    expect(hint?.textContent).toContain("Установите приложение: поиск друзей по контактам");
-    const heading = container.querySelector<HTMLElement>('[role="heading"][aria-level="1"]');
-    expect(heading).not.toBeNull();
-    expect(
-      (heading as HTMLElement).compareDocumentPosition(hint as HTMLElement) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).not.toBe(0);
-  });
-
-  /** On wide the one place of the hint is the right column of a root screen. */
-  it("на wide в «Профиле» подсказки нет", async () => {
-    dimensions.width = 1440;
-    respond({ ok: true, data: user });
-    vi.stubEnv("EXPO_PUBLIC_ANDROID_STORE_URL", "");
-    vi.stubEnv("EXPO_PUBLIC_IOS_STORE_URL", "");
-    vi.stubEnv("EXPO_PUBLIC_IOS_APP_PUBLISHED", "");
-    await mount();
-
-    expect(container.querySelector('[data-testid="install-hint"]')).toBeNull();
-    expect(text()).not.toContain("Установите приложение");
-  });
-});
-
-describe("профиль: меню", () => {
-  it("«Мой профиль» подписан «Как меня видят другие» и открывает /u/{nick}", async () => {
-    respond({ ok: true, data: user });
-    await mount();
-
-    expect(text()).toContain("Как меня видят другие");
-    await press("Мой профиль");
-    expect(navigation.push).toHaveBeenCalledWith({
-      pathname: "/u/[nick]",
-      params: { nick: "anya" },
-    });
-  });
-
-  it("«Настройки» открывают /settings", async () => {
-    respond({ ok: true, data: user });
-    await mount();
-
-    await press("Настройки");
-    expect(navigation.push).toHaveBeenCalledWith("/settings");
-  });
-});
-
-describe("профиль: выход", () => {
-  it("«Выйти» гасит сессию и открывает вход с возвратом в «Профиль»", async () => {
-    respond({ ok: true, data: user });
-    await mount();
-
-    api.apiRequest.mockImplementation((path: string) =>
-      Promise.resolve(
-        path === "/api/v1/me"
-          ? { ok: true, data: user }
-          : path === "/api/v1/session"
-            ? { ok: true, data: { signedOut: true } }
-            : { ok: true, data: { signedOut: true } },
-      ),
-    );
-    await press("Выйти");
-
-    expect(api.apiRequest).toHaveBeenCalledWith("/api/v1/session", { method: "DELETE" });
-    expect(store.clearSessionToken).toHaveBeenCalled();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/profile" },
-    });
-  });
-
-  it("обрыв сети при выходе оставляет человека в «Профиле» и показывает toast", async () => {
-    respond({ ok: true, data: user });
-    await mount();
-
-    api.apiRequest.mockImplementation((path: string) =>
-      Promise.resolve(
-        path === "/api/v1/me"
-          ? { ok: true, data: user }
-          : path === "/api/v1/session"
-            ? { ok: false, network: true }
-            : { ok: true, data: { signedOut: true } },
-      ),
-    );
-    await press("Выйти");
-
-    expect(store.clearSessionToken).not.toHaveBeenCalled();
-    expect(navigation.replace).not.toHaveBeenCalled();
-    expect(text()).toContain("Профиль");
-    expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
-  });
-
-  it("ограничение частоты выхода оставляет человека в «Профиле» и показывает ответ сервера", async function rateLimitedSignOut() {
-    respond({ ok: true, data: user });
-    await mount();
-    api.apiRequest.mockResolvedValueOnce({ ok: false, code: "RATE_LIMITED", message: "" });
-
-    await press("Выйти");
-
-    expect(api.apiRequest).toHaveBeenCalledWith("/api/v1/session", { method: "DELETE" });
-    expect(store.clearSessionToken).not.toHaveBeenCalled();
-    expect(navigation.replace).not.toHaveBeenCalled();
-    expect(button("Выйти")).toBeDefined();
-    expect(text()).toContain("Слишком много попыток.");
-    expect(text()).not.toContain("Нет соединения. Попробуйте ещё раз.");
-  });
-
-  it("на 360 px поля и выход остаются на месте", async () => {
+describe("личные данные: 360 px", () => {
+  it("поля остаются на месте", async () => {
     Object.defineProperty(document.documentElement, "clientWidth", {
       configurable: true,
       value: 360,
@@ -1367,6 +1137,6 @@ describe("профиль: выход", () => {
     await mount();
 
     expect(field("Имя").value).toBe("Аня");
-    expect(button("Выйти")).toBeDefined();
+    expect(field("Ник").value).toBe("anya");
   });
 });

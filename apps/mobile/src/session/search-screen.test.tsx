@@ -4,7 +4,7 @@ import { act, cloneElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/session/auth-context";
-import SearchScreen from "../../app/(app)/(tabs)/search";
+import SearchScreen from "../../app/(app)/community/search";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 const search = vi.hoisted(() => ({ searchUsers: vi.fn() }));
@@ -17,7 +17,7 @@ const navigation = vi.hoisted(() => ({
   back: vi.fn(),
   canGoBack: vi.fn(),
 }));
-/** The route params of the mounted screen: `/friends` links here with `?q=`. */
+/** The route params of the mounted screen: `/community/friends` links here with `?q=`. */
 const route = vi.hoisted(() => ({ params: {} as { q?: string | string[] } }));
 const links = vi.hoisted(function createLinks() {
   return { pressed: [] as string[] };
@@ -82,7 +82,7 @@ vi.mock("use-intl", async () => {
 vi.mock("expo-router", () => ({
   router: navigation,
   Stack: { Screen: () => null },
-  // No `q` by default: a plain entry to `/search` starts with an empty field.
+  // No `q` by default: a plain entry to `/community/search` starts with an empty field.
   useLocalSearchParams: () => route.params,
   // An honest `asChild`: the router's Link puts `href` and `onPress` onto its
   // only child and draws nothing of its own (a second element would give two
@@ -264,7 +264,7 @@ describe("поиск: гейт сессии", () => {
 
     expect(navigation.replace).toHaveBeenCalledWith({
       pathname: "/login",
-      params: { next: "/search" },
+      params: { next: "/community/search" },
     });
   });
 
@@ -506,15 +506,15 @@ describe("поиск: debounce и выдача", () => {
     expect(store.clearSessionToken).toHaveBeenCalled();
     expect(navigation.replace).toHaveBeenCalledWith({
       pathname: "/login",
-      params: { next: "/search", reason: "session_expired" },
+      params: { next: "/community/search", reason: "session_expired" },
     });
   });
 });
 
 /**
- * Story 4.3.3 / CLE-72: `/friends` sends its zero-result text to `/search` as
- * `?q=`. The field opens with that text and the usual 300 ms pause runs the
- * search; a plain entry stays «до ввода».
+ * Story 4.3.3 / CLE-72: `/community/friends` sends its zero-result text to
+ * `/community/search` as `?q=`. The field opens with that text and the usual
+ * 300 ms pause runs the search; a plain entry stays «до ввода».
  */
 describe("поиск: запрос из «Искать среди всех пользователей» (Story 4.3.3)", () => {
   it("q подставляется в поле сразу и уходит в searchUsers после debounce", async () => {

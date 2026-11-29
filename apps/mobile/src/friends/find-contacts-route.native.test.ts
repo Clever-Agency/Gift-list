@@ -7,6 +7,6 @@ import { findContactsRoute } from "./find-contacts-route.native";
  */
 describe("find-contacts route (phone)", () => {
   it("keeps the current search shortcut", () => {
-    expect(findContactsRoute()).toBe("/search");
+    expect(findContactsRoute()).toBe("/community/search");
   });
 });

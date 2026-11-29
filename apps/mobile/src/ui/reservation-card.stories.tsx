@@ -4,14 +4,14 @@ import { YStack } from "@gift-list/ui";
 import { ReservationCard, type ReservationCardProps } from "./reservation-card";
 
 /**
- * Карточка брони держателя (Story 5.5/5.9, D-56, D-84, `DESIGN.md` → ReservationCard):
+ * Карточка брони держателя (Story 5.5/5.9, D-56, D-80, D-84, `DESIGN.md` → ReservationCard):
  * та же v8-карточка желания — фото или заглушка 4:5, поверх фото вместо тегов
  * чип-дата «до DD.MM.YYYY», — название и описание по две строки, цена, подпись
  * этапа («Срок истёк», «Подарено») и чип «Куплено». Под карточкой — «для @ник»
- * ссылкой, затем действия. Поверх фото — сердечко в форму с предзаполнением
- * (D-75); оно есть только пока желание доступно (`canOpenGift`). Ссылка на деталь
- * и цена — тоже только при `canOpenGift`; в `GIVEN` и после Срока продления нет
- * (CLE-124/S9b-3).
+ * ссылкой и одно видимое действие «Снять бронь» рядом с ⋮; «Купил», «Подарил»,
+ * «Продлить до…» и переключатель видимости живут в меню (правило 3). Поверх фото —
+ * сердечко в форму с предзаполнением (D-75); оно есть только пока желание доступно
+ * (`canOpenGift`). Ссылка на деталь и цена — тоже только при `canOpenGift`.
  */
 const meta = {
   title: "App/ReservationCard",
@@ -58,15 +58,11 @@ function sample(overrides: Partial<ReservationCardData> = {}): ReservationCardDa
 /** The props every story shares; each story changes the card or one state. */
 const base = {
   card: sample(),
-  timeZone: "Europe/Minsk",
   // Колонка сетки на телефоне 360 px: две карточки и gap.
   width: 164,
   onOpenGift: noop,
   onMenu: noop,
-  onExtend: noop,
-  onGiven: noop,
-  onBoughtChange: noop,
-  onVisibilityChange: noop,
+  onRelease: noop,
 } satisfies ReservationCardProps;
 
 /** `ACTIVE`: чип-дата «до DD.MM.YYYY» на фото; нормальный этап не подписан. */
@@ -97,7 +93,7 @@ export const WithPhoto: Story = {
   },
 };
 
-/** `AWAITING_GIVER`: «Срок истёк», «Подарил» и «Снять бронь» остаются, продления нет. */
+/** `AWAITING_GIVER`: «Срок истёк», «Снять бронь» и ⋮ остаются (меню без продления). */
 export const AwaitingGiver: Story = {
   tags: ["!dev"],
   args: { ...base, card: sample({ phase: "AWAITING_GIVER" }) },
@@ -108,22 +104,16 @@ export const AwaitingOwner: Story = {
   args: { ...base, card: sample({ phase: "AWAITING_OWNER" }) },
 };
 
-/** `GIVEN`: «Подарено»; «Подарил» и «Продлить до…» не предлагаются (Story 5.7). */
+/** `GIVEN`: «Подарено»; «Подарил» и продления в меню нет (Story 5.7). */
 export const Given: Story = {
   tags: ["!dev"],
   args: { ...base, card: sample({ phase: "GIVEN" }) },
 };
 
-/** Флаг «Купил»: чип «Куплено» и включённый переключатель. */
+/** Флаг «Купил»: чип «Куплено»; пункта «Купил» в меню больше нет (D-80). */
 export const Bought: Story = {
   tags: ["!dev"],
   args: { ...base, card: sample({ bought: true }) },
-};
-
-/** Переключатель «Показывать другим гостям, что дарю я» выключен. */
-export const VisibilityOff: Story = {
-  tags: ["!dev"],
-  args: { ...base, card: sample({ holderVisibleToOthers: false }) },
 };
 
 /** `canOpenGift = false`: карточки-кнопки и цены нет, действия на месте (A-14, D-64.7). */

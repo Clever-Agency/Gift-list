@@ -84,16 +84,12 @@ const ready = {
 
 const base = {
   state: ready,
-  timeZone: "Europe/Minsk",
   busyIds: new Set<string>(),
   onRetry: noop,
   onBack: noop,
   onOpenGift: noop,
   onMenu: noop,
-  onExtend: noop,
-  onGiven: noop,
-  onBoughtChange: noop,
-  onVisibilityChange: noop,
+  onRelease: noop,
 } satisfies ReservationsScreenProps;
 
 /** Сетка: две колонки на 360 px, четыре карточки с ценой, «Куплено» и без ссылки. */

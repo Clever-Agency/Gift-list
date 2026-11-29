@@ -409,8 +409,11 @@
     "ownerPrefix": "для",
     "due": "до {date}",
     "bought": "Купил",
+    "boughtConfirm": "Купил «{title}»?",
     "boughtChip": "Куплено",
     "given": "Подарил",
+    "givenConfirm": "Подарил «{title}»?",
+    "cancel": "Отмена",
     "dueNote": "Если не продлить, бронь снимется через 7 дней после этой даты",
     "visibility": {
       "others": "Показывать другим гостям, что дарю я"

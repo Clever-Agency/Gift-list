@@ -6,6 +6,10 @@ import { GiftCardMenu } from "./gift-card-menu";
  * в нём «Отметить полученным», у закрытого — «Вернуть в открытые · ещё N мин»
  * (только пока окно открыто), «Хочу ещё такой» и «Удалить». Слой — тот же
  * `Dialog`, что у меню архива; кнопки идут в один столбец, «Удалить» коралловое.
+ *
+ * Story 5.9: то же меню у брони — «Купил», «Подарил», «Продлить до…» и
+ * переключатель-пункт «Показывать другим гостям, что дарю я» (D-80). Пункт-действие
+ * отдаётся экрану, переключатель меняет значение на месте и меню не закрывает.
  */
 const meta = {
   title: "App/GiftCardMenu",
@@ -59,6 +63,25 @@ export const ClosedWishExpired: Story = {
     actions: [
       { key: "copy", label: "Хочу ещё такой", onPress: noop },
       { key: "delete", label: "Удалить", destructive: true, onPress: noop },
+    ],
+  },
+};
+
+/** Меню брони (Story 5.9): действия в ⋮, видимость — переключателем-пунктом. */
+export const ReservationMenu: Story = {
+  args: {
+    title: "Плед из шерсти мериноса",
+    actions: [
+      { key: "bought", label: "Купил", onPress: noop },
+      { key: "given", label: "Подарил", onPress: noop },
+      { key: "extend", label: "Продлить до…", onPress: noop },
+      {
+        key: "visibility",
+        kind: "switch",
+        label: "Показывать другим гостям, что дарю я",
+        checked: true,
+        onChange: noop,
+      },
     ],
   },
 };

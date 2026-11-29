@@ -8,7 +8,6 @@ import {
   HeartButton,
   joinCardName,
   Pressable,
-  Switch,
   TagChip,
   Text,
   WishCard,
@@ -21,49 +20,45 @@ import { Platform } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
 import { pressLink } from "@/navigation/link-press";
 import { NavLink } from "@/ui/nav-link";
-import { canExtendReservation } from "@/ui/reservation-extend-dialog";
-import {
-  ReservationVisibility,
-  type ReservationVisibilityValues,
-} from "@/ui/reservation-visibility";
 
 export type ReservationCardProps = {
   card: ReservationCardData;
   /** A request of this card is in flight: every control of the card is blocked. */
   busy?: boolean;
-  /** The holder's zone: the deadline day (`dueAt`) and «срок прошёл» are counted there. */
-  timeZone?: string;
   /** Opens the wish detail; the card only makes a link of it when `canOpenGift`. */
   onOpenGift?: () => void;
   /** Opens the ⋮ menu of the screen; without it the card has no menu button. */
   onMenu?: () => void;
   /**
-   * «Продлить до…»; absent in `GIVEN` and once the deadline day has passed, where
-   * the server answers `RESERVATION_DUE_PASSED` (D-12, CLE-124/S9b-3).
+   * «Снять бронь» — единственное видимое действие карточки (Story 5.2/5.9, D-84
+   * п. 15). Все остальные действия брони живут в ⋮; подтверждение снятия и запрос
+   * принадлежат экрану.
    */
-  onExtend?: () => void;
-  /** «Подарил» (Story 5.7): absent in `GIVEN`, where the stage already says «Подарено». */
-  onGiven?: () => void;
-  onBoughtChange: (value: boolean) => void;
-  onVisibilityChange: (next: ReservationVisibilityValues) => void;
+  onRelease?: () => void;
   /** The ⋮, so the screen's menu can return focus to it. */
   menuRef?: (node: FocusTarget | null) => void;
   /** Whether this card's ⋮ menu is open: the trigger then reports `aria-expanded`. */
   menuExpanded?: boolean;
-  /** «Продлить до…», so the screen's dialog can return focus to it. */
-  extendRef?: (node: FocusTarget | null) => void;
+  /** «Снять бронь», so the screen's confirm can return focus to it. */
+  releaseRef?: (node: FocusTarget | null) => void;
   /** The card width: the grid passes the column in pixels or the cell (`"100%"`). */
   width?: number | string;
   testID?: string;
 };
 
 /**
- * Карточка одной брони держателя (Story 5.5, Story 5.9, D-56, D-84, `DESIGN.md` →
- * ReservationCard, `EXPERIENCE.md` → «Подписи брони»): та же v8-карточка желания
- * (`WishCard`) — фото или заглушка 4:5, поверх фото вместо тегов чип-дата
- * «до DD.MM.YYYY», название и описание по две строки, цена, подпись этапа
- * («Срок истёк», «Подарено») и чип «Куплено». Под карточкой — «для @ник» владельца
- * и действия брони.
+ * Карточка одной брони держателя (Story 5.5, Story 5.9, D-56, D-80, D-84,
+ * `DESIGN.md` → ReservationCard, `EXPERIENCE.md` → «Подписи брони»): та же
+ * v8-карточка желания (`WishCard`) — фото или заглушка 4:5, поверх фото вместо
+ * тегов чип-дата «до DD.MM.YYYY», название и описание по две строки, цена,
+ * подпись этапа («Срок истёк», «Подарено») и чип «Куплено». Под карточкой —
+ * «для @{ник}» владельца и одно видимое действие «Снять бронь» рядом с ⋮.
+ *
+ * «Купил», «Подарил», «Продлить до…» и переключатель «Показывать другим гостям,
+ * что дарю я» — второстепенные действия, поэтому они живут в меню ⋮
+ * (`docs/ui-rules.md` → правило 3): у карточки одно видимое действие, остальные за
+ * иконкой. Карточка их не рисует и не запоминает: меню открывает и наполняет
+ * экран, он же держит запросы и подтверждения необратимых «Купил»/«Подарил».
  *
  * «Для @ника» — ссылка на `/u/{ник}` (CLE-129, T4.4, D-84 п. 15), поэтому строка
  * владельца живёт в `reservation`, соседом кнопки карточки: ссылка внутри ссылки
@@ -84,16 +79,12 @@ export type ReservationCardProps = {
 export function ReservationCard({
   card,
   busy,
-  timeZone = "UTC",
   onOpenGift,
   onMenu,
-  onExtend,
-  onGiven,
-  onBoughtChange,
-  onVisibilityChange,
+  onRelease,
   menuRef,
   menuExpanded,
-  extendRef,
+  releaseRef,
   width,
   testID,
 }: ReservationCardProps) {
@@ -109,11 +100,6 @@ export function ReservationCard({
   // «Подарено» say something a holder cannot see from the date chip alone.
   const stage = card.phase === "ACTIVE" ? null : tPhase(card.phase);
   const open = card.canOpenGift ? onOpenGift : undefined;
-  // `GIVEN` and a passed deadline offer no extension (D-12, CLE-124/S9b-3): the
-  // server refuses it with `RESERVATION_DUE_PASSED`, so the button is not drawn.
-  const extend = canExtendReservation(card, timeZone) ? onExtend : undefined;
-  // The stage already reads «Подарено», so «Подарил» is not repeated there.
-  const given = card.phase === "GIVEN" ? undefined : onGiven;
   // D-64.7: current price, none while the wish is unreachable or has no price.
   const price =
     card.canOpenGift && card.priceAmount !== null && card.priceCurrency !== null
@@ -203,44 +189,18 @@ export function ReservationCard({
     </Pressable>
   ) : undefined;
 
-  const footer = (
-    <YStack gap="$2">
-      <Switch
-        label={t("bought")}
-        checked={card.bought}
-        disabled={busy}
-        onChange={onBoughtChange}
-        testID={testID ? `${testID}-bought` : undefined}
-      />
-      {extend ? (
-        <Button
-          ref={extendRef as never}
-          variant="outline"
-          label={t("extend")}
-          onPress={extend}
-          disabled={busy}
-          testID={testID ? `${testID}-extend` : undefined}
-        />
-      ) : null}
-      {given ? (
-        <Button
-          variant="secondary"
-          label={t("given")}
-          onPress={given}
-          disabled={busy}
-          testID={testID ? `${testID}-given` : undefined}
-        />
-      ) : null}
-      <ReservationVisibility
-        values={{
-          holderVisibleToOthers: card.holderVisibleToOthers,
-        }}
-        busy={busy}
-        onChange={onVisibilityChange}
-        testID={testID ? `${testID}-visibility` : undefined}
-      />
-    </YStack>
-  );
+  // D-84 п. 15 / правило 3: «Снять бронь» — одно видимое действие карточки. Это не
+  // удаление, поэтому кнопка обычная (`outline`), а не коралловая.
+  const footer = onRelease ? (
+    <Button
+      ref={releaseRef as never}
+      variant="outline"
+      label={t("release")}
+      onPress={onRelease}
+      disabled={busy}
+      testID={testID ? `${testID}-release` : undefined}
+    />
+  ) : undefined;
 
   return (
     // The cell itself is the list item: the heart is its sibling next to the card

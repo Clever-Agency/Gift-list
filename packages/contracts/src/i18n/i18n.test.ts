@@ -475,6 +475,10 @@ describe("reservation copy", () => {
     expect(reservations.due).toBe("до {date}");
     expect(reservations.bought).toBe("Купил");
     expect(reservations.boughtChip).toBe("Куплено");
+    // Story 5.9 (D-80): «Купил» и «Подарил» спрашивают первыми, «Отмена» — кнопка окна.
+    expect(reservations.boughtConfirm).toBe("Купил «{title}»?");
+    expect(reservations.givenConfirm).toBe("Подарил «{title}»?");
+    expect(reservations.cancel).toBe("Отмена");
 
     // D-57: one switch, no disclosure — «Кто видит, что это я» is gone.
     expect(reservations.visibility.others).toBe("Показывать другим гостям, что дарю я");
@@ -508,6 +512,12 @@ describe("reservation copy", () => {
     );
     expect(reservations.extendCaption.replace("{max}", "20.12.2026")).toBe(
       "Не позже 20.12.2026",
+    );
+    expect(reservations.boughtConfirm.replace("{title}", "Наушники")).toBe(
+      "Купил «Наушники»?",
+    );
+    expect(reservations.givenConfirm.replace("{title}", "Наушники")).toBe(
+      "Подарил «Наушники»?",
     );
   });
 

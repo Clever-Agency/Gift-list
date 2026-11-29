@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { click, dialogElement, controls } from "@/test/dom";
 import { declarationsFor } from "@/test/tamagui-css";
-import { GiftCardMenu, type GiftCardMenuAction } from "@/ui/gift-card-menu";
+import { GiftCardMenu, type GiftCardMenuAction, type GiftCardMenuItem } from "@/ui/gift-card-menu";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -32,16 +32,16 @@ async function render({
     action("undo", "Вернуть в открытые · ещё 5 мин"),
     action("copy", "Хочу ещё такой"),
     { ...action("delete", "Удалить"), destructive: true },
-  ] as GiftCardMenuAction[],
+  ] as GiftCardMenuItem[],
   onClose = function noop() {},
   onClosed,
   onSelect = function noop() {},
 }: {
   open?: boolean;
-  actions?: GiftCardMenuAction[];
+  actions?: GiftCardMenuItem[];
   onClose?: () => void;
   onClosed?: () => void;
-  onSelect?: (action: GiftCardMenuAction) => void;
+  onSelect?: (action: { key: string }) => void;
 } = {}) {
   await act(async () => {
     host.render(
@@ -138,5 +138,53 @@ describe("GiftCardMenu: меню ⋯ карточки", () => {
     expect(item("Хочу ещё такой")).toBeDefined();
     expect(item("Удалить")).toBeDefined();
     expect(item("Вернуть в открытые · ещё 5 мин")).toBeUndefined();
+  });
+
+  /**
+   * Story 5.9 (D-84 п. 15): «Показывать другим гостям, что дарю я» — переключатель
+   * прямо в меню. Он меняет значение на месте и меню не закрывает: это настройка,
+   * а не действие.
+   */
+  it("переключатель-пункт меняет значение на месте и не закрывает меню", async () => {
+    const onChange = vi.fn();
+    const onSelect = vi.fn();
+    await render({
+      actions: [
+        action("bought", "Купил"),
+        {
+          key: "visibility",
+          kind: "switch",
+          label: "Показывать другим гостям, что дарю я",
+          checked: true,
+          onChange,
+        },
+      ],
+      onSelect,
+    });
+
+    const toggle = document.querySelector<HTMLElement>(
+      '[aria-label="Показывать другим гостям, что дарю я"]',
+    );
+    expect(toggle?.getAttribute("role")).toBe("switch");
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+
+    await click(toggle);
+    expect(onChange).toHaveBeenCalledWith(false);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(dialogElement()).not.toBeNull();
+  });
+
+  /** Правило 3: занятый пункт остаётся на месте, читается приглушённо и не нажимается. */
+  it("занятый пункт меню не отправляет действие", async () => {
+    const onSelect = vi.fn();
+    await render({ actions: [{ ...action("bought", "Купил"), disabled: true }], onSelect });
+
+    const disabled = item("Купил");
+    expect(disabled).toBeDefined();
+    expect(
+      (disabled as HTMLButtonElement).disabled || disabled?.getAttribute("aria-disabled") === "true",
+    ).toBe(true);
+    await click(disabled);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

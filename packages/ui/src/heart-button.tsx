@@ -1,6 +1,7 @@
 import { View, styled } from "@tamagui/core";
 import { forwardRef, type ComponentRef } from "react";
 import { Heart } from "./icons";
+import { linkReset } from "./link-reset";
 import { Pressable } from "./pressable";
 import { spacing } from "./tokens";
 import { useThemeColor } from "./theme-color";
@@ -32,8 +33,14 @@ export type HeartButtonProps = {
    * without a name is not reachable by a screen reader.
    */
   label: string;
-  /** Opens the prefilled wish form; the heart keeps no filled state (D-75). */
-  onPress?: () => void;
+  /**
+   * Opens the prefilled wish form; the heart keeps no filled state (D-75). The
+   * press event is the argument when there is one, so a web screen can pass
+   * `pressLink(href)` (`apps/mobile/src/navigation/link-press.ts`): a plain left
+   * click goes through the router without reloading the SPA, while Ctrl/Cmd/middle
+   * click stays with the browser.
+   */
+  onPress?: (event?: unknown) => void;
   /**
    * A navigation target: on the web the root becomes a real `<a href>`, so «в новой
    * вкладке» works like any link. On a phone the caller hands navigation to the
@@ -77,6 +84,9 @@ export const HeartButton = forwardRef<ComponentRef<typeof Pressable>, HeartButto
         borderRadius="$full"
         alignItems="center"
         justifyContent="center"
+        // A real `<a>` with `href` on the web: without the reset the browser paints
+        // the link colours and an underline (p. 25). The pair is empty on a phone.
+        {...linkReset}
         // The plate paints the hover; the general `$muted` fill would sit under it
         // and tint the translucent disc.
         hoverFill={false}

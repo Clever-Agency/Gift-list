@@ -27,8 +27,8 @@ export function NavTabs({ label, items, activeKey, onSelect, testID }: NavTabsPr
             key={item.key}
             role="link"
             accessibilityState={{ selected: active }}
-            onPress={function selectItem() {
-              onSelect?.(item);
+            onPress={function selectItem(event?: unknown) {
+              onSelect?.(item, event);
             }}
             testID={testID === undefined ? undefined : `${testID}-${item.key}`}
             display="flex"

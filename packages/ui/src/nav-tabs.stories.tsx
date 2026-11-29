@@ -45,6 +45,18 @@ The row of section links above a page (\`DESIGN.md\` → NavTabs / Мелкие 
 What is not a prop:
 
 - Every item is its own address: the web draws a real \`<a href>\` and marks the current one with \`aria-current="page"\`. A phone has no anchor, so the screen navigates through \`onSelect\`.
+- A plain click on the web would reload the SPA: the screen passes \`pressLink\` (\`apps/mobile/src/navigation/link-press.ts\`), and it gets the click event as the second argument of \`onSelect\`:
+
+\`\`\`tsx
+<NavTabs
+  label="Разделы сообщества"
+  items={items}
+  activeKey="friends"
+  onSelect={(item, event) => pressLink(item.href)(event)}
+/>
+\`\`\`
+
+  A plain left click goes through the router; Ctrl/Cmd/Shift/Alt and middle click stay with the browser.
 - The current section is a \`$muted\` fill and weight 600 — never a bottom bar or an underline. Hover and focus are real states: hover the item, press Tab.
 - The count is \`(N)\`, right of the label in the same row, never under it; a screen reader reads it with the link name («Друзья (3)»).
 - The list wraps as a whole on a narrow screen; nothing is clipped and no item breaks into two lines.
@@ -77,8 +89,8 @@ What is not a prop:
     }),
     onSelect: propDoc({
       description:
-        "A press on the phone; the screen hands navigation to its router. The web navigates with the address itself.",
-      type: "(item: NavTabItem) => void",
+        "A press on the phone; the screen hands navigation to its router. On the web the second argument is the click event, so the screen passes `pressLink(item.href)` (`apps/mobile/src/navigation/link-press.ts`) and a plain left click goes through the router without reloading the SPA; Ctrl/Cmd/middle click stays with the browser.",
+      type: "(item: NavTabItem, event?: unknown) => void",
       control: false,
     }),
     testID: propDoc({

@@ -1,6 +1,7 @@
 import { View, styled } from "@tamagui/core";
 import { YStack } from "@tamagui/stacks";
 import { Plus } from "./icons";
+import { linkReset } from "./link-reset";
 import { PHOTO_MARK_SIZE } from "./photo-placeholder";
 import { Pressable } from "./pressable";
 import { Text } from "./text";
@@ -32,8 +33,14 @@ const Plate = styled(YStack, {
 export type AddCardProps = {
   /** The visible caption under the plate and the accessible name, e.g. «Добавить желание». */
   label: string;
-  /** Opens the new-wish form (`/gifts/new`). */
-  onPress?: () => void;
+  /**
+   * Opens the new-wish form (`/gifts/new`). The press event is the argument when
+   * there is one, so a web screen can pass `pressLink(href)`
+   * (`apps/mobile/src/navigation/link-press.ts`): a plain left click goes through
+   * the router without reloading the SPA, while Ctrl/Cmd/middle click stays with
+   * the browser.
+   */
+  onPress?: (event?: unknown) => void;
   /**
    * A navigation target: on the web the card becomes a real `<a href>`, so it opens
    * in a new tab like any link; the phone takes `onPress` from the router.
@@ -78,6 +85,10 @@ export function AddCard({
         aria-label={label}
         onPress={onPress}
         borderRadius="$lg"
+        // A real `<a>` with `href` on the web: without the reset the browser paints
+        // the link colours and underlines the caption under the plate (p. 25). The
+        // pair is empty on a phone.
+        {...linkReset}
         // The dashed frame paints the hover; the general `$muted` fill of a
         // pressable would paint a solid block under the transparent plate.
         hoverFill={false}

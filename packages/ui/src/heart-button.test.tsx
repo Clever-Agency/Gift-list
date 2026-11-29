@@ -65,6 +65,32 @@ describe("HeartButton: сердечко поверх фото", () => {
     expect(onPress).toHaveBeenCalledTimes(2);
   });
 
+  /**
+   * A web screen passes `pressLink(href)` as `onPress`: it decides from the click
+   * whether the app navigates or the browser does. The event must reach it.
+   */
+  it("onPress получает событие клика, а не только факт нажатия", async () => {
+    const onPress = vi.fn(function takeClick(event?: unknown) {
+      (event as { preventDefault?: () => void }).preventDefault?.();
+    });
+    const { container, render } = mounted();
+    await render(<HeartButton label="Добавить в мой вишлист" onPress={onPress} testID="heart" />);
+
+    const button = container.querySelector<HTMLElement>("[data-testid='heart']") as HTMLElement;
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    await act(async () => {
+      button.dispatchEvent(event);
+    });
+
+    expect(onPress).toHaveBeenCalledTimes(1);
+    const received = onPress.mock.calls[0][0] as MouseEvent;
+    expect(received.button).toBe(0);
+    expect(received.metaKey).toBe(false);
+    expect(typeof received.preventDefault).toBe("function");
+    expect(received.defaultPrevented).toBe(true);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
   it("кольцо фокуса — $ring 2 px с отступом 2 px, своё у кнопки", async () => {
     const { container, render } = mounted();
     await render(<HeartButton label="Добавить в мой вишлист" testID="heart" />);
@@ -86,5 +112,10 @@ describe("HeartButton: сердечко поверх фото", () => {
     expect(link.tagName).toBe("A");
     expect(link.getAttribute("href")).toBe("/gifts/new?from=item-1");
     expect(link.getAttribute("role")).toBe("link");
+    // p. 25: an anchor-button shows no browser underline or link colour.
+    expect(declarationsFor(link, "text-decoration-line").map((one) => one.value)).toContain(
+      "none",
+    );
+    expect(declarationsFor(link, "color").map((one) => one.value)).toContain("inherit");
   });
 });

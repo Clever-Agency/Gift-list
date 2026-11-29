@@ -159,6 +159,12 @@ An icon-only button paints the same values on its box; \`outline\` there takes t
       type: "string",
       control: "text",
     }),
+    required: propDoc({
+      description:
+        "Draws the `*` of a required field right of the label (D-84 п. 16) — for controls whose visible caption is a button, e.g. the phone's reservation date. The star is `aria-hidden`: the name stays `label`/`ariaLabel`, so the phone says «обязательно» once.",
+      type: "boolean",
+      defaultValue: "false",
+    }),
     testID: propDoc({
       description: "A stable handle for tests; reaches the web DOM as `data-testid`.",
       type: "string",
@@ -318,6 +324,18 @@ export const PrimaryFullWidth: Story = {
   name: "Full width",
   tags: ["!dev"],
   args: { variant: "primary", fullWidth: true },
+};
+
+/**
+ * `required` draws the `*` of a required field after the label — the visible
+ * caption of the phone's date field is a button, so the star lives there (D-84
+ * п. 16). The star is decoration: the accessible name is still «Дата брони», and a
+ * phone screen reader hears «обязательно» once, from the name the caller builds.
+ */
+export const Required: Story = {
+  name: "Required",
+  tags: ["!dev"],
+  args: { label: "Дата брони, 01.12.2026", variant: "ghost", required: true },
 };
 
 /**

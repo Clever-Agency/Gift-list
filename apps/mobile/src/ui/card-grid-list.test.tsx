@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { breakpoints, GRID_COLUMNS, spacing, Text, YStack } from "@gift-list/ui";
-import { declarationsFor, paintedValue } from "@/test/tamagui-css";
+import { declarationsFor, mediaRulesFor, paintedValue } from "@/test/tamagui-css";
 import { CardGridList } from "@/ui/card-grid-list";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -103,6 +103,39 @@ describe("CardGridList (web): CSS grid", () => {
     expect(columnsOf(rules.find((rule) => rule.minWidth === breakpoints.expanded)?.value)).toBe(
       GRID_COLUMNS.wide,
     );
+  });
+
+  /**
+   * The object `{ default, expanded }` is the Tamagui media-value syntax, not an
+   * animation state: the browser has to receive a real `@media (min-width: 1024px)`
+   * rule with the base `repeat(2, …)` value, never the string `[object Object]`.
+   */
+  it("итоговый CSS: база repeat(2), @media (min-width: 1024px) — repeat(3)", async () => {
+    await renderGrid();
+    const rules = mediaRulesFor(grid(), "grid-template-columns");
+
+    expect(rules).toHaveLength(2);
+    expect(rules.find((rule) => rule.media === null)?.value).toBe(
+      "repeat(2, minmax(0, 1fr))",
+    );
+    expect(rules.find((rule) => rule.media === "(min-width: 1024px)")?.value).toBe(
+      "repeat(3, minmax(0, 1fr))",
+    );
+    expect(rules.map((rule) => rule.value).join(" ")).not.toContain("[object Object]");
+  });
+
+  it("нигде в разметке и CSS нет [object Object]", async () => {
+    await renderGrid();
+
+    expect(container.innerHTML).not.toContain("[object Object]");
+    const css = Array.from(document.styleSheets)
+      .map((sheet) =>
+        Array.from(sheet.cssRules)
+          .map((rule) => rule.cssText)
+          .join("\n"),
+      )
+      .join("\n");
+    expect(css).not.toContain("[object Object]");
   });
 
   it.each([

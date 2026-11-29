@@ -35,6 +35,15 @@ What is not a prop:
 - The grid passes the width, as it does for every card of a row; without it the card fills its parent.
 - The whole card is one control: hover darkens the dashed frame to \`foreground\`, press dims it to 90 %, focus draws the \`$ring\` ring outside the plate.
 - \`href\` makes the card a real \`<a href>\` on the web; the phone takes \`onPress\` from the router.
+- On the web \`onPress\` receives the click event: the screen passes \`pressLink(href)\` (\`apps/mobile/src/navigation/link-press.ts\`), so a plain left click goes through the router and the SPA is not reloaded, while Ctrl/Cmd/middle click stays with the browser:
+
+\`\`\`tsx
+<AddCard
+  label={t("gift.add")}
+  href="/gifts/new"
+  onPress={pressLink("/gifts/new")}
+/>
+\`\`\`
 - There is no second «Добавить желание» button anywhere: this card is the only way to create a wish (D-84).
         `.trim(),
       },
@@ -49,8 +58,9 @@ What is not a prop:
       control: "text",
     }),
     onPress: propDoc({
-      description: "Opens the new-wish form. The sandbox always stands a `noop` in.",
-      type: "() => void",
+      description:
+        "Opens the new-wish form. The sandbox always stands a `noop` in. On the web it receives the click event: the screen passes `pressLink(href)` (`apps/mobile/src/navigation/link-press.ts`), so a plain left click goes through the router without reloading the SPA.",
+      type: "(event?: unknown) => void",
       control: false,
     }),
     href: propDoc({

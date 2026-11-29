@@ -55,6 +55,9 @@ export function ReserveDateField({
         ariaLabel={requiredLabel ? `${label}, ${requiredLabel}` : undefined}
         hint={hint}
         variant="ghost"
+        // The phone's date field is a button, so its visible label lives there:
+        // the star of a required field is drawn inside the button (D-84 п. 16).
+        required={required}
         onPress={function openPicker() {
           setShowPicker(true);
         }}

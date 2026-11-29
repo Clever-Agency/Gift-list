@@ -22,9 +22,13 @@ export type NavTabsProps = {
   activeKey: string;
   /**
    * A press on the phone. The phone has no anchor, so the screen hands navigation
-   * to its router; the web navigates with the real address itself.
+   * to its router; the web navigates with the real address itself. The press event
+   * is the second argument on both platforms, so a web screen can pass
+   * `pressLink(item.href)` (`apps/mobile/src/navigation/link-press.ts`): a plain
+   * left click goes through the router without reloading the SPA, while
+   * Ctrl/Cmd/middle click stays with the browser.
    */
-  onSelect?: (item: NavTabItem) => void;
+  onSelect?: (item: NavTabItem, event?: unknown) => void;
   testID?: string;
 };
 
@@ -58,8 +62,8 @@ export function NavTabs({ label, items, activeKey, onSelect, testID }: NavTabsPr
     >
       {items.map(function renderItem(item) {
         const active = item.key === activeKey;
-        function select() {
-          onSelect?.(item);
+        function select(event?: unknown) {
+          onSelect?.(item, event);
         }
         // Tamagui's `View` props type has no `href`; the attribute is spread past it
         // and `render="a"` turns the root into the element that takes it.

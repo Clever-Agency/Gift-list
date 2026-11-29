@@ -42,6 +42,19 @@ describe("Button", () => {
     expect(button?.getAttribute("type")).toBe("button");
   });
 
+  it("required: звёздочка справа от подписи, имя не меняется (D-84 п. 16)", async () => {
+    const { container, render } = mounted();
+    await render(<Button label="Дата брони" onPress={vi.fn()} required />);
+
+    const button = container.querySelector("button") as HTMLButtonElement;
+    expect(button.textContent).toBe("Дата брони*");
+    const star = button.querySelector("[aria-hidden='true']");
+    expect(star?.textContent).toBe("*");
+    // The star is decoration: the name is the label, without it.
+    expect(button.getAttribute("aria-label")).toBe("Дата брони");
+    expect(button.getAttribute("aria-required")).toBeNull();
+  });
+
   it("href: на вебе это настоящая ссылка <a> с подписью и role=link", async () => {
     const { container, render } = mounted();
     await render(<Button label="Принять приглашение" href="/register?next=/invite/tok-1" />);

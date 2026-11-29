@@ -17,8 +17,13 @@ export function gridTemplateColumns(columns: number): string {
 
 /**
  * The media clauses of the web card grid: the base rule the browser and the server
- * share, and the `expanded` rule that adds the third column. A Tamagui media key turns
- * into a real `@media (min-width: …)` query, so a resize never recomputes a width.
+ * share, and the `expanded` rule that adds the third column. This object is the
+ * Tamagui *media-value* syntax — `{ default, [mediaKey] }`, not the `{ enter, exit }`
+ * animation states — so each key becomes a real `@media (min-width: …)` query and a
+ * resize never recomputes a width (D-84 п. 18). `card-grid-list.test.tsx` and
+ * `LoadingCards`' test read the generated CSS: `repeat(2, minmax(0, 1fr))` at the
+ * base and `repeat(3, minmax(0, 1fr))` inside `@media (min-width: 1024px)`, and never
+ * the string `[object Object]`.
  */
 export const CARD_GRID_TEMPLATE = {
   default: gridTemplateColumns(GRID_COLUMNS.compact),

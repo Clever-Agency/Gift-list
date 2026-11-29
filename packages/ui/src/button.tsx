@@ -8,6 +8,7 @@ import { focusRing } from "./focus-ring";
 import { hoverTransition } from "./hover";
 import { linkReset } from "./link-reset";
 import { layerFade } from "./motion";
+import { RequiredMark } from "./required-mark";
 import { Spinner } from "./spinner";
 import { useThemeColor } from "./theme-color";
 import type { ColorToken } from "./tokens";
@@ -392,9 +393,17 @@ export type ButtonProps = {
    * so a page action that only navigates (registration, login, a public page) keeps
    * the browser's own click, new tab and context menu. A blocked button stays a
    * `<button>` and ignores the target. A phone has no anchor: the caller hands
-   * navigation to the router.
+   * navigation to the router through `onPress`.
    */
   href?: string;
+  /**
+   * Draws the `*` of a required field right of the visible label (D-84,
+   * `DESIGN.md` → Обязательное поле). It exists for controls whose visible
+   * caption is a button — the phone's date field of a reservation. The star is
+   * `aria-hidden`; the accessible name is still `label`/`ariaLabel`, so the phone
+   * keeps the word «обязательно» once in its name (the caller passes it).
+   */
+  required?: boolean;
   /** A stable handle for tests; reaches the web DOM as `data-testid`. */
   testID?: string;
   /**
@@ -432,6 +441,7 @@ export const Button = forwardRef<ComponentRef<typeof Frame>, ButtonProps>(functi
     busy = false,
     fullWidth,
     href,
+    required = false,
     testID,
     type = "button",
   },
@@ -523,6 +533,7 @@ export const Button = forwardRef<ComponentRef<typeof Frame>, ButtonProps>(functi
       ) : (
         <Label variant={variant} opacity={busy ? 0 : undefined}>
           {label}
+          {required ? <RequiredMark /> : null}
         </Label>
       )}
       <SpinnerSlot

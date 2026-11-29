@@ -72,6 +72,15 @@ What is not a prop:
 - The plate is a translucent \`surface\` disc with the card shadow; hover makes it opaque, press dims the whole target to 90 %.
 - Focus is a real state: press Tab on the button and the \`$ring\` ring appears outside the plate, over the photo.
 - \`href\` makes the control a real \`<a href>\` on the web (new tab, context menu); the phone uses \`onPress\` with the router.
+- On the web \`onPress\` receives the click event: the screen passes \`pressLink(href)\` (\`apps/mobile/src/navigation/link-press.ts\`) so a plain click goes through the router and the SPA is not reloaded, while Ctrl/Cmd/middle click stays with the browser:
+
+\`\`\`tsx
+<HeartButton
+  label={t("gift.addToWishlist")}
+  href="/gifts/new?from=collection-item:42"
+  onPress={pressLink("/gifts/new?from=collection-item:42")}
+/>
+\`\`\`
         `.trim(),
       },
     },
@@ -86,8 +95,8 @@ What is not a prop:
     }),
     onPress: propDoc({
       description:
-        "Opens the prefilled wish form. The sandbox always stands a `noop` in, so hover, press and focus can be watched live.",
-      type: "() => void",
+        "Opens the prefilled wish form. The sandbox always stands a `noop` in, so hover, press and focus can be watched live. On the web it receives the click event: the screen passes `pressLink(href)` (`apps/mobile/src/navigation/link-press.ts`), so a plain left click goes through the router without reloading the SPA.",
+      type: "(event?: unknown) => void",
       control: false,
     }),
     href: propDoc({

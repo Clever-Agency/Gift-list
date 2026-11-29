@@ -6,6 +6,7 @@ import type {
   EditorialCollectionDetail,
   EditorialCollectionInput,
   EditorialCollectionSummary,
+  EditorialItemDetail,
   EditorialItemInput,
 } from "@gift-list/contracts";
 import { prisma } from "@/db/client";
@@ -17,6 +18,8 @@ import {
   toAdminSummary,
   toCollectionSummary,
   visibleCollectionDetail,
+  visibleItemDetail,
+  type EditorialItemWithPublication,
 } from "@/domain/editorial";
 
 /**
@@ -395,4 +398,33 @@ export async function getPublishedEditorialCollection(
   });
   if (row === null) return null;
   return visibleCollectionDetail(row, now);
+}
+
+/**
+ * Story 3.6 (D-75): one idea of one collection as its own page. The read is
+ * narrowed by `collectionId`, so an idea of another collection is the same
+ * `null` as a missing one; the collection's publication stamp comes along and
+ * the domain gate decides on it, so an unpublished idea cannot slip through a
+ * different query later.
+ */
+export async function getPublishedEditorialItem(
+  collectionId: string,
+  itemId: string,
+  now: Date = new Date(),
+): Promise<EditorialItemDetail | null> {
+  const row = await prisma.editorialItem.findFirst({
+    where: { id: itemId, collectionId },
+    select: {
+      ...itemSelect,
+      collection: { select: { publishedAt: true } },
+    },
+  });
+  if (row === null) return null;
+
+  const item: EditorialItemWithPublication = {
+    ...row,
+    collectionId,
+    publishedAt: row.collection.publishedAt,
+  };
+  return visibleItemDetail(item, now);
 }

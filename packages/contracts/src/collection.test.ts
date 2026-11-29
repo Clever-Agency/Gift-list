@@ -15,6 +15,7 @@ import {
   editorialCollectionInputSchema,
   editorialCollectionListSchema,
   editorialCollectionSummarySchema,
+  editorialItemDetailSchema,
   editorialItemInputSchema,
   editorialItemOrderSchema,
   editorialItemSchema,
@@ -210,8 +211,63 @@ describe("app answers", () => {
   });
 });
 
-describe("admin answers", () => {
-  it("parses a table row with the publication state", () => {
+describe("editorialItemDetailSchema (Story 3.6)", () => {
+  const detail = {
+    id: "i1",
+    collectionId: "c1",
+    title: "Термос",
+    description: "Держит тепло сутки",
+    linkUrl: "https://example.com/termos",
+    imageUrl: null,
+    priceAmount: null,
+    priceCurrency: null,
+    tags: [],
+  };
+
+  it("parses the page of one idea", () => {
+    expect(editorialItemDetailSchema.parse(detail)).toEqual(detail);
+  });
+
+  it("keeps a price and tags of the prefill source shape", () => {
+    expect(
+      editorialItemDetailSchema.parse({
+        ...detail,
+        priceAmount: 12_50,
+        priceCurrency: "BYN",
+        tags: [{ catalogId: "t1", label: "Дом" }, { catalogId: null, label: "чтение" }],
+      }),
+    ).toMatchObject({ priceAmount: 12_50, priceCurrency: "BYN" });
+  });
+
+  it("refuses the collection fields the viewer does not see", () => {
+    expect(
+      editorialItemDetailSchema.safeParse({ ...detail, coverImageUrl: "https://x/y.jpg" }).success,
+    ).toBe(false);
+    expect(editorialItemDetailSchema.safeParse({ ...detail, publishedAt: null }).success).toBe(
+      false,
+    );
+    expect(editorialItemDetailSchema.safeParse({ ...detail, position: 0 }).success).toBe(false);
+    expect(editorialItemDetailSchema.safeParse({ ...detail, items: [] }).success).toBe(false);
+  });
+
+  it("refuses a currency outside the list and a stray tag key", () => {
+    expect(
+      editorialItemDetailSchema.safeParse({
+        ...detail,
+        priceAmount: 100,
+        priceCurrency: "GBP",
+      }).success,
+    ).toBe(false);
+    expect(
+      editorialItemDetailSchema.safeParse({
+        ...detail,
+        tags: [{ catalogId: null, label: "x", extra: 1 }],
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("admin answers", () => {  it("parses a table row with the publication state", () => {
     expect(
       editorialCollectionAdminSummarySchema.parse({
         id: "c1",

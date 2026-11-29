@@ -78,6 +78,7 @@ vi.mock("@/db/client", () => ({
 import {
   createEditorialItem,
   getPublishedEditorialCollection,
+  getPublishedEditorialItem,
   listEditorialCollectionsForAdmin,
   listPublishedEditorialCollections,
   publishEditorialCollection,
@@ -391,5 +392,38 @@ describe("app reads (Story 10.1)", () => {
     collectionFindFirst.mockResolvedValue(null);
 
     await expect(getPublishedEditorialCollection("c9", NOW)).resolves.toBeNull();
+  });
+
+  it("reads one idea with the publication stamp of its collection (Story 3.6)", async () => {
+    itemFindFirst.mockResolvedValue({
+      ...ideaRows[0],
+      collection: { publishedAt: new Date("2026-11-01T00:00:00.000Z") },
+    });
+
+    await expect(getPublishedEditorialItem("c1", "i1", NOW)).resolves.toEqual({
+      id: "i1",
+      collectionId: "c1",
+      title: "Термос",
+      description: null,
+      linkUrl: null,
+      imageUrl: null,
+      priceAmount: null,
+      priceCurrency: null,
+      tags: [],
+    });
+    expect(itemFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "i1", collectionId: "c1" } }),
+    );
+  });
+
+  it("answers a draft collection or an unknown idea with null", async () => {
+    itemFindFirst.mockResolvedValue({
+      ...ideaRows[0],
+      collection: { publishedAt: null },
+    });
+    await expect(getPublishedEditorialItem("c1", "i1", NOW)).resolves.toBeNull();
+
+    itemFindFirst.mockResolvedValue(null);
+    await expect(getPublishedEditorialItem("c1", "i9", NOW)).resolves.toBeNull();
   });
 });

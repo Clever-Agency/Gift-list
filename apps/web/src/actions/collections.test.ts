@@ -6,11 +6,13 @@ const {
   getSession,
   listPublishedEditorialCollections,
   getPublishedEditorialCollection,
+  getPublishedEditorialItem,
   createGift,
 } = vi.hoisted(() => ({
   getSession: vi.fn(),
   listPublishedEditorialCollections: vi.fn(),
   getPublishedEditorialCollection: vi.fn(),
+  getPublishedEditorialItem: vi.fn(),
   createGift: vi.fn(),
 }));
 
@@ -18,12 +20,14 @@ vi.mock("@/lib/auth", () => ({ auth: { api: { getSession } } }));
 vi.mock("@/lib/editorial-store", () => ({
   listPublishedEditorialCollections,
   getPublishedEditorialCollection,
+  getPublishedEditorialItem,
 }));
 vi.mock("@/actions/gifts", () => ({ createGift }));
 
 import {
   addCollectionItemToWishlist,
   getCollection,
+  getCollectionItem,
   listCollections,
 } from "./collections";
 
@@ -46,6 +50,19 @@ const item = {
 };
 
 const detail = { ...summary, items: [item] };
+
+/** The page of one idea (Story 3.6): the idea fields plus the prefill source shape. */
+const itemDetail = {
+  id: item.id,
+  collectionId: summary.id,
+  title: item.title,
+  description: item.description,
+  linkUrl: item.linkUrl,
+  imageUrl: item.imageUrl,
+  priceAmount: null,
+  priceCurrency: null,
+  tags: [],
+};
 
 const card = {
   id: "g1",
@@ -70,11 +87,13 @@ beforeEach(() => {
   getSession.mockReset();
   listPublishedEditorialCollections.mockReset();
   getPublishedEditorialCollection.mockReset();
+  getPublishedEditorialItem.mockReset();
   createGift.mockReset();
 
   getSession.mockResolvedValue({ user: { id: "u1" }, session: { token: "t" } });
   listPublishedEditorialCollections.mockResolvedValue([summary]);
   getPublishedEditorialCollection.mockResolvedValue(detail);
+  getPublishedEditorialItem.mockResolvedValue(itemDetail);
   createGift.mockResolvedValue({ ok: true, data: card });
 });
 
@@ -135,8 +154,42 @@ describe("GET /api/v1/collections/[id] — getCollection", () => {
   });
 });
 
-describe("POST /api/v1/collections/[id]/items/[itemId]/add — addCollectionItemToWishlist", () => {
-  it("creates a wish through the existing create use-case", async () => {
+describe("GET /api/v1/collections/[id]/items/[itemId] — getCollectionItem", () => {
+  it("answers one idea of a published collection", async () => {
+    await expect(getCollectionItem(headers, "c1", "i1")).resolves.toEqual({
+      ok: true,
+      data: itemDetail,
+    });
+    expect(getPublishedEditorialItem).toHaveBeenCalledWith("c1", "i1");
+  });
+
+  it("masks a draft, a foreign idea and an unknown pair as NOT_FOUND", async () => {
+    getPublishedEditorialItem.mockResolvedValue(null);
+
+    await expect(getCollectionItem(headers, "c1", "i1")).resolves.toEqual({
+      ok: false,
+      code: "NOT_FOUND",
+      message: "Not found",
+    });
+    await expect(getCollectionItem(headers, "c1", "i-foreign")).resolves.toEqual({
+      ok: false,
+      code: "NOT_FOUND",
+      message: "Not found",
+    });
+  });
+
+  it("answers UNAUTHENTICATED without a session and reads nothing", async () => {
+    getSession.mockResolvedValue(null);
+
+    await expect(getCollectionItem(headers, "c1", "i1")).resolves.toMatchObject({
+      ok: false,
+      code: "UNAUTHENTICATED",
+    });
+    expect(getPublishedEditorialItem).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/v1/collections/[id]/items/[itemId]/add — addCollectionItemToWishlist", () => {  it("creates a wish through the existing create use-case", async () => {
     await expect(addCollectionItemToWishlist(headers, "c1", "i1")).resolves.toEqual({
       ok: true,
       data: card,

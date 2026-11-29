@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addCollectionItem,
   fetchCollection,
+  fetchCollectionItem,
   fetchCollections,
 } from "@/api/collections";
 
@@ -50,6 +51,19 @@ const item = {
 };
 
 const detail = { ...summary, itemCount: 1, items: [item] };
+
+/** The page of one idea (Story 3.6): the idea fields plus the prefill source shape. */
+const itemDetail = {
+  id: item.id,
+  collectionId: summary.id,
+  title: item.title,
+  description: item.description,
+  linkUrl: item.linkUrl,
+  imageUrl: item.imageUrl,
+  priceAmount: null,
+  priceCurrency: null,
+  tags: [],
+};
 
 const card = {
   id: "g1",
@@ -144,8 +158,59 @@ describe("fetchCollection", () => {
   });
 });
 
-describe("addCollectionItem", () => {
-  it("POSTs with no body and returns the created wish", async () => {
+describe("fetchCollectionItem", () => {
+  it("GETs one idea of one published collection", async () => {
+    fetchMock.mockResolvedValue(respond({ ok: true, data: itemDetail }));
+
+    await expect(fetchCollectionItem("c 1", "i/1")).resolves.toEqual({
+      ok: true,
+      item: itemDetail,
+    });
+
+    const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+    expect(url).toBe("https://api.test/api/v1/collections/c%201/items/i%2F1");
+    expect(init.method).toBe("GET");
+  });
+
+  it("turns NOT_FOUND into the closed not-found state", async () => {
+    fetchMock.mockResolvedValue(
+      respond({ ok: false, code: "NOT_FOUND", message: "Not found" }, 404),
+    );
+    await expect(fetchCollectionItem("c1", "i1")).resolves.toEqual({
+      ok: true,
+      access: "not_found",
+    });
+  });
+
+  it("rejects a body that breaks the shared contract", async () => {
+    fetchMock.mockResolvedValue(
+      respond({ ok: true, data: { ...itemDetail, publishedAt: "2026-11-28T00:00:00.000Z" } }),
+    );
+    await expect(fetchCollectionItem("c1", "i1")).resolves.toEqual({
+      ok: false,
+      invalid: true,
+    });
+  });
+
+  it("passes the envelope error through and reports a network failure", async () => {
+    fetchMock.mockResolvedValue(
+      respond({ ok: false, code: "UNAUTHENTICATED", message: "Authentication required" }, 401),
+    );
+    await expect(fetchCollectionItem("c1", "i1")).resolves.toEqual({
+      ok: false,
+      code: "UNAUTHENTICATED",
+      message: "Authentication required",
+    });
+
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await expect(fetchCollectionItem("c1", "i1")).resolves.toEqual({
+      ok: false,
+      network: true,
+    });
+  });
+});
+
+describe("addCollectionItem", () => {  it("POSTs with no body and returns the created wish", async () => {
     fetchMock.mockResolvedValue(respond({ ok: true, data: card }, 201));
 
     await expect(addCollectionItem("c1", "i 1")).resolves.toEqual({ ok: true, gift: card });

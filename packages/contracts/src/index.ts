@@ -620,6 +620,7 @@ export {
   editorialCollectionListSchema,
   editorialCollectionSummarySchema,
   editorialItemAdminSchema,
+  editorialItemDetailSchema,
   editorialItemInputSchema,
   editorialItemOrderSchema,
   editorialItemSchema,
@@ -631,6 +632,7 @@ export {
   type EditorialCollectionSummary,
   type EditorialItem,
   type EditorialItemAdmin,
+  type EditorialItemDetail,
   type EditorialItemInput,
   type EditorialItemOrder,
 } from "./collection";

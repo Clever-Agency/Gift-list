@@ -68,6 +68,12 @@ export type TagChipProps = {
    * once by the caller. Ignored by a static card chip.
    */
   error?: TagChipError;
+  /**
+   * Card chip only: the chip stands in a one-line row (`TagChipList`) and may
+   * shrink, cutting a long label with an ellipsis instead of pushing the row to a
+   * second line. The «+N» chip never shrinks, so it is never passed here (CLE-150).
+   */
+  shrink?: boolean;
   testID?: string;
 };
 
@@ -134,6 +140,7 @@ export const TagChip = forwardRef<TagChipRef, TagChipProps>(function TagChip(
     editLabel,
     accessibilityLabel,
     error,
+    shrink = false,
     testID,
   },
   ref,
@@ -154,7 +161,8 @@ export const TagChip = forwardRef<TagChipRef, TagChipProps>(function TagChip(
         aria-label={accessibilityLabel}
         accessible={accessibilityLabel ? true : undefined}
         alignSelf="flex-start"
-        flexShrink={0}
+        flexShrink={shrink ? 1 : 0}
+        minWidth={shrink ? 0 : undefined}
         maxWidth="100%"
         alignItems="center"
         minHeight="$chip-height"
@@ -341,8 +349,10 @@ function placeCount(slots: number | "all", labelCount: number): number {
 /**
  * The tag row of a gift card: up to two places (`DESIGN.md` → WishCard). One tag and
  * two tags show every chip; from the third on the row keeps the first tag and one
- * «+N» chip for the rest. Wraps by the card width; a long custom label is cut with an
- * ellipsis inside its chip instead of overflowing. Tags are not controls here.
+ * «+N» chip for the rest. A numeric `slots` keeps the row on one line: the visible
+ * chips shrink and a long custom label is cut with an ellipsis inside its chip, while
+ * the «+N» chip keeps its size, so tags never spill onto a second line over the photo.
+ * `slots="all"` (the wish page) still wraps. Tags are not controls here.
  */
 export function TagChipList({
   labels,
@@ -353,6 +363,9 @@ export function TagChipList({
 }: TagChipListProps) {
   if (labels.length === 0) return null;
 
+  // The page shows every tag under the photo and may wrap; a card has one line only
+  // (CLE-150). `"all"` decides both the «+N» rule and the wrap, so they never disagree.
+  const wrap = slots === "all";
   const places = placeCount(slots, labels.length);
   const visibleCount = labels.length <= places ? labels.length : Math.max(0, places - 1);
   const visible = labels.slice(0, visibleCount);
@@ -364,13 +377,14 @@ export function TagChipList({
   }
 
   return (
-    <XStack testID={testID} flexWrap="wrap" alignItems="center" gap="$1">
+    <XStack testID={testID} flexWrap={wrap ? "wrap" : "nowrap"} alignItems="center" gap="$1">
       {visible.map(function renderVisibleTag(label, index) {
         return (
           <TagChip
             key={`${index}:${label}`}
             variant="card"
             label={label}
+            shrink={!wrap}
             testID={chipTestID(index)}
           />
         );

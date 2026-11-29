@@ -445,7 +445,9 @@ describe("TagChipList", () => {
     const row = container.querySelector('[data-testid="tags"]') as HTMLElement;
     expect(row).not.toBeNull();
     expect(row.childElementCount).toBe(2);
-    expect(getComputedStyle(row).flexWrap).toBe("wrap");
+    // CLE-150: a card keeps the row on one line, so the tags never spill onto a
+    // second line over the photo.
+    expect(getComputedStyle(row).flexWrap).toBe("nowrap");
     expect(container.querySelector('[data-testid="tags-0"]')?.textContent).toBe("мечта");
     expect(container.querySelector('[data-testid="tags-1"]')).toBeNull();
     const more = container.querySelector('[data-testid="tags-more"]') as HTMLElement;
@@ -453,6 +455,11 @@ describe("TagChipList", () => {
     expect(more.getAttribute("aria-label")).toBe(
       "Ещё теги (4): нужно сейчас, когда-нибудь, своё, ещё одно",
     );
+    // The visible chip shrinks and cuts its label; the «+N» chip keeps its size.
+    const first = container.querySelector('[data-testid="tags-0"]') as HTMLElement;
+    expect(getComputedStyle(first).flexShrink).toBe("1");
+    expect(getComputedStyle(first).minWidth).toBe("0px");
+    expect(getComputedStyle(more).flexShrink).toBe("0");
     expect(container.querySelectorAll('[role="checkbox"]')).toHaveLength(0);
     expect(container.querySelectorAll('[role="button"]')).toHaveLength(0);
   });
@@ -521,6 +528,37 @@ describe("TagChipList", () => {
     expect(row.childElementCount).toBe(4);
     expect(container.querySelector('[data-testid="tags-3"]')?.textContent).toBe("своё");
     expect(container.querySelector('[data-testid="tags-more"]')).toBeNull();
+    // The wish page may wrap and keeps every chip at its natural width.
+    expect(getComputedStyle(row).flexWrap).toBe("wrap");
+    const first = container.querySelector('[data-testid="tags-0"]') as HTMLElement;
+    expect(getComputedStyle(first).flexShrink).toBe("0");
+  });
+
+  /**
+   * CLE-150 (п. 1 ревью): two long tags on a card stay in one line — both visible
+   * chips shrink, and the ellipsis of the label does the rest. The «+N» chip is not
+   * squeezed (the five-tag test above), or the count would become unreadable first.
+   */
+  it("числовой slots: две длинные подписи сжимаются в одной строке", async () => {
+    const first = "пледы и покрывала на";
+    const second = "настольные книги про";
+    expect(first).toHaveLength(20);
+    expect(second).toHaveLength(20);
+    const { container, render } = mounted();
+    await render(<TagChipList labels={[first, second]} moreLabel={plusHidden} testID="long" />);
+
+    const row = container.querySelector('[data-testid="long"]') as HTMLElement;
+    expect(getComputedStyle(row).flexWrap).toBe("nowrap");
+    expect(row.childElementCount).toBe(2);
+    for (const id of ["long-0", "long-1"]) {
+      const chip = container.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+      expect(getComputedStyle(chip).flexShrink).toBe("1");
+      expect(getComputedStyle(chip).minWidth).toBe("0px");
+      expect(
+        getComputedStyle(chip.querySelector("span") as HTMLElement).textOverflow,
+      ).toBe("ellipsis");
+    }
+    expect(container.querySelector('[data-testid="long-more"]')).toBeNull();
   });
 
   it("пустой список не рисует ряд", async () => {

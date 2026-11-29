@@ -116,6 +116,20 @@ export const FromReservations: Story = {
   },
 };
 
+/**
+ * Чужое желание без известного списка (уведомление, вставленная ссылка): `href`
+ * остаётся `/` для Ctrl/Cmd и новой вкладки, а обычный левый клик уводит по истории,
+ * если она есть, — `backOnPress` экрана (CLE-150, правило 13).
+ */
+export const WithoutSource: Story = {
+  tags: ["!dev"],
+  args: {
+    viewer: "guest",
+    backOnPress: noop,
+    actions: <Button label="Куплю сам" variant="reserve" onPress={noop} />,
+  },
+};
+
 /** Пустое желание: нет описания, цены, ссылки и тегов — строки не рисуются. */
 export const WithoutExtras: Story = {
   tags: ["!dev"],

@@ -13,7 +13,13 @@ import { addCalendarDays, todayInZone } from "@/ui/reservation-extend-dialog";
 import GiftDetailScreen from "../../app/(app)/gifts/[id]/index";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
-const navigation = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
+const navigation = vi.hoisted(() => ({
+  replace: vi.fn(),
+  push: vi.fn(),
+  navigate: vi.fn(),
+  back: vi.fn(),
+  canGoBack: vi.fn(),
+}));
 const search = vi.hoisted(() => ({ params: { id: "g1" } as Record<string, string | undefined> }));
 
 vi.mock("@/api/client", () => api);
@@ -71,10 +77,23 @@ vi.mock("expo-router", async () => {
   const React = await import("react");
   return {
     router: navigation,
-    // The real `Link asChild` hands its `href` to the child; the stub keeps the
-    // target visible as `data-href` so a test can assert where a link leads.
-    Link: ({ href, children }: { href?: string; children?: React.ReactNode }) =>
-      React.createElement("span", { "data-href": String(href) }, children),
+    // The real `Link asChild` hands its `href` and `onPress` to the child; the stub
+    // keeps the target visible as `data-href` and forwards a click to the handler,
+    // so a test can assert both where a link leads and what a press does.
+    Link: ({
+      href,
+      onPress,
+      children,
+    }: {
+      href?: string;
+      onPress?: (event?: unknown) => void;
+      children?: React.ReactNode;
+    }) =>
+      React.createElement(
+        "span",
+        { "data-href": String(href), onClick: onPress },
+        children,
+      ),
     Stack: { Screen: () => null },
     useLocalSearchParams: () => search.params,
   };
@@ -1081,5 +1100,75 @@ describe("страница желания: «назад» к списку-ист
 
     expect(backLink()?.getAttribute("data-href")).toBe("/");
     expect(backLink()?.textContent).toBe("Назад к списку желаний");
+  });
+
+  /** A click on the back link, with browser modifiers when the case needs them. */
+  async function pressBack(overrides: MouseEventInit = {}) {
+    const link = backLink();
+    expect(link).not.toBeNull();
+    await act(async () => {
+      link?.dispatchEvent(new MouseEvent("click", { bubbles: true, ...overrides }));
+    });
+  }
+
+  /**
+   * CLE-150 (п. 22 ревью): чужое желание из уведомления или вставленной ссылки не
+   * имеет списка-источника, поэтому «/» — не тот список. Обычный левый клик идёт по
+   * истории, а без неё — на главную; `href` остаётся `/` для Ctrl/Cmd и новой вкладки.
+   */
+  it("чужое желание без источника: левый клик возвращает по истории", async () => {
+    respond(gift());
+    navigation.canGoBack.mockReturnValue(true);
+    await mount();
+
+    expect(backLink()?.getAttribute("data-href")).toBe("/");
+    await pressBack();
+
+    expect(navigation.back).toHaveBeenCalledTimes(1);
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it("чужое желание без источника и без истории — на главную", async () => {
+    respond(gift());
+    navigation.canGoBack.mockReturnValue(false);
+    await mount();
+
+    await pressBack();
+
+    expect(navigation.navigate).toHaveBeenCalledWith("/");
+    expect(navigation.back).not.toHaveBeenCalled();
+  });
+
+  it("чужое желание без источника: Ctrl/Cmd-клик остаётся браузеру", async () => {
+    respond(gift());
+    navigation.canGoBack.mockReturnValue(true);
+    await mount();
+
+    await pressBack({ ctrlKey: true });
+
+    expect(navigation.back).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+  });
+
+  it("у владельца без источника клик не подменяет ссылку историей", async () => {
+    api.apiRequest.mockImplementation(function answer(path: string) {
+      if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts/g1") {
+        return Promise.resolve({
+          ok: true,
+          data: gift({ status: "OPEN", reservation: undefined, reservedBy: null }),
+        });
+      }
+      return Promise.resolve({ ok: false, code: "NOT_FOUND", message: "Not found" });
+    });
+    navigation.canGoBack.mockReturnValue(true);
+    await mount();
+
+    await pressBack();
+
+    expect(backLink()?.getAttribute("data-href")).toBe("/");
+    expect(navigation.back).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
   });
 });

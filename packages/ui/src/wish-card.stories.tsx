@@ -143,7 +143,7 @@ What is not a prop:
     }),
     tags: propDoc({
       description:
-        "The tag row over the photo, e.g. the app's `TagChipList` with `slots={2}`. A slot: «есть теги» stands a ready-made row in; «+N» and the ellipsis live inside the row.",
+        "The tag row over the photo, e.g. the app's `TagChipList` with `slots={2}`. The row is one line high: a numeric `slots` does not wrap, the long labels shrink with an ellipsis and the «+N» chip keeps its size (CLE-150). A slot: «есть теги» stands a ready-made row in; «+N» and the ellipsis live inside the row.",
       type: "ReactNode",
       control: false,
     }),
@@ -422,6 +422,46 @@ export const TagsOverPhoto: Story = {
           tags={
             <TagChipList
               labels={["очень длинный собственный тег владельца", "мечта"]}
+              moreLabel={function moreLabel(count) {
+                return `+${count}`;
+              }}
+            />
+          }
+          width="calc(50% - 8px)"
+        />
+      </CardGrid>
+    );
+  },
+  globals: { viewport: { value: "w360" } },
+};
+
+/**
+ * Long tags on the card (CLE-150, п. 1 ревью): two 20-character tags stay on one line
+ * over the photo and are cut with an ellipsis; five tags read as «тег +4» with the
+ * «+N» chip keeping its width. No second tag line over the picture.
+ */
+export const LongTags: Story = {
+  tags: ["!dev"],
+  args: {
+    tags: (
+      <TagChipList
+        labels={["пледы и покрывала на", "настольные книги про"]}
+        moreLabel={function moreLabel(count) {
+          return `+${count}`;
+        }}
+      />
+    ),
+  },
+  render: function LongTagsStory(args) {
+    return (
+      <CardGrid>
+        <WishCardPreview {...args} width="calc(50% - 8px)" />
+        <WishCardPreview
+          {...args}
+          title="Тёплый плед"
+          tags={
+            <TagChipList
+              labels={["тег", "нужно сейчас", "для дома", "когда-нибудь", "на праздник"]}
               moreLabel={function moreLabel(count) {
                 return `+${count}`;
               }}

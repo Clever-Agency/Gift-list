@@ -40,6 +40,13 @@ export type GiftDetailProps = {
    * желаний»); из броней экран передаёт «К броням» (правило 13 `docs/ui-rules.md`).
    */
   backLabel?: string;
+  /**
+   * Нажатие ссылки «Назад» до перехода по `backHref` (CLE-150). Экран решает, куда
+   * вернуться, когда список-источник неизвестен; событие приходит, чтобы Ctrl/Cmd и
+   * средняя кнопка оставили `href` браузеру. Без обработчика ссылка просто ведёт по
+   * `backHref`.
+   */
+  backOnPress?: (event?: unknown) => void;
 };
 
 /**
@@ -62,6 +69,7 @@ export function GiftDetail({
   actions,
   backHref = "/",
   backLabel,
+  backOnPress,
 }: GiftDetailProps) {
   const tGift = useTranslations("app.gift");
   const locale = useLocale();
@@ -138,7 +146,9 @@ export function GiftDetail({
       <YStack flexGrow={1} />
       {actions}
       {/* D-78 / правило 13: «Назад» называет и открывает экран-источник, а не «мой». */}
-      <NavLink href={backHref}>{backLabel ?? tGift("backToList")}</NavLink>
+      <NavLink href={backHref} onPress={backOnPress}>
+        {backLabel ?? tGift("backToList")}
+      </NavLink>
     </YStack>
   );
 }

@@ -241,6 +241,7 @@ export function ApproveTagForm({
               value={slug}
               onChangeText={setSlug}
               hint={t("fieldSlugHint")}
+              required
               error={slugError}
             />
             {SUPPORTED_LOCALES.map(function renderLabelField(locale) {
@@ -252,6 +253,7 @@ export function ApproveTagForm({
                   onChangeText={function change(value) {
                     changeLabel(locale, value);
                   }}
+                  required
                   error={labelErrors[locale]}
                 />
               );
@@ -262,6 +264,7 @@ export function ApproveTagForm({
             variant="row"
             label={t("fieldExisting")}
             heading={t("fieldExisting")}
+            required
             error={tagError}
             description={tags.length === 0 ? t("noCatalogTags") : undefined}
           >

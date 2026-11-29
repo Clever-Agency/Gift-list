@@ -5,6 +5,8 @@ import { forwardRef, useId, type ComponentRef } from "react";
 import { focusRing } from "./focus-ring";
 import { fontFor } from "./font-style";
 import { Pressable } from "./pressable";
+import { RequiredMark } from "./required-mark";
+import { requiredA11yProps } from "./required-a11y";
 import { Text } from "./text";
 
 const DateInput = styled(BehaviorInput, {
@@ -53,6 +55,10 @@ export type DateFieldProps = {
   displayValue?: string;
   /** Phone only: closes the iOS sheet. */
   doneLabel?: string;
+  /** The date cannot be empty (e.g. a reservation deadline): a `*` after the label and `aria-required` (D-84). */
+  required?: boolean;
+  /** Phone only: the word the `*` stands for, e.g. «обязательно». */
+  requiredLabel?: string;
   testID?: string;
 };
 
@@ -62,7 +68,7 @@ export type DateFieldProps = {
  */
 export const DateField = forwardRef<ComponentRef<typeof DateInput>, DateFieldProps>(
   function DateField(
-    { label, value, onChange, min, max, error, hint, clearLabel, clearable, testID },
+    { label, value, onChange, min, max, error, hint, clearLabel, clearable, required, testID },
     ref,
   ) {
     const id = useId();
@@ -81,6 +87,7 @@ export const DateField = forwardRef<ComponentRef<typeof DateInput>, DateFieldPro
       <YStack gap="$1" testID={testID}>
         <Text kind="label" render="label" htmlFor={id}>
           {label}
+          {required ? <RequiredMark /> : null}
         </Text>
         <XStack alignItems="center" gap="$2">
           <DateInput
@@ -90,6 +97,7 @@ export const DateField = forwardRef<ComponentRef<typeof DateInput>, DateFieldPro
             onChangeText={handleChange}
             invalid={Boolean(error)}
             aria-invalid={error ? true : undefined}
+            {...requiredA11yProps(required)}
             aria-describedby={described ? `${id}-description` : undefined}
             flex={1}
             {...({ type: "date", min, max } as object)}

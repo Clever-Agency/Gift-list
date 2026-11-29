@@ -103,6 +103,13 @@ What is not a prop:
       defaultValue: "true",
       control: "boolean",
     }),
+    required: propDoc({
+      description:
+        "The date cannot be empty (D-84): a contrast `*` after the label and `aria-required` on the input. A phone hears the word passed as `requiredLabel`.",
+      type: "boolean",
+      defaultValue: "false",
+      control: "boolean",
+    }),
     placeholder: propDoc({
       description: "Phone only: the text of the empty button before a day is chosen.",
       type: "string",
@@ -142,6 +149,7 @@ What is not a prop:
     hint: "После этого дня желание уйдёт в архив",
     clearLabel: "Сбросить",
     clearable: true,
+    required: false,
     testID: "date-field",
     hasError: false,
   },
@@ -175,6 +183,17 @@ export const Playground: Story = {
 export const WithError: Story = {
   args: { value: "2026-01-01", hint: undefined, hasError: true },
   render: function WithErrorStory(args) {
+    return <DateFieldStory {...args} />;
+  },
+};
+
+/**
+ * A required date (D-84), e.g. a reservation deadline: the contrast `*` follows
+ * the label, the input carries `aria-required` and «Сбросить» is hidden.
+ */
+export const Required: Story = {
+  args: { required: true, clearLabel: undefined },
+  render: function RequiredStory(args) {
     return <DateFieldStory {...args} />;
   },
 };

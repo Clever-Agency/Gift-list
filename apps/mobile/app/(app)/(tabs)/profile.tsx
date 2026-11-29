@@ -576,6 +576,7 @@ function ProfileDetails({
           label={t("form.name")}
           value={name}
           onChangeText={changeName}
+          required
           error={nameMessage}
           hint={nameHint}
           inputRef={nameInput}
@@ -600,6 +601,7 @@ function ProfileDetails({
           label={t("form.nick")}
           value={nick}
           onChangeText={changeNick}
+          required
           error={nickMessage}
           hint={nickHint}
           inputRef={nickInput}

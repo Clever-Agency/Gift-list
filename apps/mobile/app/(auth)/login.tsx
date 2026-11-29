@@ -158,6 +158,7 @@ export default function LoginScreen() {
         <TextField
           inputRef={emailRef}
           label={t("form.email")}
+          required
           value={email}
           onChangeText={change("email", setEmail)}
           error={fieldError("email")}
@@ -173,6 +174,7 @@ export default function LoginScreen() {
         <PasswordField
           inputRef={passwordRef}
           label={t("form.password")}
+          required
           value={password}
           onChangeText={change("password", setPassword)}
           error={fieldError("password")}

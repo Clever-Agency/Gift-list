@@ -150,6 +150,7 @@ export default function ResetScreen() {
               label={t("form.password")}
               value={password}
               onChangeText={change}
+              required
               error={issue?.field === "password" ? issue.text : undefined}
               hint={password.length < PASSWORD_MIN ? t("form.passwordRules") : undefined}
               showLabel={t("form.showPassword")}
@@ -167,6 +168,7 @@ export default function ResetScreen() {
               label={t("form.confirmPassword")}
               value={confirm}
               onChangeText={changeConfirm}
+              required
               error={confirmPasswordText(password, confirm, confirmSettled, t)}
               showLabel={t("form.showPassword")}
               input={{

@@ -20,6 +20,11 @@ vi.mock("@react-native-community/datetimepicker", () => ({
   },
 }));
 
+/** The native field reads the word of a required field from the catalogue; no provider here. */
+vi.mock("use-intl", () => ({
+  useTranslations: () => (key: string) => key,
+}));
+
 vi.mock("@gift-list/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@gift-list/ui")>();
   function ButtonWithHint(props: ComponentProps<typeof actual.Button>) {

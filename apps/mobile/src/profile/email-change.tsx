@@ -99,6 +99,7 @@ export function EmailChangeBlock({
             label={profile("emailChange.newEmail")}
             value={value}
             onChangeText={onChange}
+            required
             error={error}
             inputRef={input}
             input={{

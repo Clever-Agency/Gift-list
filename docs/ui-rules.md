@@ -34,6 +34,7 @@
 - **Не делай:** писать «(необязательно)», если в форме уже есть звёздочки; помечать `*` только цветом без текстового пояснения и без `aria-required`.
 - **Почему:** два способа разметки в одной форме читаются как противоречие; диктор должен узнать об обязательности до отправки, а не из ошибки после.
 - **Как проверить:** тест контраста цвета звёздочки; проверить `aria-required` у каждого обязательного поля; в форме нет строк «(необязательно)» при наличии `*`.
+- **Реализовано в `packages/ui`:** `RequiredMark` (`src/required-mark.tsx`) — `*` цветом `tone="destructive"` (`destructive-hover`) с `aria-hidden`; проп `required` у `TextField`, `PasswordField`, `DateField`, `ChoiceList` (`requiredLabel` — слово для диктора на телефоне) и `OptionField`; `aria-required` даёт `requiredA11yProps` (`src/required-a11y.ts`, на телефоне — `requiredA11yLabel` в `required-a11y.native.ts`). Тесты: `src/required-mark.test.tsx`, `src/required-a11y.native.test.tsx`, `src/tokens-contrast.test.ts` (пара `destructive-hover` на `background` и `surface` в обеих темах). Слово на телефоне — `form.required` в `packages/contracts/src/i18n/ru/app.json`.
 - **Пункт ревью:** п. 16.
 
 ## Действия и меню

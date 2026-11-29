@@ -4,6 +4,7 @@ import {
   ChoiceList,
   Close,
   Dialog,
+  RequiredMark,
   SearchField,
   spacing,
   Text,
@@ -11,6 +12,7 @@ import {
   YStack,
 } from "@gift-list/ui";
 import { useState } from "react";
+import { Platform } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
 
 export type PickerOption = { value: string; label: string };
@@ -29,6 +31,8 @@ type OptionFieldProps = {
   options: readonly PickerOption[];
   onChange: (value: string | null) => void;
   error?: string;
+  /** A value is mandatory (D-84): a `*` after the label and the word for the speaker. */
+  required?: boolean;
   search?: { label: string; placeholder: string; clearLabel: string; empty: string };
   testID?: string;
 };
@@ -49,6 +53,7 @@ export function OptionField({
   options,
   onChange,
   error,
+  required,
   search,
   testID,
 }: OptionFieldProps) {
@@ -60,6 +65,12 @@ export function OptionField({
 
   const selected = options.find((option) => option.value === value);
   const current = selected?.label ?? emptyLabel ?? "";
+  const requiredLabel = required ? t("form.required") : undefined;
+  // The browser reads `aria-required` on the radiogroup; a phone has no such state,
+  // so the word follows the name of the trigger button there (D-84).
+  const triggerLabel = `${accessibleLabel ?? label}: ${current}`;
+  const triggerAriaLabel =
+    Platform.OS === "web" || !requiredLabel ? triggerLabel : `${triggerLabel}, ${requiredLabel}`;
   const needle = query.trim().toLocaleLowerCase(locale);
   const shown =
     needle === ""
@@ -86,11 +97,14 @@ export function OptionField({
 
   return (
     <YStack gap="$1" flex={1} minWidth={0} testID={testID}>
-      <Text kind="label">{label}</Text>
+      <Text kind="label">
+        {label}
+        {required ? <RequiredMark /> : null}
+      </Text>
       <Button
         variant="outline"
         label={current}
-        ariaLabel={`${accessibleLabel ?? label}: ${current}`}
+        ariaLabel={triggerAriaLabel}
         onPress={openLayer}
       />
       {error ? (
@@ -124,7 +138,7 @@ export function OptionField({
               {search.empty}
             </Text>
           ) : null}
-          <ChoiceList label={label} variant="row">
+          <ChoiceList label={label} variant="row" required={required} requiredLabel={requiredLabel}>
             {emptyLabel === undefined ? null : (
               <Choice
                 variant="row"

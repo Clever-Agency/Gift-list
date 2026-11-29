@@ -111,6 +111,7 @@ export default function ForgotScreen() {
           label={t("form.email")}
           value={email}
           onChangeText={change}
+          required
           error={issue?.field === "email" ? issue.text : undefined}
           input={{
             autoCapitalize: "none",

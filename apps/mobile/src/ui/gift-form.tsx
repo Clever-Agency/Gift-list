@@ -719,6 +719,7 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
         label={t("field.title")}
         value={title}
         onChangeText={handleTitleChange}
+        required
         error={inlineError("title")}
         input={{
           placeholder: t("field.titlePlaceholder"),

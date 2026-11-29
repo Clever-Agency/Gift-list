@@ -92,6 +92,7 @@ export {
   type TextFieldProps,
 } from "./text-field";
 export { Choice, ChoiceList, type ChoiceListProps, type ChoiceProps } from "./choice";
+export { RequiredMark } from "./required-mark";
 export {
   TagChip,
   TagChipList,

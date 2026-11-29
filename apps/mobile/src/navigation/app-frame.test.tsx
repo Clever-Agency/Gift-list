@@ -3,10 +3,11 @@ import { getMessages } from "@gift-list/contracts";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SessionErrorScreen } from "@/ui/session-error-screen";
 import { ActiveSectionProvider } from "./active-section";
 import { AppFrame } from "./app-frame";
 
@@ -44,6 +45,16 @@ vi.mock("@/session/auth-context", () => ({
 vi.mock("@/navigation/invite-badge", () => ({
   useInviteBadgeOptional: () => null,
 }));
+// The shared session error screen is the state CLE-161 renders without the
+// frame; the phone half of `SafeArea` asks the library for insets.
+vi.mock("react-native-safe-area-context", async () => {
+  const React = await import("react");
+  return {
+    SafeAreaView: ({ children }: { children?: React.ReactNode }) =>
+      React.createElement("div", null, children),
+    useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+  };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -81,6 +92,36 @@ function selectedIn(nav: ParentNode | null): string[] {
     (node) => node.getAttribute("href") ?? "",
   );
 }
+
+/**
+ * One guarded route as the app mounts it: the shared error screen while the
+ * session read failed, the route itself after a successful retry. The retry
+ * stands in for `auth.retry`: the real one turns the state to `loading` and then
+ * to `ready`, and the frame reads that state on the next render.
+ */
+function GuardedRoute() {
+  const [revision, setRevision] = useState(0);
+
+  function retrySession() {
+    session.state = { status: "ready", user };
+    setRevision((value) => value + 1);
+  }
+
+  // The revision is read so a retry is a real re-render of the frame.
+  void revision;
+
+  return (
+    <AppFrame>
+      {session.state.status === "error" ? (
+        <SessionErrorScreen onRetry={retrySession} />
+      ) : (
+        <span data-testid="content" />
+      )}
+    </AppFrame>
+  );
+}
+
+GuardedRoute.displayName = "GuardedRoute";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -199,14 +240,40 @@ describe("AppFrame: оболочка вошедшего", () => {
     },
   );
 
-  it("ошибка чтения сессии — не выход: навигация остаётся", async () => {
+  it("ошибка чтения сессии — рамка без навигации: только сообщение и «Повторить»", async () => {
     session.state = { status: "error" };
     await mount(
       <AppFrame>
-        <span />
+        <SessionErrorScreen onRetry={vi.fn()} />
       </AppFrame>,
     );
 
+    expect(sidebar()).toBeNull();
+    expect(tabBar()).toBeNull();
+    const alert = container.querySelector("[data-testid='session-error']");
+    expect(alert?.getAttribute("role")).toBe("alert");
+    expect(alert?.textContent).toContain("Проверьте сеть");
+    expect(
+      Array.from(container.querySelectorAll("button")).some((node) =>
+        (node.textContent ?? "").includes("Повторить"),
+      ),
+    ).toBe(true);
+  });
+
+  it("успешный «Повторить» возвращает навигацию и экран", async () => {
+    session.state = { status: "error" };
+    await mount(<GuardedRoute />);
+
+    expect(sidebar()).toBeNull();
+    expect(tabBar()).toBeNull();
+
+    const retry = Array.from(container.querySelectorAll("button")).find((node) =>
+      (node.textContent ?? "").includes("Повторить"),
+    );
+    expect(retry).toBeDefined();
+    await act(async () => retry?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+
+    expect(container.querySelector("[data-testid='content']")).not.toBeNull();
     expect(sidebar()).not.toBeNull();
     expect(tabBar()).not.toBeNull();
   });

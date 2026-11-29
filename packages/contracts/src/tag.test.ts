@@ -7,6 +7,7 @@ import {
   customTagRejectionSchema,
   tagCatalogItemSchema,
   tagCatalogSchema,
+  tagDeletionSchema,
   tagLabelsSchema,
   tagSlugSchema,
 } from "./tag";
@@ -193,5 +194,26 @@ describe("custom tag moderation schemas", () => {
     });
     expect(customTagRejectionSchema.safeParse({ normalizedText: "   " }).success).toBe(false);
     expect(customTagRejectionSchema.safeParse({ normalizedText: "айфон", tagId: "t1" }).success).toBe(false);
+  });
+
+  /** Story 10.4 (D-83): a deletion is either a queue text or a catalog tag. */
+  it("accepts a text deletion and a catalog deletion, never a mix", () => {
+    expect(tagDeletionSchema.parse({ mode: "text", normalizedText: "айфон" })).toEqual({
+      mode: "text",
+      normalizedText: "айфон",
+    });
+    expect(tagDeletionSchema.parse({ mode: "catalog", tagId: "tag_phone" })).toEqual({
+      mode: "catalog",
+      tagId: "tag_phone",
+    });
+
+    expect(tagDeletionSchema.safeParse({ mode: "text", normalizedText: "  " }).success).toBe(false);
+    expect(tagDeletionSchema.safeParse({ mode: "catalog", tagId: "" }).success).toBe(false);
+    expect(
+      tagDeletionSchema.safeParse({ mode: "text", normalizedText: "айфон", tagId: "t1" }).success,
+    ).toBe(false);
+    expect(
+      tagDeletionSchema.safeParse({ mode: "catalog", tagId: "t1", normalizedText: "айфон" }).success,
+    ).toBe(false);
   });
 });

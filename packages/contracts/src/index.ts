@@ -62,6 +62,14 @@ export const ERROR_REASONS = [
    */
   "CUSTOM_TAG_DECIDED",
   /**
+   * A custom tag text was deleted by ADMIN (Story 10.4, D-83). The text is
+   * refused on input forever: it is neither saved as a custom tag nor linked to a
+   * catalog tag. Always rides with `code: "VALIDATION"` and the field
+   * `tags.<n>.text` of the first deleted text; the client shows
+   * `errors.reason.CUSTOM_TAG_DELETED` («Этот тег недоступен»).
+   */
+  "CUSTOM_TAG_DELETED",
+  /**
    * An approval named a catalog tag id that does not exist (Story 10.2). Always
    * rides with `code: "VALIDATION"` and `field: "tagId"`.
    */
@@ -668,11 +676,13 @@ export {
   customTagRejectionSchema,
   tagCatalogItemSchema,
   tagCatalogSchema,
+  tagDeletionSchema,
   tagLabelsSchema,
   tagSlugSchema,
   type CustomTagApproval,
   type CustomTagQueueItem,
   type CustomTagRejection,
+  type TagDeletion,
   type TagCatalog,
   type TagCatalogItem,
   type TagLabels,

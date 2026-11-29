@@ -235,7 +235,8 @@ export default function NewGiftScreen() {
         return;
       }
       // `GiftForm` shows the error under the field; phrase stays in the catalog.
-      setServerError({ field: result.field });
+      // D-83: a deleted custom text carries its own reason and sentence.
+      setServerError({ field: result.field, reason: result.reason });
       return;
     }
     setToast(common("errors.generic"));

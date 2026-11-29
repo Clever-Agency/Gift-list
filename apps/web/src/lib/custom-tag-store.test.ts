@@ -14,8 +14,11 @@ const {
   txTagCreate,
   txGiftTagFindMany,
   txGiftTagUpdateMany,
+  txGiftTagDeleteMany,
   txModerationFindUnique,
   txModerationCreate,
+  txModerationUpdateMany,
+  txTagDelete,
   PrismaClientKnownRequestError,
 } = vi.hoisted(() => {
   class PrismaClientKnownRequestError extends Error {
@@ -39,18 +42,26 @@ const {
     txTagCreate: vi.fn(),
     txGiftTagFindMany: vi.fn(),
     txGiftTagUpdateMany: vi.fn(),
+    txGiftTagDeleteMany: vi.fn(),
     txModerationFindUnique: vi.fn(),
     txModerationCreate: vi.fn(),
+    txModerationUpdateMany: vi.fn(),
+    txTagDelete: vi.fn(),
     PrismaClientKnownRequestError,
   };
 });
 
 const tx = {
-  tag: { findUnique: txTagFindUnique, create: txTagCreate },
-  giftTag: { findMany: txGiftTagFindMany, updateMany: txGiftTagUpdateMany },
+  tag: { findUnique: txTagFindUnique, create: txTagCreate, delete: txTagDelete },
+  giftTag: {
+    findMany: txGiftTagFindMany,
+    updateMany: txGiftTagUpdateMany,
+    deleteMany: txGiftTagDeleteMany,
+  },
   customTagModeration: {
     findUnique: txModerationFindUnique,
     create: txModerationCreate,
+    updateMany: txModerationUpdateMany,
   },
 };
 
@@ -72,6 +83,8 @@ vi.mock("@/db/generated/client", () => ({ Prisma: { PrismaClientKnownRequestErro
 import { isGiftTagApprovedForAggregates } from "@/domain/tag";
 import {
   approveCustomTag,
+  deleteCatalogTag,
+  deleteCustomTag,
   listCustomTagQueue,
   listTagCatalogForAdmin,
   rejectCustomTag,
@@ -101,6 +114,9 @@ beforeEach(() => {
   txGiftTagUpdateMany.mockResolvedValue({ count: 0 });
   txModerationFindUnique.mockResolvedValue(null);
   txModerationCreate.mockResolvedValue({ id: "m1" });
+  txModerationUpdateMany.mockResolvedValue({ count: 0 });
+  txGiftTagDeleteMany.mockResolvedValue({ count: 0 });
+  txTagDelete.mockResolvedValue({ id: "tag_phone" });
 });
 
 describe("listCustomTagQueue", () => {
@@ -332,6 +348,97 @@ describe("rejectCustomTag", () => {
   it("rejects an empty key without writing", async () => {
     expect(await rejectCustomTag("  ")).toEqual({ ok: false, reason: "EMPTY_TEXT" });
     expect(txModerationCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteCustomTag", () => {
+  it("removes every spelling from every wish and records DELETED", async () => {
+    txGiftTagFindMany.mockResolvedValue([
+      { id: "t1", customText: "Айфон" },
+      { id: "t2", customText: "  айфон " },
+      { id: "t3", customText: "Ноутбук" },
+    ]);
+
+    expect(await deleteCustomTag("  АЙФОН ")).toEqual({ ok: true, removedTags: 2 });
+
+    // SECRET wishes are not filtered here: the text leaves them too, while the
+    // admin still sees none of their data.
+    expect(txGiftTagFindMany).toHaveBeenCalledWith({
+      where: { tagId: null, customText: { not: null } },
+      select: { id: true, customText: true },
+    });
+    expect(txGiftTagDeleteMany).toHaveBeenCalledWith({
+      where: { id: { in: ["t1", "t2"] } },
+    });
+    expect(txModerationCreate).toHaveBeenCalledWith({
+      data: { normalizedText: "айфон", decision: "DELETED" },
+    });
+  });
+
+  it("records the decision even when no wish carries the text any more", async () => {
+    txGiftTagFindMany.mockResolvedValue([]);
+
+    expect(await deleteCustomTag("айфон")).toEqual({ ok: true, removedTags: 0 });
+    expect(txGiftTagDeleteMany).not.toHaveBeenCalled();
+    expect(txModerationCreate).toHaveBeenCalledWith({
+      data: { normalizedText: "айфон", decision: "DELETED" },
+    });
+  });
+
+  it("refuses a text that already has any decision", async () => {
+    txModerationFindUnique.mockResolvedValue({ id: "m1" });
+
+    expect(await deleteCustomTag("айфон")).toEqual({
+      ok: false,
+      reason: "ALREADY_DECIDED",
+    });
+    expect(txGiftTagDeleteMany).not.toHaveBeenCalled();
+    expect(txModerationCreate).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty key without writing", async () => {
+    expect(await deleteCustomTag("   ")).toEqual({ ok: false, reason: "EMPTY_TEXT" });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("maps a concurrent decision to ALREADY_DECIDED", async () => {
+    transaction.mockRejectedValue(
+      new PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002" }),
+    );
+
+    expect(await deleteCustomTag("айфон")).toEqual({
+      ok: false,
+      reason: "ALREADY_DECIDED",
+    });
+  });
+});
+
+describe("deleteCatalogTag", () => {
+  it("removes the tag rows, closes the approved texts and deletes the catalog row", async () => {
+    txTagFindUnique.mockResolvedValue({ id: "tag_phone" });
+    txGiftTagDeleteMany.mockResolvedValue({ count: 4 });
+
+    expect(await deleteCatalogTag("tag_phone")).toEqual({ ok: true, removedTags: 4 });
+
+    expect(txGiftTagDeleteMany).toHaveBeenCalledWith({ where: { tagId: "tag_phone" } });
+    // The decisions keep an audit line, but no reference to the removed tag, so
+    // the text cannot return as a fresh custom tag.
+    expect(txModerationUpdateMany).toHaveBeenCalledWith({
+      where: { tagId: "tag_phone" },
+      data: { decision: "DELETED", tagId: null },
+    });
+    expect(txTagDelete).toHaveBeenCalledWith({ where: { id: "tag_phone" } });
+  });
+
+  it("refuses an id that is not in the catalog", async () => {
+    txTagFindUnique.mockResolvedValue(null);
+
+    expect(await deleteCatalogTag("tag_gone")).toEqual({
+      ok: false,
+      reason: "TAG_MISSING",
+    });
+    expect(txGiftTagDeleteMany).not.toHaveBeenCalled();
+    expect(txTagDelete).not.toHaveBeenCalled();
   });
 });
 

@@ -22,6 +22,7 @@ vi.mock("@/lib/custom-tag-store", () => ({
 vi.mock("@/actions/custom-tag-admin", () => ({
   approveCustomTagAction: vi.fn(),
   rejectCustomTagAction: vi.fn(),
+  deleteTagAction: vi.fn(),
 }));
 
 import AdminTagsPage, { generateMetadata } from "./page";
@@ -84,11 +85,11 @@ describe("app/admin/tags/page.tsx: the queue", () => {
     requireAdmin.mockResolvedValue({ ok: true, userId: "admin1" });
   });
 
-  it("shows the calm empty sentence and no table", async () => {
+  it("shows the calm empty sentence and no queue table", async () => {
     const html = await renderPage();
 
     expect(html).toContain("Тегов на модерации нет");
-    expect(html).not.toContain("<table");
+    expect(html).not.toContain('data-testid="admin-tag-queue"');
   });
 
   it("renders a semantic table with the caption, column headers and a row", async () => {
@@ -100,7 +101,7 @@ describe("app/admin/tags/page.tsx: the queue", () => {
     expect(html).toContain("<table");
     expect(html).toContain("<caption");
     expect(html).toContain("Свои теги на модерации");
-    expect(html.match(/<th scope="col"/g)).toHaveLength(3);
+    expect(html.match(/<th scope="col"/g)).toHaveLength(6);
     expect(html).toContain("Текст");
     expect(html).toContain("Использований");
     expect(html).toContain("Действия");
@@ -108,6 +109,18 @@ describe("app/admin/tags/page.tsx: the queue", () => {
     expect(html).toContain(">3<");
     expect(html).toContain("Одобрить «Айфон»");
     expect(html).toContain("Отклонить «Айфон»");
+    expect(html).toContain("Удалить тег «Айфон»");
+  });
+
+  it("renders the catalog table with its own caption and delete action", async () => {
+    listCatalog.mockResolvedValue([catalogTag]);
+
+    const html = await renderPage();
+
+    expect(html).toContain('data-testid="admin-tag-catalog"');
+    expect(html).toContain("Теги каталога");
+    expect(html).toContain("iphone");
+    expect(html).toContain("Удалить тег каталога «Айфон»");
   });
 
   it("shows no owner or wish data in the queue", async () => {

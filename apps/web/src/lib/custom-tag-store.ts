@@ -290,6 +290,106 @@ export async function rejectCustomTag(normalizedText: string): Promise<RejectCus
   }
 }
 
+/** Deletion outcomes a server action turns into the AD-12 envelope. */
+export type DeleteCustomTagOutcome =
+  | { readonly ok: true; readonly removedTags: number }
+  | { readonly ok: false; readonly reason: "ALREADY_DECIDED" | "EMPTY_TEXT" };
+
+/**
+ * Story 10.4 / D-83: delete one custom tag text from every wish. One transaction:
+ * the decision row (`DELETED`) and the `GiftTag` rows of every matching spelling,
+ * including rows of `SECRET` wishes — the admin never sees those wishes, but the
+ * text must leave them too. Nothing is notified, and no other gift field is
+ * touched: only the tag rows go.
+ *
+ * A text that already has any decision is refused: the queue hides decided
+ * lines, so this is a stale screen. An approved text is removed by deleting its
+ * catalog tag, not here.
+ */
+export async function deleteCustomTag(normalizedText: string): Promise<DeleteCustomTagOutcome> {
+  const key = normalizeCustomTagText(normalizedText);
+  if (key === "") return { ok: false, reason: "EMPTY_TEXT" };
+
+  try {
+    return await prisma.$transaction(async function removeText(tx) {
+      const decided = await tx.customTagModeration.findUnique({
+        where: { normalizedText: key },
+        select: { id: true },
+      });
+      if (decided !== null) return { ok: false as const, reason: "ALREADY_DECIDED" as const };
+
+      // Prisma cannot compare a value computed in JS, so the rows are read and
+      // filtered in the domain, exactly like the queue groups them.
+      const rows = await tx.giftTag.findMany({
+        where: { tagId: null, customText: { not: null } },
+        select: { id: true, customText: true },
+      });
+      const ids = rows
+        .filter(function sameText(row) {
+          return row.customText !== null && normalizeCustomTagText(row.customText) === key;
+        })
+        .map(function idOf(row) {
+          return row.id;
+        });
+
+      if (ids.length > 0) {
+        await tx.giftTag.deleteMany({ where: { id: { in: ids } } });
+      }
+      await tx.customTagModeration.create({
+        data: { normalizedText: key, decision: "DELETED" },
+      });
+
+      return { ok: true as const, removedTags: ids.length };
+    });
+  } catch (error) {
+    // A concurrent decision on the same text won the unique index.
+    if (isUniqueViolation(error)) return { ok: false, reason: "ALREADY_DECIDED" };
+    throw error;
+  }
+}
+
+/** Catalog deletion outcomes; a missing id is a stale screen, not a crash. */
+export type DeleteCatalogTagOutcome =
+  | { readonly ok: true; readonly removedTags: number }
+  | { readonly ok: false; readonly reason: "TAG_MISSING" };
+
+/**
+ * Story 10.4 / D-83: delete one catalog tag. One transaction: every `GiftTag`
+ * row of that tag (fixed ones and approved custom texts alike), the moderation
+ * decisions that approved a text into it, then the tag itself (translations
+ * cascade). Decisions become `DELETED` with no tag id, so a text that was
+ * approved into the removed tag cannot silently return as a fresh custom tag;
+ * the decision rows stay as the audit line. Owners are not notified.
+ */
+export async function deleteCatalogTag(tagId: string): Promise<DeleteCatalogTagOutcome> {
+  try {
+    return await prisma.$transaction(async function removeTag(tx) {
+      const tag = await tx.tag.findUnique({ where: { id: tagId }, select: { id: true } });
+      if (tag === null) return { ok: false as const, reason: "TAG_MISSING" as const };
+
+      // `GiftTag.tag` is Restrict and `CustomTagModeration.tag` is Restrict:
+      // both references go before the catalog row itself.
+      const { count } = await tx.giftTag.deleteMany({ where: { tagId } });
+      await tx.customTagModeration.updateMany({
+        where: { tagId },
+        data: { decision: "DELETED", tagId: null },
+      });
+      await tx.tag.delete({ where: { id: tagId } });
+
+      return { ok: true as const, removedTags: count };
+    });
+  } catch (error) {
+    // Another delete removed the row between the read and the write.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return { ok: false, reason: "TAG_MISSING" };
+    }
+    throw error;
+  }
+}
+
 /** PostgreSQL unique violation, as Prisma reports it. */
 function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";

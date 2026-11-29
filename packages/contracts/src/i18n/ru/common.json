@@ -39,6 +39,7 @@
       "COLLECTION_UNTRANSLATED": "Сначала заполните название и описание на основном языке (ru) у подборки и всех идей.",
       "CUSTOM_TAG_SLUG_TAKEN": "Такой slug уже занят.",
       "CUSTOM_TAG_DECIDED": "Этот текст уже решён. Обновите страницу.",
+      "CUSTOM_TAG_DELETED": "Этот тег недоступен.",
       "CATALOG_TAG_MISSING": "Такого тега нет в каталоге.",
       "RESET_LINK_STALE": "Ссылка устарела. Запросите новую.",
       "INVITE_COOLDOWN": "Можно снова через {hours} ч",

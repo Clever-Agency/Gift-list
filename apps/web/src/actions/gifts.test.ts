@@ -1811,6 +1811,30 @@ describe("gift tags", () => {
   });
 
   /**
+   * Story 10.4 / D-83: a text deleted by ADMIN is refused before anything is
+   * written, with its own reason and the position of the text in `tags`.
+   */
+  it("refuses a deleted custom text on create", async () => {
+    moderationFindMany.mockResolvedValue([
+      { normalizedText: "айфон", decision: "DELETED", tagId: null },
+    ]);
+
+    expect(
+      await createGift(headers, {
+        title: "Книга",
+        tags: [{ text: "Ноутбук" }, { text: "Айфон" }],
+      }),
+    ).toEqual({
+      ok: false,
+      code: "VALIDATION",
+      message: "A deleted tag text cannot be used",
+      reason: "CUSTOM_TAG_DELETED",
+      field: "tags.1.text",
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  /**
    * `(giftId, tagId)` is unique: a body that lists the catalog tag and a text
    * approved into it creates one row, not a failed write.
    */
@@ -1832,6 +1856,22 @@ describe("gift tags", () => {
         }),
       }),
     );
+  });
+
+  /** Story 10.4 / D-83: the edit does not drop the deleted text silently either. */
+  it("refuses a deleted custom text on update and writes nothing", async () => {
+    moderationFindMany.mockResolvedValue([
+      { normalizedText: "айфон", decision: "DELETED", tagId: null },
+    ]);
+
+    expect(await updateGift(headers, "g1", { tags: [{ text: "Айфон" }] })).toMatchObject({
+      ok: false,
+      code: "VALIDATION",
+      reason: "CUSTOM_TAG_DELETED",
+      field: "tags.0.text",
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(tagDeleteMany).not.toHaveBeenCalled();
   });
 
   it("creates fixed and custom tags with server-side eligibility", async () => {

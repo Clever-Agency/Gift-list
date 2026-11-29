@@ -6,6 +6,7 @@ import {
   QUANTITIES,
   VISIBILITIES,
   textLength,
+  type ErrorReason,
 } from "@gift-list/contracts";
 import {
   Button,
@@ -112,6 +113,12 @@ export type GiftFormValues = {
 export type GiftFormServerError = {
   field?: string;
   message?: string;
+  /**
+   * The closed reason of the server answer. `CUSTOM_TAG_DELETED` (D-83) names a
+   * text the ADMIN removed: it has its own sentence instead of the generic tags
+   * hint, so the owner knows which text cannot be saved.
+   */
+  reason?: ErrorReason;
 };
 
 type GiftFormProps = {
@@ -498,9 +505,13 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
     return serverField === field ? copyText(fieldErrorCopy(field, { title, link })) : undefined;
   }
 
+  // D-83: a deleted text has its own sentence; the generic tags hint would name a
+  // limit, not the real cause.
   const tagServerError =
     serverField === "tags"
-      ? copyText(fieldErrorCopy("tags", { tagServerField: serverError?.field }))
+      ? serverError?.reason === "CUSTOM_TAG_DELETED"
+        ? common("errors.reason.CUSTOM_TAG_DELETED")
+        : copyText(fieldErrorCopy("tags", { tagServerField: serverError?.field }))
       : undefined;
   // D-66: a set over the stored limits blocks the save itself, so its sentence
   // wins over an older server answer still on screen.

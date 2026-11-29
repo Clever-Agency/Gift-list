@@ -202,11 +202,19 @@ type GiftTagCreate =
   | { tagId: string; customText: string; aggregateEligible: true }
   | { customText: string; aggregateEligible: false };
 
+/** `deletedIndex` is the position of the first text deleted by ADMIN (D-83). */
+type TagRowsPlan = {
+  readonly rows: GiftTagCreate[];
+  readonly deletedIndex: number | null;
+};
+
 /**
- * Story 10.2: a new or edited wish respects earlier moderation decisions. A
- * custom text approved earlier is written already linked to the catalog tag
+ * Story 10.2 / 10.4: a new or edited wish respects earlier moderation decisions.
+ * A custom text approved earlier is written already linked to the catalog tag
  * (`tagId`, `aggregateEligible = true`) and keeps its text; a rejected text is
  * written as an ordinary custom tag. An unmoderated text stays out of aggregates.
+ * A deleted text is never written: the plan names its index and the caller
+ * answers `CUSTOM_TAG_DELETED` before anything is stored.
  *
  * The moderation read runs only when the body carries custom text, so a wish
  * with fixed tags does not pay for it. When a body lists both a catalog tag and
@@ -217,7 +225,7 @@ type GiftTagCreate =
 async function toTagRows(
   db: Prisma.TransactionClient,
   tags: readonly GiftTagInput[],
-): Promise<GiftTagCreate[]> {
+): Promise<TagRowsPlan> {
   const customTexts = tags.flatMap(function customTextOf(tag) {
     return "text" in tag ? [tag.text] : [];
   });
@@ -229,13 +237,19 @@ async function toTagRows(
   );
 
   const rows: GiftTagCreate[] = [];
-  for (const tag of tags) {
+  let deletedIndex: number | null = null;
+  for (const [index, tag] of tags.entries()) {
     if ("catalogId" in tag) {
       rows.push({ tagId: tag.catalogId, aggregateEligible: true });
       continue;
     }
 
     const decision = decisions.get(normalizeCustomTagText(tag.text));
+    if (decision?.decision === "DELETED") {
+      if (deletedIndex === null) deletedIndex = index;
+      continue;
+    }
+
     const approvedTagId =
       decision?.decision === "APPROVED" && decision.tagId !== null ? decision.tagId : null;
     if (approvedTagId === null) {
@@ -248,7 +262,7 @@ async function toTagRows(
     rows.push({ tagId: approvedTagId, customText: tag.text, aggregateEligible: true });
   }
 
-  return rows;
+  return { rows, deletedIndex };
 }
 
 /**
@@ -271,6 +285,30 @@ class MissingCatalogTagError extends Error {
  */
 function catalogTagField(index: number): string {
   return `tags.${index}.catalogId`;
+}
+
+/**
+ * Story 10.4 / D-83: the body carries a custom text the ADMIN deleted. Raised
+ * before any write, so a deleted text never lands on a wish again.
+ */
+class DeletedCustomTagError extends Error {
+  readonly index: number;
+
+  constructor(index: number) {
+    super("A custom tag text was deleted by ADMIN");
+    this.index = index;
+  }
+}
+
+/** `CUSTOM_TAG_DELETED` names the deleted text, not the whole tag group. */
+function deletedTagValidation(index: number): ActionResult<GiftCard> {
+  return {
+    ok: false,
+    code: "VALIDATION",
+    message: "A deleted tag text cannot be used",
+    reason: "CUSTOM_TAG_DELETED",
+    field: `tags.${index}.text`,
+  };
 }
 
 /** PostgreSQL constraint that ties a `GiftTag` row to the tag catalog. */
@@ -483,7 +521,9 @@ export async function createGift(headers: Headers, body: unknown): Promise<Actio
   const missingTagIndex = await firstMissingFixedTagIndex(prisma, tags);
   if (missingTagIndex !== null) return validation(catalogTagField(missingTagIndex));
 
-  const tagRows = await toTagRows(prisma, tags);
+  const tagPlan = await toTagRows(prisma, tags);
+  if (tagPlan.deletedIndex !== null) return deletedTagValidation(tagPlan.deletedIndex);
+  const tagRows = tagPlan.rows;
   try {
     const row = await prisma.gift.create({
       data: {
@@ -717,10 +757,19 @@ export async function updateGift(
           }
         }
 
-        // Fail fast on an unknown catalog tag: nothing is written for a bad body.
+        // Fail fast on an unknown catalog tag or a text deleted by ADMIN: nothing
+        // is written for a bad body.
+        let tagRows: GiftTagCreate[] | null = null;
         if (tags !== undefined) {
           const missingTagIndex = await firstMissingFixedTagIndex(tx, tags);
           if (missingTagIndex !== null) throw new MissingCatalogTagError(missingTagIndex);
+
+          // Story 10.2: read the decisions before deleting anything, so the write
+          // orders (`tagId`, `customText`) follow the moderation state. D-83: a
+          // deleted text is refused here, before the field update.
+          const tagPlan = await toTagRows(tx, tags);
+          if (tagPlan.deletedIndex !== null) throw new DeletedCustomTagError(tagPlan.deletedIndex);
+          tagRows = tagPlan.rows;
         }
 
         // AD-8/AD-9 + D-49: the write lands only on the snapshot the decision
@@ -755,15 +804,14 @@ export async function updateGift(
           }
         }
 
-        // Story 2.5: the tag set is replaced atomically with the field write.
-        if (tags !== undefined) {
-          // Story 10.2: read the decisions before deleting anything, so the write
-          // orders (`tagId`, `customText`) follow the moderation state.
-          const tagRows = await toTagRows(tx, tags);
+        // Story 2.5: the tag set is replaced atomically with the field write. The
+        // plan was read before the update and a deleted text already failed it.
+        if (tagRows !== null) {
+          const rowsToWrite = tagRows;
           await tx.giftTag.deleteMany({ where: { giftId: updated.id } });
-          if (tagRows.length > 0) {
+          if (rowsToWrite.length > 0) {
             await tx.giftTag.createMany({
-              data: tagRows.map(function withGiftId(tag) {
+              data: rowsToWrite.map(function withGiftId(tag) {
                 return { ...tag, giftId: updated.id };
               }),
             });
@@ -798,6 +846,10 @@ export async function updateGift(
       }
       return result;
     } catch (error) {
+      if (error instanceof DeletedCustomTagError) {
+        return deletedTagValidation(error.index);
+      }
+
       if (error instanceof MissingCatalogTagError) {
         return validation(catalogTagField(error.index));
       }

@@ -106,6 +106,8 @@
       "columns": {
         "text": "Текст",
         "usage": "Использований",
+        "catalogTag": "Тег",
+        "slug": "Slug",
         "actions": "Действия"
       },
       "usageCount": "{count, plural, one {# желание} few {# желания} many {# желаний} other {# желаний}}",
@@ -113,6 +115,16 @@
       "approveLabel": "Одобрить «{text}»",
       "reject": "Отклонить",
       "rejectLabel": "Отклонить «{text}»",
+      "catalogHeading": "Каталог тегов",
+      "catalogCaption": "Теги каталога",
+      "catalogEmpty": "В каталоге пока нет тегов",
+      "delete": "Удалить",
+      "deleteTextLabel": "Удалить тег «{text}»",
+      "deleteCatalogLabel": "Удалить тег каталога «{label}»",
+      "deleteTitle": "Удалить тег?",
+      "deleteTextBody": "Тег снимется со всех желаний, и этот текст больше нельзя будет ввести. Отменить это действие будет нельзя.",
+      "deleteCatalogBody": "Тег снимется со всех желаний и исчезнет из каталога. Отменить это действие будет нельзя.",
+      "deleteConfirm": "Удалить",
       "approveTitle": "Одобрение тега «{text}»",
       "modeLabel": "Что сделать с тегом",
       "newTag": "Новый тег каталога",
@@ -139,7 +151,8 @@
       },
       "toast": {
         "approved": "Тег одобрен",
-        "rejected": "Тег отклонён"
+        "rejected": "Тег отклонён",
+        "deleted": "Тег удалён"
       }
     }
   },

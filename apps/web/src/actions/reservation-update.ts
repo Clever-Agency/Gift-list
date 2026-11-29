@@ -107,15 +107,16 @@ const reservationUpdateSelect = {
 
 /**
  * The closed card set plus the four fields `canOpenGift` decides on. Selecting
- * exactly these columns keeps tags, description, link, `listToken` and the
- * holder's own name out of the response (AD-7, AD-12); the price reaches the
- * card only while `canOpenGift` is `true`.
+ * exactly these columns keeps tags, link, `listToken` and the holder's own name
+ * out of the response (AD-7, AD-12); the description and the price reach the card
+ * only while `canOpenGift` is `true` (Story 5.9, D-84).
  */
 const reservationCardSelect = {
   id: true,
   status: true,
   title: true,
   titleSnapshotOnReserve: true,
+  description: true,
   reservationDueAt: true,
   reservationTimeZone: true,
   reservationPhase: true,

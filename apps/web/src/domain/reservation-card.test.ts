@@ -31,6 +31,7 @@ function row(overrides: Partial<ReservationCardRow> = {}): ReservationCardRow {
     status: "RESERVED",
     title: "Наушники",
     titleSnapshotOnReserve: "Наушники",
+    description: "Беспроводные, с шумоподавлением",
     reservationDueAt: endOfDayUtc("2026-12-09"),
     reservationTimeZone: "UTC",
     reservationPhase: "ACTIVE",
@@ -58,6 +59,7 @@ describe("toReservationCard", () => {
     "bought",
     "holderVisibleToOwner",
     "holderVisibleToOthers",
+    "description",
     "priceAmount",
     "priceCurrency",
     "photoUrl",
@@ -73,13 +75,12 @@ describe("toReservationCard", () => {
     expect(card.giftId).toBe("g1");
   });
 
-  /** A-14/AD-7: no tags, description, link, owner name or visibility on the card. */
+  /** A-14/AD-7: no tags, link, owner name or visibility on the card. */
   it("carries no field outside the AD-7 card set", () => {
     const card = toReservationCard(row({ title: "Наушники Sony", visibility: "SECRET" }), STRANGER);
 
     for (const forbidden of [
       "title",
-      "description",
       "linkUrl",
       "visibility",
       "tags",
@@ -90,6 +91,32 @@ describe("toReservationCard", () => {
     ]) {
       expect(card).not.toHaveProperty(forbidden);
     }
+  });
+
+  /** Story 5.9 (D-84, п. 15): the card reads like the wish card — with the note. */
+  it("carries the current description while the detail is open", () => {
+    const card = toReservationCard(
+      row({ description: "Беспроводные, с шумоподавлением" }),
+      FRIEND,
+    );
+
+    expect(card.description).toBe("Беспроводные, с шумоподавлением");
+  });
+
+  /** A-14: a closed card drops the note, exactly like the price. */
+  it("drops the description once the detail is closed", () => {
+    for (const relations of [STRANGER, BLOCKED]) {
+      expect(toReservationCard(row(), relations)).toMatchObject({
+        canOpenGift: false,
+        description: null,
+      });
+    }
+  });
+
+  it("keeps the description null for a wish without a note", () => {
+    const card = toReservationCard(row({ description: null }), FRIEND);
+
+    expect(card.description).toBeNull();
   });
 
   it("keeps the moment-of-reserving title after the owner renamed the wish", () => {

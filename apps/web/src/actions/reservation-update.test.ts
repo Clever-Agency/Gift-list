@@ -63,6 +63,7 @@ function cardRow(overrides: Record<string, unknown> = {}) {
     status: "RESERVED" as const,
     title: "Плед",
     titleSnapshotOnReserve: "Плед",
+    description: "Из шерсти мериноса",
     reservationDueAt: new Date("2026-12-09T00:00:00.000Z"),
     reservationTimeZone: "UTC",
     reservationPhase: "ACTIVE" as const,
@@ -317,6 +318,7 @@ describe("updateMyReservation", () => {
       expect(Object.keys(result.data).sort()).toEqual([
         "bought",
         "canOpenGift",
+        "description",
         "dueAt",
         "giftId",
         "holderVisibleToOthers",

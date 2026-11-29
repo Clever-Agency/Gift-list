@@ -98,6 +98,7 @@ function card(overrides: Partial<ReservationCardData> = {}): ReservationCardData
     bought: false,
     holderVisibleToOwner: false,
     holderVisibleToOthers: true,
+    description: null,
     priceAmount: null,
     priceCurrency: null,
     photoUrl: null,
@@ -135,20 +136,66 @@ function byLabel(label: string): HTMLElement | null {
 }
 
 /**
- * Story 5.5 (`DESIGN.md` → ReservationCard, `EXPERIENCE.md` → «Подписи брони»):
- * одна карточка брони держателя — снимок названия, @ник, срок, фаза, «Купил»,
- * «Продлить до…», переключатель «Показывать другим гостям, что дарю я» и ссылка на
- * деталь только при `canOpenGift`.
+ * Story 5.5/5.9 (`DESIGN.md` → ReservationCard, `EXPERIENCE.md` → «Подписи брони»):
+ * одна карточка брони держателя — снимок названия и описание по две строки,
+ * чип-дата «до DD.MM.YYYY» поверх фото, «для @ник» ссылкой, подпись этапа, чип
+ * «Куплено», действия и ссылка на деталь только при `canOpenGift`.
  */
 describe("ReservationCard", () => {
-  it("показывает снимок названия, ник владельца и срок фазы ACTIVE", async () => {
+  it("показывает снимок названия, «для @ник» и чип-дату с годом", async () => {
     await render(<ReservationCard card={card()} onBoughtChange={noop} onVisibilityChange={noop} />);
 
     expect(text()).toContain("Плед из шерсти мериноса");
-    expect(text()).toContain("у");
+    expect(text()).toContain("для");
     expect(text()).toContain("@anya");
-    // «Вы берёте · до DD.MM» — срок без года, отдельной строки «до …» нет (Story 5.5).
-    expect(text()).toContain("Вы берёте · до 01.12");
+    // D-84 п. 15: срок — чип над фото с полным годом; нормальный этап не подписан.
+    expect(text()).toContain("до 01.12.2026");
+    expect(text()).not.toContain("Вы берёте");
+  });
+
+  /** Story 5.9: the deadline chip lives in the tag row over the photo plate. */
+  it("чип-дата стоит поверх фото, в ряду тегов карточки", async () => {
+    await render(
+      <ReservationCard
+        testID="reservation-g1"
+        card={card()}
+        onBoughtChange={noop}
+        onVisibilityChange={noop}
+      />,
+    );
+
+    const photo = container.querySelector('[data-testid="reservation-g1-photo"]');
+    const due = container.querySelector('[data-testid="reservation-g1-due"]');
+    expect(due).not.toBeNull();
+    expect(due?.textContent).toBe("до 01.12.2026");
+    expect(photo?.contains(due as Node)).toBe(true);
+  });
+
+  /** D-76 (правило 6): the note reads like the title — two clamped lines. */
+  it("показывает описание, а без описания не рисует пустую строку", async () => {
+    await render(
+      <ReservationCard
+        testID="reservation-g1"
+        card={card({ description: "Мягкий, тёплый, 200×220 см" })}
+        onBoughtChange={noop}
+        onVisibilityChange={noop}
+      />,
+    );
+
+    const note = container.querySelector('[data-testid="reservation-g1-description"]');
+    expect(note?.textContent).toBe("Мягкий, тёплый, 200×220 см");
+
+    await act(async () => {
+      host.render(
+        <ReservationCard
+          testID="reservation-g1"
+          card={card()}
+          onBoughtChange={noop}
+          onVisibilityChange={noop}
+        />,
+      );
+    });
+    expect(container.querySelector('[data-testid="reservation-g1-description"]')).toBeNull();
   });
 
   it("показывает срок и подпись каждой незавершённой фазы", async () => {
@@ -159,7 +206,7 @@ describe("ReservationCard", () => {
         onVisibilityChange={noop}
       />,
     );
-    expect(text()).toContain("до 01.12");
+    expect(text()).toContain("до 01.12.2026");
     expect(text()).toContain("Срок истёк");
 
     await act(async () => {
@@ -180,19 +227,35 @@ describe("ReservationCard", () => {
     const onBoughtChange = vi.fn();
     await render(
       <ReservationCard
+        testID="reservation-g1"
         card={card({ bought: true })}
         onBoughtChange={onBoughtChange}
         onVisibilityChange={noop}
       />,
     );
 
-    expect(text()).toContain("Куплено");
+    const chip = container.querySelector('[data-testid="reservation-g1-bought-chip"]');
+    expect(chip?.textContent).toBe("Куплено");
     const bought = byLabel("Купил");
     expect(bought?.getAttribute("role")).toBe("switch");
     expect(bought?.getAttribute("aria-checked")).toBe("true");
 
     await click(bought);
     expect(onBoughtChange).toHaveBeenCalledWith(false);
+  });
+
+  /** Story 5.9: the normal stage is not labelled — the chip is only about «Купил». */
+  it("без отметки «Купил» чипа «Куплено» на карточке нет", async () => {
+    await render(
+      <ReservationCard
+        testID="reservation-g1"
+        card={card()}
+        onBoughtChange={noop}
+        onVisibilityChange={noop}
+      />,
+    );
+
+    expect(container.querySelector('[data-testid="reservation-g1-bought-chip"]')).toBeNull();
   });
 
   /**
@@ -308,6 +371,35 @@ describe("ReservationCard", () => {
     expect(control("Подарил")).toBeUndefined();
   });
 
+  /** ARCH-A18: while wishes have no photos the plate is the v8 placeholder. */
+  it("без photoUrl рисует заглушку, с photoUrl — настоящую картинку", async () => {
+    await render(
+      <ReservationCard
+        testID="reservation-g1"
+        card={card()}
+        onBoughtChange={noop}
+        onVisibilityChange={noop}
+      />,
+    );
+    expect(container.querySelector('[data-testid="reservation-g1-image"]')).toBeNull();
+    expect(container.querySelector('[data-testid="reservation-g1-photo"] svg')).not.toBeNull();
+
+    await act(async () => {
+      host.render(
+        <ReservationCard
+          testID="reservation-g1"
+          card={card({ photoUrl: "https://cdn.example/p.jpg" })}
+          onBoughtChange={noop}
+          onVisibilityChange={noop}
+        />,
+      );
+    });
+    const image = container.querySelector<HTMLImageElement>(
+      '[data-testid="reservation-g1-image"]',
+    );
+    expect(image?.getAttribute("src")).toBe("https://cdn.example/p.jpg");
+  });
+
   it("при canOpenGift основная зона — кнопка карточки, она открывает желание", async () => {
     const onOpenGift = vi.fn();
     await render(
@@ -322,7 +414,7 @@ describe("ReservationCard", () => {
     // `DESIGN.md` → Доступность: имя карточки — фраза из содержимого, а не действие.
     const button = container.querySelector<HTMLElement>('[role="button"]:not([aria-haspopup])');
     expect(button?.getAttribute("aria-label")).toBe(
-      "Плед из шерсти мериноса, у @anya, Вы берёте · до 01.12",
+      "Плед из шерсти мериноса, для @anya, до 01.12.2026",
     );
     await click(button);
     expect(onOpenGift).toHaveBeenCalledTimes(1);
@@ -396,6 +488,20 @@ describe("ReservationCard", () => {
     ).toBeNull();
   });
 
+  /** A-14: the note is gated like the price — a stale payload cannot open it. */
+  it("при canOpenGift = false описания нет, даже если оно осталось в данных", async () => {
+    await render(
+      <ReservationCard
+        testID="reservation-g1"
+        card={card({ canOpenGift: false, description: "Мягкий, тёплый, 200×220 см" })}
+        onBoughtChange={noop}
+        onVisibilityChange={noop}
+      />,
+    );
+
+    expect(container.querySelector('[data-testid="reservation-g1-description"]')).toBeNull();
+  });
+
   /**
    * D-64.7: цена карточки — текущая цена желания; у недоступного желания цены нет,
    * даже если в данных она почему-то осталась.
@@ -451,10 +557,10 @@ describe("ReservationCard", () => {
   });
 
   /**
-   * CLE-129, T4.4 (`DESIGN.md` → ReservationCard): «у @ника» — ссылка на профиль
-   * владельца, и живёт она в `footer`, соседом кнопки карточки, а не внутри неё.
+   * CLE-129, T4.4 / D-84 п. 15 (`DESIGN.md` → ReservationCard): «для @ника» — ссылка
+   * на профиль владельца, и живёт она строкой брони, соседом кнопки карточки.
    */
-  it("«у @ника» — ссылка на профиль, вне кнопки карточки", async () => {
+  it("«для @ника» — ссылка на профиль, вне кнопки карточки", async () => {
     await render(
       <ReservationCard
         testID="reservation-g1"
@@ -471,8 +577,8 @@ describe("ReservationCard", () => {
     expect(link?.getAttribute("href")).toBe("/u/anya");
 
     const button = container.querySelector<HTMLElement>('[role="button"]:not([aria-haspopup])');
-    const footer = container.querySelector<HTMLElement>('[data-testid="reservation-g1-footer"]');
-    expect(footer?.contains(link as Node)).toBe(true);
+    const line = container.querySelector<HTMLElement>('[data-testid="reservation-g1-reservation"]');
+    expect(line?.contains(link as Node)).toBe(true);
     expect(button?.contains(link as Node)).toBe(false);
   });
 

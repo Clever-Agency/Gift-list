@@ -4,11 +4,11 @@ import { YStack } from "@gift-list/ui";
 import { ReservationCard, type ReservationCardProps } from "./reservation-card";
 
 /**
- * Карточка брони держателя (Story 5.5, D-56, `DESIGN.md` → ReservationCard): та же
- * v8-карточка желания — фото-заглушка 4:5, снимок названия и цена, — под ней
- * «у @ник», срок «до DD.MM», подпись фазы из «Подписи брони», чип «Куплено»,
- * «Купил», «Подарил» (Story 5.7), «Продлить до…» и переключатель «Показывать
- * другим гостям, что дарю я». Поверх фото — сердечко в форму с предзаполнением
+ * Карточка брони держателя (Story 5.5/5.9, D-56, D-84, `DESIGN.md` → ReservationCard):
+ * та же v8-карточка желания — фото или заглушка 4:5, поверх фото вместо тегов
+ * чип-дата «до DD.MM.YYYY», — название и описание по две строки, цена, подпись
+ * этапа («Срок истёк», «Подарено») и чип «Куплено». Под карточкой — «для @ник»
+ * ссылкой, затем действия. Поверх фото — сердечко в форму с предзаполнением
  * (D-75); оно есть только пока желание доступно (`canOpenGift`). Ссылка на деталь
  * и цена — тоже только при `canOpenGift`; в `GIVEN` и после Срока продления нет
  * (CLE-124/S9b-3).
@@ -28,6 +28,13 @@ type Story = StoryObj<typeof meta>;
 
 function noop() {}
 
+/** Плитка 4:5 с картинкой того же кадра, что у `UI/WishCard`. */
+const PHOTO =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E8DFD2"/><stop offset="1" stop-color="#B9C6D6"/></linearGradient></defs><rect width="320" height="400" fill="url(#g)"/><circle cx="160" cy="150" r="64" fill="#FFFEFB" opacity=".72"/><path d="M0 330h320v70H0z" fill="#6D7C8F" opacity=".28"/></svg>',
+  );
+
 function sample(overrides: Partial<ReservationCardData> = {}): ReservationCardData {
   return {
     giftId: "gift-1",
@@ -39,6 +46,7 @@ function sample(overrides: Partial<ReservationCardData> = {}): ReservationCardDa
     bought: false,
     holderVisibleToOwner: false,
     holderVisibleToOthers: true,
+    description: null,
     priceAmount: null,
     priceCurrency: null,
     photoUrl: null,
@@ -61,9 +69,32 @@ const base = {
   onVisibilityChange: noop,
 } satisfies ReservationCardProps;
 
-/** `ACTIVE`: «Вы берёте · до DD.MM» уже содержит срок, отдельной строки нет. */
+/** `ACTIVE`: чип-дата «до DD.MM.YYYY» на фото; нормальный этап не подписан. */
 export const Active: Story = {
   args: base,
+};
+
+/** Описание в две строки: на карточке — только оно, полный текст — на странице. */
+export const WithDescription: Story = {
+  tags: ["!dev"],
+  args: {
+    ...base,
+    card: sample({
+      description: "Мягкий и тёплый плед крупной вязки, 200×220 см, цвет — молочный",
+    }),
+  },
+};
+
+/** Фото на плитке и описание: вид карточки после ARCH-A18 (сейчас `photoUrl` — `null`). */
+export const WithPhoto: Story = {
+  tags: ["!dev"],
+  args: {
+    ...base,
+    card: sample({
+      photoUrl: PHOTO,
+      description: "Мягкий и тёплый плед крупной вязки, 200×220 см",
+    }),
+  },
 };
 
 /** `AWAITING_GIVER`: «Срок истёк», «Подарил» и «Снять бронь» остаются, продления нет. */
@@ -113,12 +144,16 @@ export const Busy: Story = {
   args: { ...base, busy: true },
 };
 
-/** Длинная кириллица на 360 px: название в две строки, кнопки не переполняются. */
+/** Длинная кириллица на 360 px: название и описание в две строки, кнопки не переполняются. */
 export const LongCyrillicNarrow: Story = {
   tags: ["!dev"],
   args: {
     ...base,
-    card: sample({ titleSnapshot: "Сертификат на мастер-класс по керамике для двоих" }),
+    card: sample({
+      titleSnapshot: "Сертификат на мастер-класс по керамике для двоих",
+      description:
+        "Два часа за гончарным кругом с мастером, все материалы и обжиг включены, забрать работу можно через неделю",
+    }),
   },
 };
 

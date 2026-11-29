@@ -227,6 +227,7 @@ function reservationCard(overrides: Partial<ReservationCardData> = {}): Reservat
     bought: false,
     holderVisibleToOwner: false,
     holderVisibleToOthers: true,
+    description: null,
     priceAmount: null,
     priceCurrency: null,
     photoUrl: null,

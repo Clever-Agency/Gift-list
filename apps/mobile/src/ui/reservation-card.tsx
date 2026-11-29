@@ -58,26 +58,25 @@ export type ReservationCardProps = {
 };
 
 /**
- * Карточка одной брони держателя (Story 5.5, D-56, `DESIGN.md` → ReservationCard,
- * `EXPERIENCE.md` → «Подписи брони»): та же v8-карточка желания (`WishCard`) —
- * фото-заглушка 4:5, снимок названия и текущая цена, — под ней `@ник` владельца,
- * срок, подпись фазы, чип «Куплено», действия «Купил», «Подарил» (Story 5.7),
- * «Продлить до…», переключатель «Показывать другим гостям, что дарю я» и ⋮ со
- * «Снять бронь».
+ * Карточка одной брони держателя (Story 5.5, Story 5.9, D-56, D-84, `DESIGN.md` →
+ * ReservationCard, `EXPERIENCE.md` → «Подписи брони»): та же v8-карточка желания
+ * (`WishCard`) — фото или заглушка 4:5, поверх фото вместо тегов чип-дата
+ * «до DD.MM.YYYY», название и описание по две строки, цена, подпись этапа
+ * («Срок истёк», «Подарено») и чип «Куплено». Под карточкой — «для @ник» владельца
+ * и действия брони.
  *
- * «У @ника» — ссылка на `/u/{ник}` (CLE-129, T4.4; `DESIGN.md` → ReservationCard),
- * поэтому строка владельца живёт в `footer`, соседом кнопки карточки: ссылка
- * внутри ссылки карточки была бы вложенным интерактивом и недоступной с Tab.
+ * «Для @ника» — ссылка на `/u/{ник}` (CLE-129, T4.4, D-84 п. 15), поэтому строка
+ * владельца живёт в `reservation`, соседом кнопки карточки: ссылка внутри ссылки
+ * карточки была бы вложенным интерактивом и недоступной с Tab.
  *
  * Цена — текущая цена желания (D-64.7): у недоступного желания (`canOpenGift =
- * false`) её нет, как и ссылки на деталь. Теги, описание и остальные желания в
+ * false`) её нет, как и описания и ссылки на деталь. Теги и остальные желания в
  * карточку не попадают: набор полей задан `reservationCardSchema` (A-14, AD-7).
  *
  * Основная зона — ссылка на деталь только при `canOpenGift`: после unfriend,
  * Block или сужения видимости сервер отвечает `false`, и тогда карточка не
  * нажимается и не подсвечивается на hover, а действия остаются на месте.
- * Действия живут в `footer` карточки желания — соседом её кнопки, поэтому ни одно
- * действие не вложено в другое.
+ * Сердечко — форма нового желания с источником `from=gift:{id}` (D-75).
  *
  * Компонент ничего не запрашивает: `busy` и сами действия принадлежат экрану,
  * поэтому одна карточка не может отправить два запроса.
@@ -103,11 +102,12 @@ export function ReservationCard({
   const tCollections = useTranslations("app.collections");
   const tPhase = useTranslations("app.gift.detail.phase");
   const locale = useLocale();
-  // «до DD.MM»: the short day of `DESIGN.md` → ReservationCard. The detail keeps
-  // the full date; one contract function formats both (Story 5.5, open question 6).
-  const due = formatDate(card.dueAt, locale, { year: false });
-  // `ACTIVE` already reads «Вы берёте · до DD.MM», so its due line is not repeated.
-  const active = card.phase === "ACTIVE";
+  // D-84 п. 15: the deadline is a date chip over the photo, with the full year
+  // («до 01.01.2027»); the locale decides the order through the shared formatter.
+  const dueLabel = t("due", { date: formatDate(card.dueAt, locale) });
+  // D-77/п. 7: the normal stage is never labelled; only «Срок истёк» and
+  // «Подарено» say something a holder cannot see from the date chip alone.
+  const stage = card.phase === "ACTIVE" ? null : tPhase(card.phase);
   const open = card.canOpenGift ? onOpenGift : undefined;
   // `GIVEN` and a passed deadline offer no extension (D-12, CLE-124/S9b-3): the
   // server refuses it with `RESERVATION_DUE_PASSED`, so the button is not drawn.
@@ -120,12 +120,13 @@ export function ReservationCard({
       ? formatPrice(card.priceAmount, card.priceCurrency, locale)
       : null;
   const owner = t("owner", { nick: card.ownerNick });
-  const phase = active ? tPhase("ACTIVE", { date: due }) : t("due", { date: due });
   const pressLabel = joinCardName([
     card.titleSnapshot,
     price,
     owner,
-    active ? tPhase("ACTIVE", { date: due }) : `${phase}, ${tPhase(card.phase)}`,
+    dueLabel,
+    stage,
+    card.bought ? t("boughtChip") : null,
   ]);
   // D-75: a reservation card is always someone else's wish. The heart is offered
   // only while the wish is still reachable (`canOpenGift`): otherwise the source
@@ -134,8 +135,9 @@ export function ReservationCard({
     ? `/gifts/new?from=gift:${encodeURIComponent(card.giftId)}`
     : undefined;
 
-  // CLE-129, T4.4: «у @ника» — ссылка на профиль владельца. Она стоит в `footer`,
-  // соседом кнопки карточки: внутри ссылки карточки была бы ссылка в ссылке.
+  // CLE-129, T4.4 / D-84 п. 15: «для @ника» — ссылка на профиль владельца. Она
+  // стоит в `reservation`, соседом кнопки карточки: внутри ссылки карточки была бы
+  // ссылка в ссылке.
   const ownerLine = (
     <XStack
       gap="$1"
@@ -151,6 +153,36 @@ export function ReservationCard({
       </NavLink>
     </XStack>
   );
+
+  // The date chip stands in the tag row over the photo (D-84 п. 15): a reservation
+  // has no tags of its own, so the deadline is the one chip the holder needs there.
+  const dueChip = (
+    <TagChip
+      variant="card"
+      label={dueLabel}
+      testID={testID ? `${testID}-due` : undefined}
+    />
+  );
+
+  // D-77: the normal stage carries no word; an expired stage and «Подарено» do,
+  // and the bought mark stays a chip after «Купил» (`EXPERIENCE.md` → Подписи брони).
+  const status =
+    stage !== null || card.bought ? (
+      <XStack gap="$1" alignItems="center" flexWrap="wrap">
+        {stage !== null ? (
+          <Text kind="caption" tone="muted">
+            {stage}
+          </Text>
+        ) : null}
+        {card.bought ? (
+          <TagChip
+            variant="card"
+            label={t("boughtChip")}
+            testID={testID ? `${testID}-bought-chip` : undefined}
+          />
+        ) : null}
+      </XStack>
+    ) : undefined;
 
   const menu = onMenu ? (
     <Pressable
@@ -173,8 +205,6 @@ export function ReservationCard({
 
   const footer = (
     <YStack gap="$2">
-      {ownerLine}
-      {card.bought ? <TagChip variant="card" label={t("boughtChip")} /> : null}
       <Switch
         label={t("bought")}
         checked={card.bought}
@@ -226,15 +256,16 @@ export function ReservationCard({
         width="100%"
         listItem={false}
         title={card.titleSnapshot}
+        // ARCH-A18: wishes have no photos yet; the placeholder fills the plate until
+        // `photoUrl` arrives, then the same AD-7-gated URL the detail shows.
+        imageUrl={card.photoUrl}
+        // A-14: the note is gated like the price — a stale payload must not turn a
+        // closed card into a second read of the wish.
+        description={card.canOpenGift ? card.description : null}
         price={price}
-        status={
-          active ? null : (
-            <Text kind="caption" tone="muted">
-              {tPhase(card.phase)}
-            </Text>
-          )
-        }
-        reservation={phase}
+        status={status}
+        tags={dueChip}
+        reservation={ownerLine}
         onPress={open}
         pressLabel={open ? pressLabel : undefined}
         menu={menu}

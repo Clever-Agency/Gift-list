@@ -168,6 +168,7 @@ function card(overrides: Partial<ReservationCard> = {}): ReservationCard {
     bought: false,
     holderVisibleToOwner: false,
     holderVisibleToOthers: true,
+    description: null,
     priceAmount: null,
     priceCurrency: null,
     photoUrl: null,
@@ -273,17 +274,17 @@ afterEach(async () => {
  * `CONFLICT`/`NOT_FOUND`.
  */
 describe("экран «Мои брони»", () => {
-  it("показывает заголовок, снимок названия, ник и фазу", async () => {
+  it("показывает заголовок, снимок названия, «для @ник» и чип-дату", async () => {
     respond(listAnswer([card()]));
     await mount();
 
     expect(text()).toContain("Мои брони");
     expect(text()).toContain("Плед");
-    // CLE-129, T4.4: «у @ника» — ссылка на профиль владельца.
-    expect(text()).toContain("у");
+    // CLE-129, T4.4 / D-84 п. 15: «для @ника» — ссылка на профиль владельца.
+    expect(text()).toContain("для");
     expect(text()).toContain("@anya");
     expect(container.querySelector('[role="link"][href="/u/anya"]')).not.toBeNull();
-    expect(text()).toContain("Вы берёте · до 01.12");
+    expect(text()).toContain("до 01.12.2026");
   });
 
   /**

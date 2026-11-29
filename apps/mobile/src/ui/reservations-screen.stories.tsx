@@ -38,6 +38,7 @@ function card(overrides: Partial<ReservationCardData> = {}): ReservationCardData
     bought: false,
     holderVisibleToOwner: false,
     holderVisibleToOthers: true,
+    description: null,
     priceAmount: null,
     priceCurrency: null,
     photoUrl: null,
@@ -49,7 +50,11 @@ function card(overrides: Partial<ReservationCardData> = {}): ReservationCardData
 const ready = {
   status: "ready",
   reservations: [
-    card({ priceAmount: 250000, priceCurrency: "RUB" }),
+    card({
+      priceAmount: 250000,
+      priceCurrency: "RUB",
+      description: "Мягкий и тёплый плед крупной вязки, 200×220 см",
+    }),
     card({
       giftId: "gift-2",
       titleSnapshot: "Свитер с оленями",

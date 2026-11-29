@@ -471,7 +471,7 @@ describe("reservation copy", () => {
       "Нажмите «Куплю сам» у желания друга — бронь появится здесь.",
     );
     expect(reservations.openGift).toBe("Открыть желание «{title}»");
-    expect(reservations.owner).toBe("у @{nick}");
+    expect(reservations.owner).toBe("для @{nick}");
     expect(reservations.due).toBe("до {date}");
     expect(reservations.bought).toBe("Купил");
     expect(reservations.boughtChip).toBe("Куплено");
@@ -502,7 +502,7 @@ describe("reservation copy", () => {
     const reservations = getMessages("ru").app.reservations;
 
     expect(reservations.due.replace("{date}", "08.12")).toBe("до 08.12");
-    expect(reservations.owner.replace("{nick}", "anna")).toBe("у @anna");
+    expect(reservations.owner.replace("{nick}", "anna")).toBe("для @anna");
     expect(reservations.openGift.replace("{title}", "Наушники")).toBe(
       "Открыть желание «Наушники»",
     );

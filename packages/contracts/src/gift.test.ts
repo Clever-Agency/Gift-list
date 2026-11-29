@@ -640,6 +640,7 @@ describe("reservation cards and actions", () => {
     bought: false,
     holderVisibleToOwner: false,
     holderVisibleToOthers: true,
+    description: null,
     priceAmount: null,
     priceCurrency: null,
     photoUrl: null,
@@ -650,6 +651,14 @@ describe("reservation cards and actions", () => {
     expect(reservationCardSchema.parse(card)).toEqual(card);
     expect(reservationListSchema.parse({ reservations: [card] })).toEqual({ reservations: [card] });
     expect(reservationListSchema.parse({ reservations: [] })).toEqual({ reservations: [] });
+  });
+
+  /** Story 5.9 (D-84): the card reads like the wish card, with the current note. */
+  it("accepts the description of an open wish and requires the field", () => {
+    const withNote = { ...card, description: "Тёплый, 200×220 см" };
+
+    expect(reservationCardSchema.parse(withNote)).toEqual(withNote);
+    expect(reservationCardSchema.safeParse({ ...card, description: undefined }).success).toBe(false);
   });
 
   /** AD-12 (ред. 2026-11-26): the current price and a future photo are part of the card. */
@@ -665,7 +674,7 @@ describe("reservation cards and actions", () => {
   /** AD-7: the card is a closed set, so no tags, visibility or zone leaks in. */
   it("rejects fields outside the card", () => {
     for (const extra of [
-      { description: "Тёплый" },
+      { linkUrl: "https://shop.example/p" },
       { visibility: "PUBLIC" },
       { reservationTimeZone: "UTC" },
       { ownerName: "Анна" },

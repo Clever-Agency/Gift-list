@@ -55,8 +55,8 @@ const TIMER_SELECT = "{id:true}";
 
 /** The closed A-14 card `select` of `my-reservations.ts`, same normalisation. */
 const RESERVATION_CARD_SELECT =
-  "{id:true,status:true,title:true,titleSnapshotOnReserve:true,reservationDueAt:true," +
-  "reservationTimeZone:true,reservationPhase:true,reservationBought:true," +
+  "{id:true,status:true,title:true,titleSnapshotOnReserve:true,description:true," +
+  "reservationDueAt:true,reservationTimeZone:true,reservationPhase:true,reservationBought:true," +
   "holderVisibleToOwner:true,holderVisibleToOthers:true,visibility:true,archivedAt:true," +
   "priceAmount:true,priceCurrency:true," +
   "reservedById:true,list:{select:{ownerId:true,owner:{select:{nick:true}}}}}";

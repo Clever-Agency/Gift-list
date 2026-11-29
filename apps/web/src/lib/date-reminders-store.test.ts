@@ -14,7 +14,7 @@ type TestRecipient = {
   remindOwnList?: boolean;
   birthDay?: number | null;
   birthMonth?: number | null;
-  profileVisibleToFriends?: boolean;
+  profileVisibility?: "NOBODY" | "FRIENDS" | "EVERYONE";
 };
 
 type TestFriend = {
@@ -23,7 +23,7 @@ type TestFriend = {
   nick?: string;
   birthDay?: number | null;
   birthMonth?: number | null;
-  profileVisibleToFriends?: boolean;
+  profileVisibility?: "NOBODY" | "FRIENDS" | "EVERYONE";
 };
 
 type TestGift = {
@@ -79,7 +79,8 @@ function createDateRemindersDb(input: {
         take?: number;
       }) {
         // The page read of Friend profiles: every accepted Friend in one query;
-        // the birthday rules filter the profile switch and the birthday itself.
+        // the birthday rules filter the profile visibility and the birthday
+        // itself.
         if (args.where.id?.in !== undefined) {
           const ids = args.where.id.in;
           return input.friends
@@ -90,7 +91,7 @@ function createDateRemindersDb(input: {
               nick: friend.nick ?? friend.id,
               birthDay: friend.birthDay ?? null,
               birthMonth: friend.birthMonth ?? null,
-              profileVisibleToFriends: friend.profileVisibleToFriends !== false,
+              profileVisibility: friend.profileVisibility ?? "FRIENDS",
             }));
         }
         // Mirrors `OR: [{ remindFriendDates: true }, { remindOwnList: true }]`:
@@ -109,6 +110,7 @@ function createDateRemindersDb(input: {
             remindOwnList: recipient.remindOwnList !== false,
             birthDay: recipient.birthDay ?? null,
             birthMonth: recipient.birthMonth ?? null,
+            profileVisibility: recipient.profileVisibility ?? "FRIENDS",
           }));
       }),
     },
@@ -317,18 +319,27 @@ describe("Story 7.3: processDateReminders", () => {
     });
   });
 
-  it("sends nothing while the Friend hides the profile", async function hiddenBirthday() {
+  it.each<["FRIENDS" | "EVERYONE" | "NOBODY", number]>([
+    ["FRIENDS", 1],
+    ["EVERYONE", 1],
+    ["NOBODY", 0],
+  ])("sends the birthday reminder only when the profile visibility is %s", async function visibility(
+    visibility,
+    expected,
+  ) {
     const { db, readWishes, notifications, logs } = createDateRemindersDb({
       recipients: [recipient()],
-      friends: [friend({ profileVisibleToFriends: false })],
+      friends: [friend({ profileVisibility: visibility })],
       friendships: [friendship()],
       gifts: [wish()],
     });
 
-    await expect(processDateReminders(now, db, readWishes)).resolves.toEqual({ sentFriendDates: 0, sentOwnDates: 0, failed: 0 });
-    expect(logs.size).toBe(0);
-    expect(notifications).toHaveLength(0);
-    expect(readWishes).not.toHaveBeenCalled();
+    await expect(processDateReminders(now, db, readWishes))
+      .resolves.toEqual({ sentFriendDates: expected, sentOwnDates: 0, failed: 0 });
+    expect(logs.size).toBe(expected);
+    expect(notifications).toHaveLength(expected);
+    if (expected === 1) expect(notifications[0]).toMatchObject({ kind: "DATE_FRIEND" });
+    else expect(readWishes).not.toHaveBeenCalled();
   });
 
   it.each<[string, TestBlock]>([
@@ -348,10 +359,10 @@ describe("Story 7.3: processDateReminders", () => {
     expect(readWishes).not.toHaveBeenCalled();
   });
 
-  it("sends nothing to a subscriber who is not a Friend", async function notFriends() {
+  it("sends nothing to a subscriber who is not a Friend, whatever the visibility", async function notFriends() {
     const { db, readWishes, notifications } = createDateRemindersDb({
       recipients: [recipient()],
-      friends: [friend()],
+      friends: [friend({ profileVisibility: "EVERYONE" })],
       gifts: [wish()],
     });
 
@@ -552,7 +563,7 @@ describe("Story 7.4: the own birthday reminder", () => {
 
   it("sends the notice while the birthday is hidden from Friends", async function hiddenProfile() {
     const { db, readWishes, notifications } = createDateRemindersDb({
-      recipients: [ownBirthday({ profileVisibleToFriends: false })],
+      recipients: [ownBirthday({ profileVisibility: "NOBODY" })],
       friends: [],
     });
 
@@ -729,7 +740,7 @@ describe("Story 7.6: the personal date reminder", () => {
   it("sends a visible date even while the Friend hides the profile fields", async function hiddenProfile() {
     const { db, readWishes, notifications } = createDateRemindersDb({
       recipients: [recipient()],
-      friends: [dateFriend({ profileVisibleToFriends: false })],
+      friends: [dateFriend({ profileVisibility: "NOBODY" })],
       friendships: [friendship()],
       gifts: [wish()],
       dates: [personalDate()],

@@ -426,7 +426,7 @@ describe("notification privacy and availability", function privacyTests() {
 /**
  * Story 7.3 (FR-34, AD-7, AD-29): the birthday reminder is projected from its
  * stored summary, opens the Friend's profile and disappears when the friendship,
- * the block state or the Friend's profile switch no longer allows it.
+ * the block state or the Friend's profile visibility no longer allows it.
  */
 describe("Story 7.3: the friend birthday reminder", function birthdayReminder() {
   function birthdayRow(payload: Record<string, unknown> = {}) {
@@ -450,7 +450,7 @@ describe("Story 7.3: the friend birthday reminder", function birthdayReminder() 
 
   beforeEach(function visibleFriend() {
     db.relationsBetween.mockResolvedValue({ blocked: false, friend: true, subscriber: false, contactMatch: false });
-    db.user.findUnique.mockResolvedValue({ name: "Аня", nick: "anya", profileVisibleToFriends: true });
+    db.user.findUnique.mockResolvedValue({ name: "Аня", nick: "anya", profileVisibility: "FRIENDS" });
   });
 
   it("names the day, the open wishes and up to three titles and opens the profile", async function projected() {
@@ -474,7 +474,7 @@ describe("Story 7.3: the friend birthday reminder", function birthdayReminder() 
   });
 
   it("encodes the nick of the profile link", async function encodedNick() {
-    db.user.findUnique.mockResolvedValueOnce({ name: "Аня", nick: "аня", profileVisibleToFriends: true });
+    db.user.findUnique.mockResolvedValueOnce({ name: "Аня", nick: "аня", profileVisibility: "FRIENDS" });
     const item = await projectNotification(birthdayRow(), defaults, "inApp", now);
 
     expect(item?.href).toBe("/u/%D0%B0%D0%BD%D1%8F");
@@ -507,7 +507,7 @@ describe("Story 7.3: the friend birthday reminder", function birthdayReminder() 
     expect(notificationDetails(item!.event, "ru")).toEqual([]);
   });
 
-  it("hides the reminder when the friendship, the block state or the profile switch says no", async function hidden() {
+  it("hides the reminder when the friendship, the block state or the profile visibility says no", async function hidden() {
     const row = birthdayRow();
     db.relationsBetween.mockResolvedValueOnce({ blocked: true, friend: true, subscriber: false, contactMatch: false });
     await expect(projectNotification(row, defaults, "inApp", now)).resolves.toBeNull();
@@ -515,11 +515,30 @@ describe("Story 7.3: the friend birthday reminder", function birthdayReminder() 
     db.relationsBetween.mockResolvedValueOnce({ blocked: false, friend: false, subscriber: false, contactMatch: false });
     await expect(projectNotification(row, defaults, "inApp", now)).resolves.toBeNull();
 
-    db.user.findUnique.mockResolvedValueOnce({ name: "Аня", nick: "anya", profileVisibleToFriends: false });
+    db.user.findUnique.mockResolvedValueOnce({ name: "Аня", nick: "anya", profileVisibility: "NOBODY" });
     await expect(projectNotification(row, defaults, "inApp", now)).resolves.toBeNull();
 
     db.user.findUnique.mockResolvedValueOnce(null);
     await expect(projectNotification(row, defaults, "inApp", now)).resolves.toBeNull();
+  });
+
+  it.each<["FRIENDS" | "EVERYONE" | "NOBODY", boolean]>([
+    ["FRIENDS", true],
+    ["EVERYONE", true],
+    ["NOBODY", false],
+  ])("shows the reminder only when the profile visibility is %s", async function visibility(profileVisibility, shown) {
+    db.user.findUnique.mockResolvedValueOnce({ name: "Аня", nick: "anya", profileVisibility });
+    const item = await projectNotification(birthdayRow(), defaults, "inApp", now);
+
+    if (shown) expect(item).toMatchObject({ href: "/u/anya", event: { kind: "DATE_FRIEND" } });
+    else expect(item).toBeNull();
+  });
+
+  it("does not widen to a subscriber when the profile is open to everyone", async function notFriends() {
+    db.relationsBetween.mockResolvedValueOnce({ blocked: false, friend: false, subscriber: true, contactMatch: false });
+    db.user.findUnique.mockResolvedValueOnce({ name: "Аня", nick: "anya", profileVisibility: "EVERYONE" });
+
+    await expect(projectNotification(birthdayRow(), defaults, "inApp", now)).resolves.toBeNull();
   });
 
   it("still answers the type switch and the channel", async function channels() {
@@ -1048,7 +1067,7 @@ describe("email notification queue", function mailTests() {
       },
     })]);
     db.relationsBetween.mockResolvedValue({ blocked: false, friend: true, subscriber: false, contactMatch: false });
-    db.user.findUnique.mockResolvedValue({ name: "Аня", nick: "anya", profileVisibleToFriends: true });
+    db.user.findUnique.mockResolvedValue({ name: "Аня", nick: "anya", profileVisibility: "FRIENDS" });
     const send = vi.fn<NonNullable<Parameters<typeof processNotificationEmails>[1]>>().mockResolvedValue("sent");
 
     await expect(processNotificationEmails(now, send, "https://example.test"))
@@ -1165,8 +1184,8 @@ describe("email notification queue", function mailTests() {
     ]);
     db.relationsBetween.mockResolvedValue({ blocked: false, friend: true, subscriber: false, contactMatch: false });
     db.user.findUnique.mockImplementation(async function friend(args: { where: { id: string } }) {
-      const people: Record<string, { name: string; nick: string; profileVisibleToFriends?: boolean }> = {
-        "friend-anya": { name: "Аня", nick: "anya", profileVisibleToFriends: true },
+      const people: Record<string, { name: string; nick: string; profileVisibility?: "FRIENDS" | "EVERYONE" | "NOBODY" }> = {
+        "friend-anya": { name: "Аня", nick: "anya", profileVisibility: "FRIENDS" },
         "friend-ivan": { name: "Иван", nick: "ivan" },
       };
       return people[args.where.id] ?? null;
@@ -1238,9 +1257,9 @@ describe("email notification queue", function mailTests() {
     ]);
     db.relationsBetween.mockResolvedValue({ blocked: false, friend: true, subscriber: false, contactMatch: false });
     db.user.findUnique.mockImplementation(async function friend(args: { where: { id: string } }) {
-      const people: Record<string, { name: string; nick: string; profileVisibleToFriends: boolean }> = {
-        "friend-anya": { name: "Аня", nick: "anya", profileVisibleToFriends: true },
-        "friend-ivan": { name: "Иван", nick: "ivan", profileVisibleToFriends: true },
+      const people: Record<string, { name: string; nick: string; profileVisibility: "FRIENDS" | "EVERYONE" | "NOBODY" }> = {
+        "friend-anya": { name: "Аня", nick: "anya", profileVisibility: "FRIENDS" },
+        "friend-ivan": { name: "Иван", nick: "ivan", profileVisibility: "FRIENDS" },
       };
       return people[args.where.id] ?? null;
     });
@@ -1283,8 +1302,8 @@ describe("email notification queue", function mailTests() {
     db.relationsBetween.mockResolvedValue({ blocked: false, friend: true, subscriber: false, contactMatch: false });
     db.user.findUnique.mockImplementation(async function person(args: { where: { id: string } }) {
       return args.where.id === "friend"
-        ? { name: "Аня", nick: "anya", profileVisibleToFriends: true }
-        : { name: "Владелец", nick: "owner", profileVisibleToFriends: true };
+        ? { name: "Аня", nick: "anya", profileVisibility: "FRIENDS" }
+        : { name: "Владелец", nick: "owner", profileVisibility: "FRIENDS" };
     });
     const send = vi.fn<NonNullable<Parameters<typeof processNotificationEmails>[1]>>().mockResolvedValue("sent");
 
@@ -1346,9 +1365,9 @@ describe("email notification queue", function mailTests() {
     ]);
     db.relationsBetween.mockResolvedValue({ blocked: false, friend: true, subscriber: false, contactMatch: false });
     db.user.findUnique.mockImplementation(async function friend(args: { where: { id: string } }) {
-      const people: Record<string, { name: string; nick: string; profileVisibleToFriends: boolean }> = {
-        "friend-anya": { name: "Аня", nick: "anya", profileVisibleToFriends: true },
-        "friend-ivan": { name: "Иван", nick: "ivan", profileVisibleToFriends: true },
+      const people: Record<string, { name: string; nick: string; profileVisibility: "FRIENDS" | "EVERYONE" | "NOBODY" }> = {
+        "friend-anya": { name: "Аня", nick: "anya", profileVisibility: "FRIENDS" },
+        "friend-ivan": { name: "Иван", nick: "ivan", profileVisibility: "FRIENDS" },
       };
       return people[args.where.id] ?? null;
     });
@@ -1391,9 +1410,9 @@ describe("email notification queue", function mailTests() {
     ]);
     db.relationsBetween.mockResolvedValue({ blocked: false, friend: true, subscriber: false, contactMatch: false });
     db.user.findUnique.mockImplementation(async function friend(args: { where: { id: string } }) {
-      const people: Record<string, { name: string; nick: string; profileVisibleToFriends: boolean }> = {
-        "friend-anya": { name: "Аня", nick: "anya", profileVisibleToFriends: true },
-        "friend-ivan": { name: "Иван", nick: "ivan", profileVisibleToFriends: true },
+      const people: Record<string, { name: string; nick: string; profileVisibility: "FRIENDS" | "EVERYONE" | "NOBODY" }> = {
+        "friend-anya": { name: "Аня", nick: "anya", profileVisibility: "FRIENDS" },
+        "friend-ivan": { name: "Иван", nick: "ivan", profileVisibility: "FRIENDS" },
       };
       return people[args.where.id] ?? null;
     });

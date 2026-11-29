@@ -12,6 +12,7 @@ import { calendarDay } from "@/domain/calendar-day";
 import type { GiftEditEventField } from "@/domain/gift-edit";
 import { GIVABLE_RESERVATION_PHASES, UNDO_WINDOW_MS } from "@/domain/gift-status";
 import { canSeePersonalDate } from "@/domain/personal-dates";
+import { canSeeProfileDetails } from "@/domain/profile-details";
 import { VisibilityPolicy } from "@/domain/visibility";
 import { personalDateSelect, storedPersonalDate } from "@/lib/personal-dates-store";
 import { relationshipReader } from "@/lib/relationships";
@@ -369,16 +370,23 @@ export async function projectNotification(
     href = owner?.nick ? `/u/${encodeURIComponent(owner.nick)}` : null;
   } else if (row.kind === "DATE_FRIEND") {
     // Story 7.3 (FR-34, AD-7, AD-29): the birthday is visible only to an
-    // accepted Friend whose profile switch is still on. A block, a lost
-    // friendship or a switched-off profile hides a row written earlier.
+    // accepted Friend while the profile fields still travel to Friends —
+    // `FRIENDS` or `EVERYONE`. A block, a lost friendship or `NOBODY` (also
+    // when the setting is changed later) hides a row written earlier. «Все»
+    // never widens the circle: the friendship is still required.
     if (!row.actorId) return null;
     const relations = await relationshipReader.relationsBetween(row.recipientId, row.actorId);
     if (relations.blocked || !relations.friend) return null;
     const friend = await prisma.user.findUnique({
       where: { id: row.actorId },
-      select: { name: true, nick: true, profileVisibleToFriends: true },
+      select: { name: true, nick: true, profileVisibility: true },
     });
-    if (!friend?.nick || !friend.profileVisibleToFriends) return null;
+    if (!friend?.nick) return null;
+    if (!canSeeProfileDetails(
+      { id: row.recipientId },
+      { id: row.actorId, profileVisibility: friend.profileVisibility },
+      { friend: relations.friend },
+    )) return null;
     const values = payload as Record<string, unknown>;
     if (typeof values.date !== "string") return null;
     // Only the summary keys of the payload reach the client: no holder, no

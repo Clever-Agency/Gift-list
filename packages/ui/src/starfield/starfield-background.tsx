@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ColorToken } from "../tokens";
 import { useThemeColor } from "../theme-color";
+import type { StarfieldBackgroundProps } from "./starfield-background.types";
 import {
   createStarfield,
   starfieldState,
   STARFIELD_BACKGROUND_TOKEN,
   STARFIELD_TILE_HEIGHT,
-  type StarfieldDensity,
-  type StarfieldIntensity,
   type StarfieldLayer,
   type StarfieldStar,
 } from "./starfield-core";
+
+export type { StarfieldBackgroundProps } from "./starfield-background.types";
 
 /**
  * `StarfieldBackground`, web half (`DESIGN.md` → Звёздный фон, D-87, CLE-158).
@@ -33,8 +34,10 @@ import {
  * switch for stories and tests (an OS setting cannot be set from a story).
  *
  * The phone twin is `starfield-background.native.tsx` (Reanimated on the UI
- * thread, added by П10.3). The base `.tsx` is the web half, as every platform
- * pair of this package: Metro prefers `.native.tsx` on a phone.
+ * thread, paused in the background and still under «уменьшить движение»). The
+ * base `.tsx` is the web half, as every platform pair of this package: Metro
+ * prefers `.native.tsx` on a phone. The props live in
+ * `starfield-background.types.ts`, shared by both halves.
  */
 
 /** Href of the hoisted `<style>`: React 19 keeps one copy per document. */
@@ -77,22 +80,6 @@ const STYLESHEET = `
   }
 }
 `;
-
-export type StarfieldBackgroundProps = {
-  /** Density of the field: `sparse` 40 stars, `normal` 80 (default), `dense` 120. */
-  density?: StarfieldDensity;
-  /** Fixed picture seed: the same seed draws the same stars on every render. */
-  seed?: number;
-  /** `subtle` dims the field for form screens; `full` is the regular one. */
-  intensity?: StarfieldIntensity;
-  /**
-   * Forces a still picture. Real users get it from `prefers-reduced-motion:
-   * reduce` (the media query in the stylesheet); the prop exists for the
-   * «уменьшить движение» story and tests, where an OS setting cannot be set.
-   */
-  reduceMotion?: boolean;
-  testID?: string;
-};
 
 /** The colour of one star at its resting opacity (`color-mix` keeps the token). */
 function starColor(token: string, opacity: number): string {

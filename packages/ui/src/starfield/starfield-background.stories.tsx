@@ -13,12 +13,12 @@ import { StarfieldBackground } from "./starfield-background";
  * twinkle. Light theme — blue stars on paper; dark — white and beige stars on
  * `#070913`. The web half is pure CSS (`@keyframes` on `transform` and
  * `opacity`, no work on the main thread), the phone half is Reanimated on the
- * UI thread.
+ * UI thread, and both animations pause when the app goes to the background.
  *
  * What is not a prop:
  *
- * - The layer is `position: fixed; inset: 0` behind the content, `pointer-events: none` and `aria-hidden`: the caller keeps its content above it (a positioned layer with a higher `z-index`), as `AppShell` does. The stories below show that frame.
- * - With less motion (`prefers-reduced-motion: reduce`) the field is a still picture; a hidden tab pauses the animations through `visibilitychange` (`animation-play-state`). The `reduceMotion` prop is the story/test switch for the same still picture — Storybook cannot set an OS setting, so the «Уменьшить движение» story passes it.
+ * - The layer is `position: fixed; inset: 0` behind the content, `pointer-events: none` and `aria-hidden`: the caller keeps its content above it (a positioned layer with a higher `z-index`), as `AppShell` does. The stories below show that frame. On a phone the layer is `position: absolute; inset: 0`, hidden from the screen reader, and the content above it is the caller's.
+ * - With less motion (`prefers-reduced-motion: reduce` on the web, the system setting on a phone) the field is a still picture; a hidden tab pauses the animations through `visibilitychange`, a backgrounded app through `AppState`. The `reduceMotion` prop is the story/test switch for the same still picture — Storybook cannot set an OS setting, so the «Уменьшить движение» story passes it.
  * - The backdrop is the `$background-space` token: the paper in the light theme, the night `#070913` in the dark one. The stars are `$star` and `$star-warm`, the halo of the big ones is `$star-glow`.
  * - The theme is the catalog toolbar, not a story prop: switch «Светлая / Тёмная» in the toolbar to compare the two skies.
  */
@@ -109,7 +109,8 @@ What is not a prop:
 
 - The component is \`position: fixed; inset: 0\` behind the content, \`pointer-events: none\` and \`aria-hidden\`: the caller keeps its content above it (a positioned layer with a higher \`z-index\`). Every story below shows that frame with a card or a form over the sky.
 - On the web the drift is one \`@keyframes\` animation of \`transform: translateY(-720px)\` and the twinkle is \`opacity\` on sub-groups: no \`requestAnimationFrame\`, no intervals, no layout measurement. The tile repeats vertically, so the loop is seamless at any window height.
-- \`prefers-reduced-motion: reduce\` gives a still picture; a hidden tab pauses the animations through \`visibilitychange\`. The \`reduceMotion\` prop is only the story/test switch for the same still picture — Storybook cannot emulate the OS setting.
+- On a phone the same layers are \`Animated.View\`s of Reanimated on the UI thread: \`withRepeat(withTiming(…))\` drifts a layer by one tile and an \`opacity\` animation breathes three sub-groups. The window is read once for the number of tile copies, never per frame.
+- \`prefers-reduced-motion: reduce\` (the system «уменьшить движение» on a phone) gives a still picture; a hidden tab pauses the animations through \`visibilitychange\`, a backgrounded app through \`AppState\`. The \`reduceMotion\` prop is only the story/test switch for the same still picture — Storybook cannot emulate the OS setting.
 - The theme comes from the catalog toolbar: switch «Светлая / Тёмная» to compare the two skies. The backdrop and the star colours are theme tokens.
         `.trim(),
       },
@@ -140,7 +141,7 @@ What is not a prop:
     }),
     reduceMotion: propDoc({
       description:
-        "Forces the still picture. Real users get it from `prefers-reduced-motion: reduce`; the prop exists only for the story and tests.",
+        "Forces the still picture. On the web real users get it from `prefers-reduced-motion: reduce`, on a phone from the system setting; the prop exists only for the story and tests.",
       type: "boolean",
       defaultValue: "false",
     }),

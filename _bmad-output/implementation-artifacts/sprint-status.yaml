@@ -49,6 +49,7 @@ development_status:
   1-9-общий-ui-пакет-packages-ui-на-tamagui: done
   1-10-каталог-компонентов-packages-ui-в-storybook: backlog # без FR: dev-only каталог, после 1.9; sprint change proposal 2026-11-10 (W11)
   1-11-базовые-компоненты-интерфейса-ui-кит: backlog # CLE-149: D-84, AD-34; sprint-change-proposal-2026-11-29-ui-review-2.md; ветка feature/cle-149-ui-kit-fixes
+  1-12-звёздный-фон-starfieldbackground: backlog # CLE-158: D-87, AD-2 (уточнение 3), FR-67; sprint-change-proposal-2026-11-29-ui-review-2.md; ветка feature/cle-158-starfield-background
   epic-1-retrospective: optional
 
   epic-2: in-progress

@@ -1,4 +1,4 @@
-import type { CircleCard } from "@gift-list/contracts";
+import type { CircleCard, Me } from "@gift-list/contracts";
 import {
   Button,
   Column,
@@ -22,13 +22,7 @@ import { router, Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { ClientResult } from "@/api/client";
-import {
-  fetchFriends,
-  fetchInvites,
-  fetchSubscribers,
-  fetchSubscriptions,
-  removeFriend,
-} from "@/api/circle";
+import { fetchFriends, removeFriend } from "@/api/circle";
 import {
   ListFooter,
   PersonItem,
@@ -37,6 +31,14 @@ import {
   type CirclePageState,
 } from "@/community/circle-list-views";
 import { CommunityNav } from "@/community/community-nav";
+import {
+  loadMoreSectionList,
+  removeSectionPerson,
+  restoreSectionList,
+  retrySectionList,
+  takeSectionRow,
+  useSectionPages,
+} from "@/community/section-pages";
 import type { CommunityCounts } from "@/community/sections";
 import { appendCirclePage, focusNeighbour, isNearListEnd } from "@/friends/circle-list";
 import { findContactsRoute } from "@/friends/find-contacts-route";
@@ -106,14 +108,16 @@ export default function CommunityFriendsScreen() {
 
   if (auth.state.status !== "ready") return <SessionLoadingScreen />;
 
-  return <FriendsContent onSessionExpired={handleSessionExpired} />;
+  return <FriendsContent user={auth.state.user} onSessionExpired={handleSessionExpired} />;
 }
 
 CommunityFriendsScreen.displayName = "CommunityFriendsScreen";
 
 function FriendsContent({
+  user,
   onSessionExpired,
 }: {
+  user: Me;
   onSessionExpired: (expired: boolean) => void;
 }) {
   const app = useTranslations("app");
@@ -128,20 +132,19 @@ function FriendsContent({
   const hintPlacement = useInstallHintPlacement();
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  // Friends: the pinned search field, its debounced answer and the pages.
-  const [query, setQuery] = useState("");
-  const [friendsList, setFriendsList] = useState<CirclePageState>({ status: "loading" });
-  const friendsRequest = useRef(0);
-  // D-52: the field shows for three friends or more, and `CirclePageState.total`
-  // answers the current query. The unfiltered count is remembered here, so a query
-  // with one hit does not hide the field that found it.
-  const [allFriendsTotal, setAllFriendsTotal] = useState<number | null>(null);
+  // CLE-153/П5.4: the first pages of the section live in one place, so this list
+  // and the four counters above it come from the same answers; moving to «Я
+  // подписан» or «Мои подписчики» does not read those lists again.
+  const { pages } = useSectionPages(user.nick, function expireOnUnauthenticated() {
+    void expireSession();
+  });
 
-  // The counters of the section row: the other three lists are read once for their
-  // totals only. A page that owns a list takes its count from that list instead.
-  // CLE-153/П5.4 moves these first pages into one shared place of the section.
-  const [counts, setCounts] = useState<CommunityCounts>({});
-  const [countsRead, setCountsRead] = useState(0);
+  // Friends: the pinned search field, its debounced answer and the pages. The
+  // unfiltered list is the shared first page; a query is answered here and never
+  // replaces the whole circle the section row counts.
+  const [query, setQuery] = useState("");
+  const [queryList, setQueryList] = useState<CirclePageState>({ status: "idle" });
+  const friendsRequest = useRef(0);
 
   // One action at a time across the list: a second row cannot start a request
   // while the first answer is still missing.
@@ -160,6 +163,13 @@ function FriendsContent({
   const headingNode = useRef<FocusTarget | null>(null);
 
   const prepared = prepareUserSearchQuery(query);
+
+  // The list on screen: the shared whole-circle first page, or the answer to the
+  // friend search. D-52: the unfiltered count decides whether the field exists, so
+  // a query with one hit does not hide the field that found it.
+  const friendsList: CirclePageState =
+    prepared === "" ? (pages.friends ?? { status: "loading" }) : queryList;
+  const allFriendsTotal = pages.friends?.status === "ready" ? pages.friends.total : null;
 
   /**
    * The stored session is dead: `signOut` clears the token and marks the app
@@ -193,15 +203,13 @@ function FriendsContent({
     setToast({ message: mutationErrorMessage(result, common), tone: "error" });
   }
 
-  /** `GET /me/friends` with the current query; only the newest answer lands. */
+  /** `GET /me/friends?q=` for the friend search; only the newest answer lands. */
   async function loadFriends(value: string, id: number) {
     const result = await fetchFriends(value);
     if (id !== friendsRequest.current) return;
 
     if (result.ok) {
-      // D-52: the count without a query decides whether the field exists.
-      if (value === "") setAllFriendsTotal(result.page.total);
-      setFriendsList({
+      setQueryList({
         status: "ready",
         items: result.page.items,
         total: result.page.total,
@@ -214,7 +222,7 @@ function FriendsContent({
       await expireSession();
       return;
     }
-    setFriendsList({
+    setQueryList({
       status: "error",
       kind: "network" in result ? "network" : "generic",
     });
@@ -224,8 +232,8 @@ function FriendsContent({
     function loadFriendsOnQuery() {
       const id = ++friendsRequest.current;
       if (prepared === "") {
-        // The whole circle is the first thing the page shows; no pause for it.
-        void loadFriends("", id);
+        // The whole circle is the shared first page of the section; the search
+        // answer of the previous query stays in `queryList` but is not shown.
         return;
       }
 
@@ -244,76 +252,49 @@ function FriendsContent({
     [prepared],
   );
 
-  // The section row counts «Я подписан (N)», «Мои подписчики (N)» and «Запросы (N)»
-  // on every page of the section, so this page reads their first pages for the
-  // totals only. A failed count stays unknown (`undefined`) and is never shown as
-  // zero. CLE-153/П5.4 replaces this with one shared read of the section.
-  useEffect(
-    function readSectionCounts() {
-      let live = true;
-
-      void (async function read() {
-        const [subscribed, subscribers, invites] = await Promise.all([
-          fetchSubscriptions(),
-          fetchSubscribers(),
-          fetchInvites(),
-        ]);
-        if (!live) return;
-
-        const expired =
-          ("code" in subscribed && subscribed.code === "UNAUTHENTICATED") ||
-          ("code" in subscribers && subscribers.code === "UNAUTHENTICATED") ||
-          ("code" in invites && invites.code === "UNAUTHENTICATED");
-        if (expired) {
-          await expireSession();
-          return;
-        }
-
-        setCounts({
-          following: subscribed.ok ? subscribed.page.total : undefined,
-          followers: subscribers.ok ? subscribers.page.total : undefined,
-          requests: invites.ok ? invites.invites.incomingCount : undefined,
-        });
-      })();
-      return function stopRead() {
-        live = false;
-      };
-      // The read runs once, and after a block, when the other lists change.
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [countsRead],
-  );
-
-  function refreshCounts() {
-    setCountsRead(function nextRead(current) {
-      return current + 1;
-    });
-  }
-
   function changeQuery(value: string) {
     // The field answers with skeletons while the pause runs, like the search
     // screen; whitespace around the same query is not a new search.
-    if (prepareUserSearchQuery(value) !== prepared) setFriendsList({ status: "loading" });
+    if (prepareUserSearchQuery(value) !== prepared) setQueryList({ status: "loading" });
     setQuery(value);
   }
 
   function retryFriends() {
-    setFriendsList({ status: "loading" });
+    if (prepared === "") {
+      retrySectionList("friends");
+      return;
+    }
+    setQueryList({ status: "loading" });
     void loadFriends(prepared, ++friendsRequest.current);
   }
 
-  /** The next page of the friends list; the server owns the order and the cursor. */
+  /**
+   * The next page of the friends list; the server owns the order and the cursor.
+   * The whole circle lives in the shared first page, a query answer is local.
+   */
   async function loadMoreFriends() {
-    if (friendsList.status !== "ready") return;
-    if (friendsList.nextCursor === null || friendsList.loadingMore) return;
+    if (prepared === "") {
+      const outcome = await loadMoreSectionList("friends");
+      if (outcome.status !== "failed") return;
+      setToast({
+        message:
+          outcome.kind === "network"
+            ? profile("subscription.network")
+            : common("errors.generic"),
+        tone: "error",
+      });
+      return;
+    }
+    if (queryList.status !== "ready") return;
+    if (queryList.nextCursor === null || queryList.loadingMore) return;
     const id = friendsRequest.current;
-    const cursor = friendsList.nextCursor;
-    setFriendsList({ ...friendsList, loadingMore: true });
+    const cursor = queryList.nextCursor;
+    setQueryList({ ...queryList, loadingMore: true });
     const result = await fetchFriends(prepared, cursor);
     if (id !== friendsRequest.current) return;
 
     if (result.ok) {
-      setFriendsList(function applyNextPage(current) {
+      setQueryList(function applyNextPage(current) {
         if (current.status !== "ready") return current;
         return {
           ...current,
@@ -329,7 +310,7 @@ function FriendsContent({
       await expireSession();
       return;
     }
-    setFriendsList(function stopSpinner(current) {
+    setQueryList(function stopSpinner(current) {
       return current.status === "ready" ? { ...current, loadingMore: false } : current;
     });
     await reportFailure(result);
@@ -372,6 +353,18 @@ function FriendsContent({
     return state.status === "ready" ? state.items : [];
   }
 
+  /** A ready list without one person; every other state is left as it is. */
+  function withoutRow(state: CirclePageState, nick: string): CirclePageState {
+    if (state.status !== "ready") return state;
+    return {
+      ...state,
+      items: state.items.filter(function otherPerson(item) {
+        return item.nick !== nick;
+      }),
+      total: Math.max(0, state.total - 1),
+    };
+  }
+
   function askBlock(card: CircleCard, rows: readonly CircleCard[]) {
     setToast(null);
     setBlockTarget({ card, rows });
@@ -389,12 +382,12 @@ function FriendsContent({
       finishAction(card);
       return;
     }
-    const snapshot = state;
-    setFriendsList({
-      ...state,
-      items: state.items.filter((item) => item.nick !== card.nick),
-      total: Math.max(0, state.total - 1),
-    });
+    const searched = queryList;
+    const stored = pages.friends;
+    // The whole circle of the section loses a row even when the removal started
+    // from a search answer, so the counter above stays true.
+    takeSectionRow("friends", card.nick);
+    if (prepared !== "") setQueryList(withoutRow(state, card.nick));
 
     const result = await removeFriend(card.nick).finally(function release() {
       finishAction(card);
@@ -403,17 +396,15 @@ function FriendsContent({
     if (result.ok) {
       // `REMOVED` and the idempotent `ALREADY_REMOVED` are both successes.
       setFriendConfirm(null);
-      setAllFriendsTotal(function oneFriendFewer(current) {
-        return current === null ? current : Math.max(0, current - 1);
-      });
       setToast({
         message: friends("toast.friendRemoved", { name: card.displayName }),
         tone: "info",
       });
-      focusAfterRemoval(snapshot.items, card.nick);
+      focusAfterRemoval(state.items, card.nick);
       return;
     }
-    setFriendsList(snapshot);
+    restoreSectionList("friends", stored);
+    if (prepared !== "") setQueryList(searched);
     setFriendConfirm(null);
     await reportFailure(result);
   }
@@ -443,21 +434,21 @@ function FriendsContent({
 
   /**
    * Story 4.5 (A-14, AD-10 step 4): a block cuts the friendship, both
-   * subscriptions and the pending invites of the pair, so the person leaves this
-   * list at once and the counters of the section are read again. The server keeps
-   * the reservations of the viewer's wishes. A failure puts the row back.
+   * subscriptions and the pending invites of the pair, so the person leaves every
+   * list of the section at once and the counters follow. The server keeps the
+   * reservations of the viewer's wishes. A failure puts the lists back.
    */
   async function blockRow(target: BlockTarget) {
     const { card } = target;
     if (!startAction(card)) return;
-    const snapshot = friendsList;
-    if (snapshot.status === "ready") {
-      setFriendsList({
-        ...snapshot,
-        items: snapshot.items.filter((item) => item.nick !== card.nick),
-        total: Math.max(0, snapshot.total - 1),
-      });
-    }
+    const stored = {
+      friends: pages.friends,
+      following: pages.following,
+      followers: pages.followers,
+    };
+    const searched = queryList;
+    removeSectionPerson(card.nick);
+    if (prepared !== "") setQueryList(withoutRow(queryList, card.nick));
 
     const result = await requestBlock(card.nick, { profile, common }).finally(function release() {
       finishAction(card);
@@ -466,18 +457,17 @@ function FriendsContent({
     if (result.status === "blocked") {
       // `BLOCKED` and the idempotent `ALREADY_BLOCKED` are both successes.
       setBlockTarget(null);
-      setAllFriendsTotal(function oneFriendFewer(current) {
-        return current === null ? current : Math.max(0, current - 1);
-      });
       setToast({
         message: friends("toast.blocked", { name: card.displayName }),
         tone: "info",
       });
       focusAfterRemoval(target.rows, card.nick);
-      refreshCounts();
       return;
     }
-    setFriendsList(snapshot);
+    restoreSectionList("friends", stored.friends);
+    restoreSectionList("following", stored.following);
+    restoreSectionList("followers", stored.followers);
+    if (prepared !== "") setQueryList(searched);
     setBlockTarget(null);
     if (result.status === "expired") {
       await expireSession();
@@ -512,15 +502,15 @@ function FriendsContent({
     menuNodes.current.set(nick, node);
   }
 
-  // П5.1: the counters of the section row come from the lists this page has read;
-  // the friends count is the page's own list. A list that has not answered yet has
-  // no count, so the row never shows a guess as zero.
+  // CLE-153/П5.4: the counters of the section row come from the shared first
+  // pages; the friends count is the whole-circle page, never the search answer. A
+  // list that has not answered yet has no count, so the row never shows a guess as
+  // zero.
   const sectionCounts: CommunityCounts = {
-    friends:
-      allFriendsTotal ?? (friendsList.status === "ready" ? friendsList.total : undefined),
-    following: counts.following,
-    followers: counts.followers,
-    requests: counts.requests,
+    friends: pages.friends?.status === "ready" ? pages.friends.total : undefined,
+    following: pages.following?.status === "ready" ? pages.following.total : undefined,
+    followers: pages.followers?.status === "ready" ? pages.followers.total : undefined,
+    requests: pages.requests?.status === "ready" ? pages.requests.incomingCount : undefined,
   };
 
   const pageTitle = friends("pageTitle", { brand });

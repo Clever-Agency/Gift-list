@@ -3,7 +3,7 @@ import { PRODUCT_NAME, type CircleCard, type Me } from "@gift-list/contracts";
 import { act, cloneElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { subscriptionViewKey } from "@/friends/subscription-view.types";
+import { resetSectionPages } from "@/community/section-pages";
 import { InviteBadgeProvider } from "@/navigation/invite-badge";
 import { AuthProvider } from "@/session/auth-context";
 import FollowersScreen from "../../app/(app)/community/followers";
@@ -280,18 +280,6 @@ async function type(value: string) {
   });
 }
 
-/** The tapped tab of the main segment: scoped to the tablist, not the whole page. */
-async function openTab(label: string) {
-  const tabs = testId("friends-tabs");
-  expect(tabs, "сегмент «Друзья · Подписки · Запросы»").not.toBeNull();
-  const tab = Array.from(tabs?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []).find(
-    (node) => node.getAttribute("aria-label") === label,
-  );
-  expect(tab, `вкладка «${label}»`).not.toBeUndefined();
-  await press(tab as HTMLElement);
-  await settle(0);
-}
-
 async function openMenu(name: string) {
   await press(control(`Действия: ${name}`));
   await settle(350);
@@ -299,6 +287,7 @@ async function openMenu(name: string) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  resetSectionPages();
   window.localStorage.clear();
   dimensions.width = null;
   zone.deviceTimeZone.mockReturnValue("Europe/Minsk");
@@ -616,36 +605,96 @@ describe("друзья: бесконечный список", () => {
   });
 });
 
-describe("подписки: страница «Я подписан»", () => {
-  it("переключатель «Я подписан (N) · Мои подписчики (N)» помнит выбор локально", async () => {
+describe("подписки и подписчики: свои страницы (П5.4)", () => {
+  function navLink(href: string): HTMLElement {
+    const nav = testId("community-nav");
+    expect(nav, "строка ссылок-разделов «Сообщества»").not.toBeNull();
+    const node = nav?.querySelector<HTMLElement>(`a[href="${href}"]`);
+    expect(node, `пункт «${href}»`).not.toBeNull();
+    return node as HTMLElement;
+  }
+
+  it("«Я подписан» — один запрос первой страницы, счётчик из того же ответа", async () => {
+    signedIn();
+    // Three subscriptions, one row on the first page: the count is `total`, not
+    // the number of loaded rows.
+    circle.fetchSubscriptions.mockResolvedValue(page([alena], { total: 3 }));
+    await mountScreen(FollowingScreen);
+    await settle(0);
+
+    expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(1);
+    expect(circle.fetchSubscriptions).toHaveBeenCalledWith();
+    expect(navLink("/community/following").textContent).toBe("Я подписан(3)");
+    expect(testId("friends-row-alena")).not.toBeNull();
+    // The page is its own list, not the old switch between two halves.
+    expect(testId("friends-tabs")).toBeNull();
+    expect(testId("friends-subscription-switch")).toBeNull();
+  });
+
+  it("переход между страницами раздела не перечитывает первые страницы", async () => {
     signedIn();
     circle.fetchSubscriptions.mockResolvedValue(page([alena]));
     circle.fetchSubscribers.mockResolvedValue(page([oleg]));
     await mountScreen(FollowingScreen);
     await settle(0);
 
-    expect(text()).toContain("Я подписан (1)");
-    expect(text()).toContain("Мои подписчики (1)");
-
-    await press(control("Мои подписчики (1)"));
+    // The next page of the section replaces the mounted one, like the router does.
+    await mountScreen(FollowersScreen);
     await settle(0);
 
-    expect(window.localStorage.getItem(subscriptionViewKey("anya"))).toBe("subscribers");
+    expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(1);
+    expect(circle.fetchSubscribers).toHaveBeenCalledTimes(1);
+    // The counter of the other list is still answered by the shared first page.
+    expect(navLink("/community/following").textContent).toBe("Я подписан(1)");
+    expect(navLink("/community/followers").textContent).toBe("Мои подписчики(1)");
     expect(testId("friends-row-oleg")?.textContent).toContain("Взаимная подписка");
   });
 
-  it("сохранённый выбор поднимается при следующем открытии", async () => {
-    window.localStorage.setItem(subscriptionViewKey("anya"), "subscribers");
+  it("«Мои подписчики» — чипы отношения, строка-ссылка, ⋮ рядом", async () => {
+    signedIn();
+    circle.fetchSubscribers.mockResolvedValue(
+      page([alena, oleg], { total: 2 }),
+    );
+    await mountScreen(FollowersScreen);
+    await settle(0);
+
+    expect(document.querySelector('[role="heading"][aria-level="1"]')?.textContent).toBe(
+      "Мои подписчики",
+    );
+    expect(navLink("/community/followers").getAttribute("aria-current")).toBe("page");
+    expect(testId("friends-row-alena")?.tagName).toBe("A");
+    expect(testId("friends-row-alena")?.getAttribute("href")).toBe("/u/alena");
+    expect(testId("friends-row-alena")?.textContent).toContain("Подписан на вас");
+    expect(testId("friends-row-oleg")?.textContent).toContain("Взаимная подписка");
+    expect(testId("friends-row-alena")?.contains(testId("friends-menu-alena"))).toBe(false);
+  });
+
+  it("«Подписаться» в ответ оставляет строку и меняет чип на «Взаимная подписка»", async () => {
     signedIn();
     circle.fetchSubscribers.mockResolvedValue(page([alena]));
-    await mountScreen(RequestsScreen);
+    await mountScreen(FollowersScreen);
     await settle(0);
 
-    await openTab("Подписки");
+    await openMenu("Алёна");
+    await press(controlByText("Подписаться"));
     await settle(0);
 
-    expect(control("Мои подписчики (1)").getAttribute("aria-selected")).toBe("true");
-    expect(testId("friends-row-alena")?.textContent).toContain("Подписан на вас");
+    expect(subscription.subscribeToNick).toHaveBeenCalledWith("alena");
+    expect(testId("friends-row-alena")?.textContent).toContain("Взаимная подписка");
+    expect(text()).toContain("Вы подписались");
+  });
+
+  it("пустые списки подписок и подписчиков называют себя", async () => {
+    signedIn();
+    await mountScreen(FollowingScreen);
+    await settle(0);
+    expect(text()).toContain("Вы ни на кого не подписаны");
+    expect(text()).toContain("Подписка показывает желания «всем» без дружбы.");
+
+    await mountScreen(FollowersScreen);
+    await settle(0);
+    expect(text()).toContain("Пока никто не подписан");
+    expect(text()).toContain("Подписчики видят ваши желания «всем».");
   });
 
   it("«Отписаться» — без confirm, строка исчезает, toast «Вы отписались»", async () => {

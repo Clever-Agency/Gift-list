@@ -109,14 +109,10 @@ type FailedRequest =
 
 /**
  * The temporary circle screen of «Сообщество» (Story 4.3, `EXPERIENCE.md` →
- * «Сообщество»): one session gate and three lists behind the old segment row. It
- * answers `/community/following`, `/community/followers` and `/community/requests`
- * until CLE-153/П5.4–П5.5 give each of them a page and П5.7 removes this file.
- *
- * CLE-153/П5.3: «Друзья» now has its own page (`app/(app)/community/friends.tsx`),
- * so this screen is no longer the friends page and is mounted with `section`
- * only by the three routes above. `FriendsScreenProps` keeps the shape those
- * routes pass; the `friends` branch is dead once П5.4/П5.5 land.
+ * «Сообщество») with one session gate and the old segment row. Since CLE-153/П5.4
+ * it answers only `/community/requests`: «Друзья», «Я подписан» and «Мои
+ * подписчики» have pages of their own, and CLE-153/П5.5 gives «Запросам» its own
+ * page while П5.7 removes this file.
  */
 export type CircleScreenProps = {
   /** The page of the section this address shows. */

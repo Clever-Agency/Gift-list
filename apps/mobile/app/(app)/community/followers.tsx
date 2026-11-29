@@ -1,14 +1,14 @@
-import { CircleScreen } from "@/community/circle-screen";
+import { SubscriptionListPage } from "@/community/subscription-list-page";
 
 /**
- * «Мои подписчики» `/community/followers` (CLE-153/П5.1, D-68, D-81): its own
- * address of «Сообщества»; the section row marks «Мои подписчики». Until П5.4
- * splits the subscriptions list out of the old screen, the page shows that list
- * on its own half; the address, the title and the counter are already this
- * page's.
+ * «Мои подписчики» `/community/followers` (CLE-153/П5.4, D-68, D-81): its own page
+ * of «Сообщества» with its own `h1`, the section row above with the counters and
+ * the subscribers list. Rows are links to `/u/{ник}` with the chip «Подписан на
+ * вас» / «Взаимная подписка»; «Подписаться» в ответ и «Убрать подписчика» — в ⋮
+ * (`EXPERIENCE.md` → Followers и «Отношение → статус и меню»).
  */
 export default function CommunityFollowersScreen() {
-  return <CircleScreen section="followers" />;
+  return <SubscriptionListPage kind="followers" />;
 }
 
 CommunityFollowersScreen.displayName = "CommunityFollowersScreen";

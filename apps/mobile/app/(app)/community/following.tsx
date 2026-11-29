@@ -1,14 +1,13 @@
-import { CircleScreen } from "@/community/circle-screen";
+import { SubscriptionListPage } from "@/community/subscription-list-page";
 
 /**
- * «Я подписан» `/community/following` (CLE-153/П5.1, D-68, D-81): its own address
- * of «Сообщества», so «назад», a bookmark and a link from a letter open the page
- * itself and the section row marks «Я подписан». Until П5.4 splits the
- * subscriptions list out of the old screen, the page shows that list on its own
- * half; the address, the title and the counter are already this page's.
+ * «Я подписан» `/community/following` (CLE-153/П5.4, D-68, D-81): its own page of
+ * «Сообщества» with its own `h1`, the section row above with the counters and the
+ * subscriptions list. Rows are links to `/u/{ник}`; «Отписаться» is in the ⋮ menu
+ * (`EXPERIENCE.md` → Отношение → статус и меню).
  */
 export default function CommunityFollowingScreen() {
-  return <CircleScreen section="following" />;
+  return <SubscriptionListPage kind="following" />;
 }
 
 CommunityFollowingScreen.displayName = "CommunityFollowingScreen";

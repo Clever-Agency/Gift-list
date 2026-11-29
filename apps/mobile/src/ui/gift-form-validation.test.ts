@@ -293,6 +293,27 @@ describe("fieldErrorCopy", () => {
     });
   });
 
+  it("names the stored-cap problem of a set saved before the limits", () => {
+    expect(fieldErrorCopy("tags", { tagLimitIssue: "tooMany" })).toEqual({
+      catalog: "giftForm",
+      key: "error.tagsTooMany",
+      values: { max: 5 },
+    });
+    expect(fieldErrorCopy("tags", { tagLimitIssue: "tooLong" })).toEqual({
+      catalog: "giftForm",
+      key: "error.tagTooLong",
+      values: { max: 20 },
+    });
+    // The count is the coarser problem: it wins over a long custom tag.
+    expect(
+      fieldErrorCopy("tags", { tagLimitIssue: "tooMany", tagIssue: "tooLong" }),
+    ).toEqual({
+      catalog: "giftForm",
+      key: "error.tagsTooMany",
+      values: { max: 5 },
+    });
+  });
+
   it("reads a server title error as too long only past the title cap", () => {
     const tooLong = {
       catalog: "giftForm",

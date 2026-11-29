@@ -61,6 +61,7 @@ type AppCatalog = {
       linkInvalid: string;
       linkTooLong: string;
       tags: string;
+      tagsTooMany: string;
       tagEmpty: string;
       tagTooLong: string;
       tagDuplicate: string;
@@ -1414,6 +1415,126 @@ describe("GiftForm: теги", () => {
     const input = customTagInput() as HTMLInputElement;
     expect(document.activeElement).toBe(input);
     expect(scrollIntoView.mock.instances[0]).toBe(input);
+  });
+
+  it("старое желание с шестью тегами не сохраняется: «Оставьте не больше 5 тегов»", async () => {
+    const onSubmit = await mount({
+      tagCatalog: catalog,
+      initialValues: {
+        title: "Свитер",
+        tags: [
+          { catalogId: "tag_dream", label: "мечта" },
+          { catalogId: "tag_need", label: "нужно сейчас" },
+          { catalogId: "tag_someday", label: "когда-нибудь" },
+          { text: "своё" },
+          { text: "ещё" },
+          { text: "шестое" },
+        ],
+      },
+    });
+
+    await submit();
+
+    const copy = form.error.tagsTooMany.replace("{max}", "5");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(text()).toContain(copy);
+    expect(announce).toHaveBeenCalledWith(copy);
+    // The group carries the count message: no single chip is to blame.
+    const group = container.querySelector(
+      `[role="group"][aria-label="${form.field.tags}"]`,
+    );
+    expect(group?.getAttribute("aria-invalid")).toBe("true");
+    const described = group?.getAttribute("aria-describedby");
+    expect(document.getElementById(described as string)?.textContent).toBe(copy);
+    // Nothing is dropped on the way in: the stored set is shown as it is.
+    expect(text()).toContain("шестое");
+  });
+
+  it("сокращение старого набора до пяти тегов разрешает сохранение", async () => {
+    const onSubmit = await mount({
+      tagCatalog: catalog,
+      initialValues: {
+        title: "Свитер",
+        tags: [
+          { catalogId: "tag_dream", label: "мечта" },
+          { catalogId: "tag_need", label: "нужно сейчас" },
+          { catalogId: "tag_someday", label: "когда-нибудь" },
+          { text: "своё" },
+          { text: "ещё" },
+          { text: "шестое" },
+        ],
+      },
+    });
+
+    await submit();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await press("Убрать тег шестое");
+    expect(text()).not.toContain(form.error.tagsTooMany.replace("{max}", "5"));
+
+    await submit();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]?.[0].tags).toHaveLength(5);
+  });
+
+  it("набранный шестой тег при отправке остаётся чипом и блокирует сохранение", async () => {
+    const onSubmit = await mount({
+      tagCatalog: catalog,
+      initialValues: {
+        title: "Свитер",
+        tags: [
+          { catalogId: "tag_dream", label: "мечта" },
+          { catalogId: "tag_need", label: "нужно сейчас" },
+          { catalogId: "tag_someday", label: "когда-нибудь" },
+          { text: "своё" },
+          { text: "ещё" },
+        ],
+      },
+    });
+
+    await openCustomTag();
+    await type(form.field.tagCustom, "шестое");
+    await submit();
+
+    const copy = form.error.tagsTooMany.replace("{max}", "5");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(text()).toContain("шестое");
+    expect(text()).toContain(copy);
+    expect(announce).toHaveBeenCalledWith(copy);
+  });
+
+  it("сохранённый свой тег длиннее 20 знаков подсвечивается и блокирует сохранение", async () => {
+    const long = "😀".repeat(21);
+    const onSubmit = await mount({
+      tagCatalog: catalog,
+      initialValues: {
+        title: "Свитер",
+        tags: [{ text: long }, { text: "своё" }],
+      },
+    });
+
+    await submit();
+
+    const copy = form.error.tagTooLong.replace("{max}", "20");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(text()).toContain(copy);
+    // Q-09: the long custom tag itself is marked, and the message describes it.
+    const remove = button(`Убрать тег ${long}`);
+    expect(remove?.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      document.getElementById(remove?.getAttribute("aria-describedby") as string)
+        ?.textContent,
+    ).toBe(copy);
+    const group = container.querySelector(
+      `[role="group"][aria-label="${form.field.tags}"]`,
+    );
+    expect(group?.getAttribute("aria-invalid")).toBeNull();
+
+    await press(`Убрать тег ${long}`);
+    await submit();
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: [{ text: "своё" }] }),
+    );
   });
 
   it("изменение набора тегов делает форму грязной, возврат к исходному — снова чистой", async () => {

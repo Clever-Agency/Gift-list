@@ -1,4 +1,9 @@
-import { GIFT_TAG_TEXT_MAX, textLength, type GiftTagInput } from "@gift-list/contracts";
+import {
+  GIFT_TAG_TEXT_MAX,
+  GIFT_TAGS_MAX,
+  textLength,
+  type GiftTagInput,
+} from "@gift-list/contracts";
 
 /**
  * A tag as the form holds it. A fixed tag keeps the server-provided label for
@@ -71,6 +76,35 @@ export function giftTagsKey(tags: readonly GiftFormTag[]): string {
 
 /** Why a custom tag cannot be added; `null` means it can. */
 export type CustomTagIssue = "empty" | "tooLong" | "duplicate" | "invalid";
+
+/** Why the selected set cannot be saved; `null` means it can (D-66). */
+export type GiftTagsIssue = "tooMany" | "tooLong";
+
+/**
+ * The stored-cap rule of a save (D-66). A wish saved before the limits may hold
+ * six tags or a 21–30 character custom tag; it opens and shows them as they are,
+ * but the form cannot save it until the owner brings the set under the limits —
+ * the same rule the contract applies to a body that carries `tags`.
+ *
+ * Only custom text is measured: a fixed tag travels as `catalogId`, and its
+ * label is server data (`VARCHAR(40)` before the catalogue limit), so an older
+ * long label is not the owner's to shorten — the server accepts it, and the
+ * form must not block a save the server would allow.
+ *
+ * The count is checked first: it is the coarser problem and the one the field
+ * names in its message.
+ */
+export function giftTagsIssue(tags: readonly GiftFormTag[]): GiftTagsIssue | null {
+  if (tags.length > GIFT_TAGS_MAX) return "tooMany";
+  if (
+    tags.some(
+      (tag) => isCustomTag(tag) && textLength(tag.text) > GIFT_TAG_TEXT_MAX,
+    )
+  ) {
+    return "tooLong";
+  }
+  return null;
+}
 
 /**
  * Client-side rule of the custom tag. Trim happens before every check, so only

@@ -6,6 +6,7 @@ import { a11yHintProps } from "./a11y-hint";
 import { fontFor } from "./font-style";
 import { focusRing } from "./focus-ring";
 import { hoverTransition } from "./hover";
+import { linkReset } from "./link-reset";
 import { layerFade } from "./motion";
 import { Spinner } from "./spinner";
 import { useThemeColor } from "./theme-color";
@@ -72,6 +73,10 @@ const ICON_BOX_SIZE = { sm: 32, md: 44 } as const;
 
 const Frame = styled(BehaviorFrame, {
   name: "GLButton",
+  // `href` makes the web root a real `<a>`; without this reset the browser paints
+  // its own underline and link colours (red on press) around the token-coloured
+  // label (`docs/ui-rules.md` → Ссылки и кнопки, п. 25).
+  ...linkReset,
   borderWidth: 1,
   borderColor: "transparent",
   paddingHorizontal: "$card-padding",
@@ -383,10 +388,11 @@ export type ButtonProps = {
   fullWidth?: boolean;
   /**
    * A navigation target. On the web the root becomes a real `<a href>` with the
-   * same look, so a page action that only navigates (registration, login, a public
-   * page) keeps the browser's own click, new tab and context menu. A blocked button
-   * stays a `<button>` and ignores the target. A phone has no anchor: the caller
-   * hands navigation to the router.
+   * same look — no browser underline, no `:link` / `:visited` / `:active` colour —
+   * so a page action that only navigates (registration, login, a public page) keeps
+   * the browser's own click, new tab and context menu. A blocked button stays a
+   * `<button>` and ignores the target. A phone has no anchor: the caller hands
+   * navigation to the router.
    */
   href?: string;
   /** A stable handle for tests; reaches the web DOM as `data-testid`. */

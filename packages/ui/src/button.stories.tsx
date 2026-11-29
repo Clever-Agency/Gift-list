@@ -155,7 +155,7 @@ An icon-only button paints the same values on its box; \`outline\` there takes t
     }),
     href: propDoc({
       description:
-        "A navigation target: on the web the root becomes a real `<a href>` with the same look, so a page action that only navigates (registration, login, a public page) keeps the browser's own click, new tab and context menu. A blocked button stays a `<button>` and ignores the target. A phone has no anchor: the caller hands navigation to the router.",
+        "A navigation target: on the web the root becomes a real `<a href>` with the same look — no browser underline and no `:link` / `:visited` / `:active` colour — so a page action that only navigates (registration, login, a public page) keeps the browser's own click, new tab and context menu. A blocked button stays a `<button>` and ignores the target. A phone has no anchor: the caller hands navigation to the router.",
       type: "string",
       control: "text",
     }),
@@ -324,9 +324,11 @@ export const PrimaryFullWidth: Story = {
  * `href` turns the web root into a real `<a href>` with the same look, so a page
  * action that only opens another page keeps the browser's own click, the new tab
  * and the context menu. The primary variant is a registration link, the ghost one
- * is login: both keep their 48 px and 44 px heights. Hover and press are CSS
- * states, as on a button. A phone has no anchor and hands navigation to the
- * router (`href` alone does not navigate in the app).
+ * is login: both keep their 48 px and 44 px heights. The anchor carries no browser
+ * link paint: no underline, no `:visited` colour, no red `:active` flash — only the
+ * hover and press of the variant. Hover and press are CSS states, as on a button.
+ * A phone has no anchor and hands navigation to the router (`href` alone does not
+ * navigate in the app).
  */
 export const AsLink: Story = {
   name: "As a link",

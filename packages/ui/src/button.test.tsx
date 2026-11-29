@@ -55,6 +55,29 @@ describe("Button", () => {
     expect(link?.hasAttribute("disabled")).toBe(false);
   });
 
+  /**
+   * `docs/ui-rules.md` → Ссылки и кнопки, п. 25: a link-button must not look like a
+   * browser link. The web root is a real `<a>`; without the reset the user agent
+   * draws its underline and paints the frame with the `:link` / `:visited` /
+   * `:active` colour (red on press), while the label keeps its token colour.
+   * `link-reset.ts` (web half) adds the two declarations of the resting class;
+   * states inherit them, so no state rule changes either value.
+   */
+  it("href: у ссылки нет подчёркивания и браузерного цвета :visited/:active (п. 25)", async () => {
+    const { container, render } = mounted();
+    await render(<Button label="Войти" variant="ghost" href="/login?next=/invite/tok-1" />);
+
+    const link = container.querySelector("a") as HTMLElement;
+    expect(stateValues(link, "base", "text-decoration-line")).toEqual(["none"]);
+    // `inherit` — the UA `:link/:visited/:active` colour never paints the anchor.
+    expect(stateValues(link, "base", "color")).toEqual(["inherit"]);
+    // Both are resting values: no pointer or focus state repaints them.
+    for (const state of ["hover", "press", "focus"]) {
+      expect(stateValues(link, state, "text-decoration-line"), state).toEqual([]);
+      expect(stateValues(link, state, "color"), state).toEqual([]);
+    }
+  });
+
   it("href у заблокированной кнопки не делается ссылкой", async () => {
     const { container, render } = mounted();
     await render(<Button label="Принять приглашение" href="/register" disabled />);

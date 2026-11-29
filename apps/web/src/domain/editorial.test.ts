@@ -1,9 +1,10 @@
-// CLE-143 (Story 10.1, AD-22): publication, order and the two answers of an
+﻿// CLE-143 (Story 10.1, AD-22): publication, order and the two answers of an
 // editorial collection.
 import { describe, expect, it } from "vitest";
 import {
   canPublishCollection,
   isCollectionPublished,
+  isCollectionTranslated,
   nextItemPosition,
   orderedItemIds,
   toAdminDetail,
@@ -18,11 +19,12 @@ import {
 function idea(overrides: Partial<EditorialItemStored> = {}): EditorialItemStored {
   return {
     id: "i1",
-    title: "Термос",
+    title: "РўРµСЂРјРѕСЃ",
     description: null,
     linkUrl: null,
     imageUrl: null,
     position: 0,
+    translations: [{ locale: "ru", title: "РўРµСЂРјРѕСЃ", description: null }],
     ...overrides,
   };
 }
@@ -32,11 +34,12 @@ function collection(
 ): EditorialCollectionStored {
   return {
     id: "c1",
-    title: "Для рыбалки",
+    title: "Р”Р»СЏ СЂС‹Р±Р°Р»РєРё",
     description: null,
     coverImageUrl: null,
     publishedAt: new Date("2026-11-01T00:00:00.000Z"),
     updatedAt: new Date("2026-11-02T00:00:00.000Z"),
+    translations: [{ locale: "ru", title: "Р”Р»СЏ СЂС‹Р±Р°Р»РєРё", description: null }],
     items: [idea()],
     ...overrides,
   };
@@ -96,13 +99,14 @@ describe("answers", () => {
       collection({
         items: [idea({ id: "i1", position: 0 }), idea({ id: "i2", position: 1 })],
       }),
+      "ru",
     );
     expect(detail.items.map((row) => row.id)).toEqual(["i1", "i2"]);
     expect(detail.itemCount).toBe(2);
   });
 
   it("does not send the position to the app", () => {
-    const detail = toCollectionDetail(collection());
+    const detail = toCollectionDetail(collection(), "ru");
     expect(detail.items[0]).not.toHaveProperty("position");
   });
 
@@ -126,6 +130,7 @@ describe("idea page (Story 3.6, D-75)", () => {
       ...idea(),
       collectionId: "c1",
       publishedAt: new Date("2026-11-01T00:00:00.000Z"),
+      collectionTranslated: true,
       ...overrides,
     };
   }
@@ -134,7 +139,7 @@ describe("idea page (Story 3.6, D-75)", () => {
     expect(visibleItemDetail(visible(), NOW)).toEqual({
       id: "i1",
       collectionId: "c1",
-      title: "Термос",
+      title: "РўРµСЂРјРѕСЃ",
       description: null,
       linkUrl: null,
       imageUrl: null,
@@ -155,5 +160,87 @@ describe("idea page (Story 3.6, D-75)", () => {
     expect(
       visibleItemDetail(visible({ publishedAt: new Date("2027-01-01T00:00:00.000Z") }), NOW),
     ).toBeNull();
+  });
+});
+
+describe("translations (AD-31, CLE-157)", () => {
+  it("shows the text of the request language", () => {
+    const row = collection({
+      translations: [
+        { locale: "ru", title: "Р”Р»СЏ СЂС‹Р±Р°Р»РєРё", description: "РћСЃРЅРѕРІРЅРѕР№" },
+        { locale: "en", title: "Fishing", description: "English" },
+      ],
+    });
+
+    expect(visibleCollectionDetail(row, NOW, "en")?.title).toBe("Fishing");
+    expect(visibleCollectionDetail(row, NOW, "en")?.description).toBe("English");
+  });
+
+  it("falls back to the default language when the request language is missing", () => {
+    expect(visibleCollectionDetail(collection(), NOW, "en")?.title).toBe("Р”Р»СЏ СЂС‹Р±Р°Р»РєРё");
+  });
+
+  it("falls back to any stored translation when neither language exists", () => {
+    const row = collection({
+      translations: [{ locale: "de", title: "Zum Angeln", description: null }],
+    });
+
+    expect(toCollectionDetail(row, "en").title).toBe("Zum Angeln");
+  });
+
+  it("keeps a row without any translation readable from its legacy column", () => {
+    expect(toCollectionDetail(collection({ translations: [] }), "ru").title).toBe("Р”Р»СЏ СЂС‹Р±Р°Р»РєРё");
+  });
+
+  it("refuses to publish a collection without its own main-language text", () => {
+    const row = collection({
+      translations: [{ locale: "de", title: "Zum Angeln", description: null }],
+    });
+
+    expect(isCollectionTranslated(row)).toBe(false);
+    expect(visibleCollectionDetail(row, NOW)).toBeNull();
+  });
+
+  it("refuses to publish a collection with an untranslated idea", () => {
+    const row = collection({
+      items: [idea({ translations: [{ locale: "de", title: "Thermos", description: null }] })],
+    });
+
+    expect(isCollectionTranslated(row)).toBe(false);
+    expect(visibleCollectionDetail(row, NOW)).toBeNull();
+  });
+
+  it("masks an idea without a main-language text on its own page", () => {
+    const untranslatedIdea: EditorialItemWithPublication = {
+      ...idea({ translations: [{ locale: "de", title: "Thermos", description: null }] }),
+      collectionId: "c1",
+      publishedAt: new Date("2026-11-01T00:00:00.000Z"),
+      collectionTranslated: true,
+    };
+
+    expect(visibleItemDetail(untranslatedIdea, NOW)).toBeNull();
+  });
+
+  it("masks an idea whose collection has no main-language text", () => {
+    const item: EditorialItemWithPublication = {
+      ...idea(),
+      collectionId: "c1",
+      publishedAt: new Date("2026-11-01T00:00:00.000Z"),
+      collectionTranslated: false,
+    };
+
+    expect(visibleItemDetail(item, NOW)).toBeNull();
+  });
+
+  it("resolves the admin text in the default language", () => {
+    const row = collection({
+      translations: [
+        { locale: "ru", title: "Р”Р»СЏ СЂС‹Р±Р°Р»РєРё", description: "РћСЃРЅРѕРІРЅРѕР№" },
+        { locale: "de", title: "Zum Angeln", description: "Deutsch" },
+      ],
+    });
+
+    expect(toAdminDetail(row).title).toBe("Р”Р»СЏ СЂС‹Р±Р°Р»РєРё");
+    expect(toAdminDetail(row).items[0]?.title).toBe("РўРµСЂРјРѕСЃ");
   });
 });

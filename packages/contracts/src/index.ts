@@ -40,6 +40,14 @@ export const ERROR_REASONS = [
    */
   "COLLECTION_EMPTY",
   /**
+   * An editor tried to publish a collection whose own text or one idea has no
+   * translation in `DEFAULT_LOCALE` (Story 10.3, AD-31, CLE-157). Without it the
+   * app would show a blank card or a foreign-language text as its main content.
+   * Always rides with `code: "VALIDATION"`; the client shows
+   * `errors.reason.COLLECTION_UNTRANSLATED`.
+   */
+  "COLLECTION_UNTRANSLATED",
+  /**
    * A custom-tag approval asked for a catalog `slug` that already exists (Story
    * 10.2, AD-27). The slug is the immutable catalog key, so it is never reused
    * or changed; the moderator picks another one. Always rides with
@@ -53,6 +61,14 @@ export const ERROR_REASONS = [
    * first. Always rides with `code: "CONFLICT"`.
    */
   "CUSTOM_TAG_DECIDED",
+  /**
+   * A custom tag text was deleted by ADMIN (Story 10.4, D-83). The text is
+   * refused on input forever: it is neither saved as a custom tag nor linked to a
+   * catalog tag. Always rides with `code: "VALIDATION"` and the field
+   * `tags.<n>.text` of the first deleted text; the client shows
+   * `errors.reason.CUSTOM_TAG_DELETED` («Этот тег недоступен»).
+   */
+  "CUSTOM_TAG_DELETED",
   /**
    * An approval named a catalog tag id that does not exist (Story 10.2). Always
    * rides with `code: "VALIDATION"` and `field: "tagId"`.
@@ -613,6 +629,7 @@ export {
   EDITORIAL_DESCRIPTION_MAX,
   EDITORIAL_LINK_URL_MAX,
   EDITORIAL_TITLE_MAX,
+  TRANSLATION_STATES,
   editorialCollectionAdminDetailSchema,
   editorialCollectionAdminSummarySchema,
   editorialCollectionDetailSchema,
@@ -624,6 +641,10 @@ export {
   editorialItemInputSchema,
   editorialItemOrderSchema,
   editorialItemSchema,
+  editorialTranslationInputSchema,
+  editorialTranslationSchema,
+  editorialTranslationsInputSchema,
+  translationStatusSchema,
   type EditorialCollectionAdminDetail,
   type EditorialCollectionAdminSummary,
   type EditorialCollectionDetail,
@@ -635,6 +656,10 @@ export {
   type EditorialItemDetail,
   type EditorialItemInput,
   type EditorialItemOrder,
+  type EditorialTranslation,
+  type EditorialTranslationInput,
+  type TranslationState,
+  type TranslationStatus,
 } from "./collection";
 
 export {
@@ -651,11 +676,13 @@ export {
   customTagRejectionSchema,
   tagCatalogItemSchema,
   tagCatalogSchema,
+  tagDeletionSchema,
   tagLabelsSchema,
   tagSlugSchema,
   type CustomTagApproval,
   type CustomTagQueueItem,
   type CustomTagRejection,
+  type TagDeletion,
   type TagCatalog,
   type TagCatalogItem,
   type TagLabels,

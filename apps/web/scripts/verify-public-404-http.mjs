@@ -1,15 +1,20 @@
 /**
- * CLE-103 followup — live HTTP check of the public 404 document of `/l` and `/i`.
+ * CLE-103 followup + Story 10.3 (D-82) — live HTTP check of the 404 documents of
+ * `/l`, `/i` and the admin gate.
  *
  * What it proves (no database, no `.env*`, no shared services):
  * - a malformed public token is answered with a real `404`, not `200`;
  * - the public API answers the same malformed token and its bare canonical
  *   address with the standard JSON 404, while the bare slash receives 308;
- * - the 404 document carries `<meta name="robots" content="noindex">`;
- * - its `<head>` carries the closed not-found title and description
- *   (`Список не найден — WishMoon` / `Приглашение не найдено — WishMoon`), so
- *   crawlers and link previews read the right document instead of the brand-only
- *   `<title>WishMoon</title>` the root layout used to leak here.
+ * - an anonymous visitor of `/admin` and `/admin/tags` gets the same real `404`
+ *   and the root not-found document — not the platform page and not a sign-in
+ *   form (the gate returns before any query, so no database is needed);
+ * - every 404 document carries `<meta name="robots" content="noindex">`;
+ * - its `<head>` carries the closed not-found title
+ *   (`Список не найден — WishMoon` / `Приглашение не найдено — WishMoon` /
+ *   `Страница не найдена — WishMoon`), so crawlers and link previews read the
+ *   right document instead of the brand-only `<title>WishMoon</title>` the root
+ *   layout used to leak here.
  *
  * Why a malformed token: `isPublicTokenSegment()` closes the answer before the
  * session and the database, so the check runs without PostgreSQL. A well-formed
@@ -17,7 +22,8 @@
  *
  * `DATABASE_URL` deliberately points at a closed loopback port: if the route ever
  * started to read the database on this path, the check would fail loudly instead
- * of silently needing one.
+ * of silently needing one. The admin gate checks the session cookie first and
+ * returns `notFound()` for an anonymous request before touching the database.
  *
  * Known framework limitation (documented in the CLE-103 followup report): Next
  * 16.4.3 answers a real 404 with its not-found recovery document, so the shared
@@ -55,6 +61,19 @@ const CASES = [
   {
     path: `/i/${MALFORMED_TOKEN}`,
     title: "Приглашение не найдено — WishMoon",
+  },
+  // Story 10.3 (D-82): the admin gate ends at the root not-found boundary. An
+  // anonymous request has no session cookie, so the gate answers before the
+  // database; the neutral copy must not leak the admin catalog.
+  {
+    path: "/admin",
+    title: "Страница не найдена — WishMoon",
+    description: false,
+  },
+  {
+    path: "/admin/tags",
+    title: "Страница не найдена — WishMoon",
+    description: false,
   },
 ];
 
@@ -98,15 +117,22 @@ async function waitForServer(baseUrl, child) {
   throw new Error("сервер не начал отвечать за 60 с");
 }
 
-function checkHtml({ path, title }, html) {
+function checkHtml({ path, title, description = true }, html) {
   if (!html.includes(`<title>${title}</title>`)) {
     fail(`${path}: в <head> нет <title>${title}</title>`);
   }
   if (!html.includes('name="robots" content="noindex"')) {
     fail(`${path}: нет <meta name="robots" content="noindex">`);
   }
-  if (!/<meta name="description" content="[^"]+"/.test(html)) {
+  if (description && !/<meta name="description" content="[^"]+"/.test(html)) {
     fail(`${path}: нет <meta name="description">`);
+  }
+  // No hint that the admin section exists: the root 404 must not render the
+  // admin catalog or its side menu into the document.
+  if (path.startsWith("/admin")) {
+    for (const leak of ["Разделы админки", "Создать подборку", "Тегов на модерации нет"]) {
+      if (html.includes(leak)) fail(`${path}: 404 раскрывает админку («${leak}»)`);
+    }
   }
   const body = /<body[^>]*>([\s\S]*?)<\/body>/.exec(html)?.[1] ?? "";
   const visible = body
@@ -221,7 +247,9 @@ async function main() {
     console.error("✗ публичный 404 не соответствует ожиданиям");
     return;
   }
-  console.log("✓ /l и /i: HTML 404 и закрытые метаданные. /api/v1/l: JSON 404 и канонизация слеша.");
+  console.log(
+    "✓ /l, /i и /admin: HTML 404 и закрытые метаданные. /api/v1/l: JSON 404 и канонизация слеша.",
+  );
 }
 
 await main();

@@ -23,6 +23,7 @@ import {
 } from "@gift-list/ui";
 import { deleteCollectionAction, loadCollectionAction } from "@/actions/editorial-admin";
 import { CollectionForm, type NoticeTone } from "./collection-form";
+import { TranslationBadges } from "./translation-badges";
 import styles from "./admin.module.css";
 
 const messages = getWebMessages(DEFAULT_LOCALE);
@@ -63,6 +64,7 @@ function summaryOf(collection: EditorialCollectionAdminDetail): EditorialCollect
     itemCount: collection.itemCount,
     publishedAt: collection.publishedAt,
     updatedAt: collection.updatedAt,
+    translationStates: collection.translationStates,
   };
 }
 
@@ -72,9 +74,10 @@ function summaryOf(collection: EditorialCollectionAdminDetail): EditorialCollect
  * project) with a visually hidden `<caption>` and `<th scope="col">`; below
  * 1024 px it scrolls inside its own box instead of widening the page.
  *
- * Rows show the title, the number of ideas, the publication state, the moment
- * the collection last changed (`formatDate`, `ru`) and the row actions. An
- * empty list is one calm sentence, and the create action stays in the header.
+ * Rows show the title, the number of ideas, the publication state, the fill of
+ * every language (AD-31, Story 10.3), the moment the collection last changed
+ * (`formatDate`, `ru`) and the row actions. An empty list is one calm sentence,
+ * and the create action stays in the header.
  */
 export function CollectionsView({ collections }: CollectionsViewProps) {
   const [rows, setRows] = useState<readonly EditorialCollectionAdminSummary[]>(collections);
@@ -174,6 +177,7 @@ export function CollectionsView({ collections }: CollectionsViewProps) {
                     {t("columns.items")}
                   </th>
                   <th scope="col">{t("columns.status")}</th>
+                  <th scope="col">{t("columns.languages")}</th>
                   <th scope="col">{t("columns.updated")}</th>
                   <th scope="col">{t("columns.actions")}</th>
                 </tr>
@@ -185,6 +189,9 @@ export function CollectionsView({ collections }: CollectionsViewProps) {
                       <td>{row.title}</td>
                       <td className={styles.number}>{row.itemCount}</td>
                       <td>{row.publishedAt === null ? t("status.draft") : t("status.published")}</td>
+                      <td>
+                        <TranslationBadges states={row.translationStates} />
+                      </td>
                       <td>{formatDate(row.updatedAt, DEFAULT_LOCALE)}</td>
                       <td className={styles.actions}>
                         <XStack gap="$2">

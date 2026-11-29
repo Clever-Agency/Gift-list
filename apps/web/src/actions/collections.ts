@@ -15,6 +15,7 @@ import {
   getPublishedEditorialItem,
   listPublishedEditorialCollections,
 } from "@/lib/editorial-store";
+import { requestLocale } from "@/lib/request-locale";
 
 const unauthenticated = {
   ok: false as const,
@@ -26,8 +27,10 @@ const unauthenticated = {
  * Story 10.1 / AD-22 (CLE-143): the app's «Подборки» list. Only a signed-in
  * person reads it, and only published collections come back — the store filters
  * drafts and a future publication in SQL, so a draft never enters the answer.
- * The named `collections` key keeps an empty list a closed object, like the
- * wishlist and the tag catalog.
+ * AD-31 (CLE-157): the titles and descriptions follow the request language
+ * through the shared fallback chain, so a translation added in the admin panel
+ * reaches the app without a client change. The named `collections` key keeps an
+ * empty list a closed object, like the wishlist and the tag catalog.
  */
 export async function listCollections(
   headers: Headers,
@@ -35,7 +38,9 @@ export async function listCollections(
   const session = await auth.api.getSession({ headers });
   if (!session) return unauthenticated;
 
-  const collections = await listPublishedEditorialCollections();
+  const collections = await listPublishedEditorialCollections(
+    requestLocale(headers.get("accept-language")),
+  );
   return { ok: true, data: { collections } };
 }
 
@@ -51,7 +56,10 @@ export async function getCollection(
   const session = await auth.api.getSession({ headers });
   if (!session) return unauthenticated;
 
-  const collection = await getPublishedEditorialCollection(collectionId);
+  const collection = await getPublishedEditorialCollection(
+    collectionId,
+    requestLocale(headers.get("accept-language")),
+  );
   if (collection === null) return notFoundError();
 
   return { ok: true, data: collection };
@@ -71,7 +79,11 @@ export async function getCollectionItem(
   const session = await auth.api.getSession({ headers });
   if (!session) return unauthenticated;
 
-  const item = await getPublishedEditorialItem(collectionId, itemId);
+  const item = await getPublishedEditorialItem(
+    collectionId,
+    itemId,
+    requestLocale(headers.get("accept-language")),
+  );
   if (item === null) return notFoundError();
 
   return { ok: true, data: item };
@@ -99,7 +111,10 @@ export async function addCollectionItemToWishlist(
   const session = await auth.api.getSession({ headers });
   if (!session) return unauthenticated;
 
-  const collection = await getPublishedEditorialCollection(collectionId);
+  const collection = await getPublishedEditorialCollection(
+    collectionId,
+    requestLocale(headers.get("accept-language")),
+  );
   const item = collection?.items.find(function matchesItem(candidate) {
     return candidate.id === itemId;
   });

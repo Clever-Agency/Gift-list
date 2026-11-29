@@ -92,11 +92,25 @@ const item = {
 
 const detail = { ...summary, items: [item] };
 
-const collectionInput = { title: "Для рыбалки", description: "", coverImageUrl: "" };
+const collectionInput = {
+  coverImageUrl: "",
+  translations: [{ locale: "ru", title: "Для рыбалки", description: "" }],
+};
 // Empty optional inputs arrive as `""` and leave the schema as `null`.
-const storedCollectionInput = { title: "Для рыбалки", description: null, coverImageUrl: null };
-const itemInput = { title: "Термос", description: "", linkUrl: "", imageUrl: "" };
-const storedItemInput = { title: "Термос", description: null, linkUrl: null, imageUrl: null };
+const storedCollectionInput = {
+  coverImageUrl: null,
+  translations: [{ locale: "ru", title: "Для рыбалки", description: null }],
+};
+const itemInput = {
+  linkUrl: "",
+  imageUrl: "",
+  translations: [{ locale: "ru", title: "Термос", description: "" }],
+};
+const storedItemInput = {
+  linkUrl: null,
+  imageUrl: null,
+  translations: [{ locale: "ru", title: "Термос", description: null }],
+};
 
 beforeEach(() => {
   requireAdmin.mockReset();
@@ -163,28 +177,39 @@ describe("collections (Story 10.1)", () => {
       data: detail,
     });
     expect(createCollection).toHaveBeenCalledWith(storedCollectionInput);
-    expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/collections");
   });
 
   it("rejects an empty title before the store and names the field", async () => {
-    const result = await createCollectionAction({ title: "  " });
+    const result = await createCollectionAction({
+      translations: [{ locale: "ru", title: "  " }],
+    });
 
     expect(result).toEqual({
       ok: false,
       code: "VALIDATION",
       message: "Invalid input",
-      field: "title",
+      field: "translations",
     });
     expect(createCollection).not.toHaveBeenCalled();
   });
 
   it("rejects a non-http cover URL", async () => {
     const result = await createCollectionAction({
-      title: "Для рыбалки",
+      translations: [{ locale: "ru", title: "Для рыбалки" }],
       coverImageUrl: "ftp://example.com/cover.jpg",
     });
 
     expect(result).toMatchObject({ ok: false, code: "VALIDATION", field: "coverImageUrl" });
+  });
+
+  it("rejects a language the app does not list", async () => {
+    const result = await createCollectionAction({
+      translations: [{ locale: "en", title: "Fishing" }],
+    });
+
+    expect(result).toMatchObject({ ok: false, code: "VALIDATION", field: "translations.0.locale" });
+    expect(createCollection).not.toHaveBeenCalled();
   });
 
   it("edits a collection and answers its stored detail", async () => {
@@ -219,7 +244,7 @@ describe("collections (Story 10.1)", () => {
       ok: true,
       data: { id: "c1" },
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/collections");
   });
 
   it("answers a delete of a gone collection as not found", async () => {
@@ -241,7 +266,7 @@ describe("publication (Story 10.1)", () => {
     publishCollection.mockResolvedValue({ ok: true, data: summary });
 
     await expect(publishCollectionAction("c1")).resolves.toEqual({ ok: true, data: summary });
-    expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/collections");
   });
 
   it("refuses an empty collection with the dedicated reason", async () => {
@@ -252,6 +277,18 @@ describe("publication (Story 10.1)", () => {
       code: "VALIDATION",
       message: "Invalid input",
       reason: "COLLECTION_EMPTY",
+    });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("refuses a collection without the main-language text with the dedicated reason", async () => {
+    publishCollection.mockResolvedValue({ ok: false, reason: "untranslated" });
+
+    await expect(publishCollectionAction("c1")).resolves.toEqual({
+      ok: false,
+      code: "VALIDATION",
+      message: "Invalid input",
+      reason: "COLLECTION_UNTRANSLATED",
     });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
@@ -271,7 +308,7 @@ describe("publication (Story 10.1)", () => {
     const result = await unpublishCollectionAction("c1");
 
     expect(result).toMatchObject({ ok: true, data: { publishedAt: null } });
-    expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/collections");
   });
 
   it("answers an unknown collection on unpublish as not found", async () => {
@@ -297,9 +334,11 @@ describe("ideas and their order (Story 10.1)", () => {
   });
 
   it("rejects an idea with no title", async () => {
-    const result = await createItemAction("c1", { title: "" });
+    const result = await createItemAction("c1", {
+      translations: [{ locale: "ru", title: "" }],
+    });
 
-    expect(result).toMatchObject({ ok: false, code: "VALIDATION", field: "title" });
+    expect(result).toMatchObject({ ok: false, code: "VALIDATION", field: "translations" });
     expect(createItem).not.toHaveBeenCalled();
   });
 

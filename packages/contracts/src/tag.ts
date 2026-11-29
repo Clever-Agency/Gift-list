@@ -141,3 +141,23 @@ export const customTagRejectionSchema = z.strictObject({
 });
 
 export type CustomTagRejection = z.infer<typeof customTagRejectionSchema>;
+
+/**
+ * Deletion of one tag by ADMIN (Story 10.4, D-83). Either a queue text
+ * (`mode: "text"`, keyed by the normalized text the moderator saw) or a catalog
+ * tag (`mode: "catalog"`, keyed by its immutable id). The action is
+ * irreversible: the tag leaves every wish, and a deleted text is refused on
+ * input. A discriminated union keeps the two bodies from mixing.
+ */
+export const tagDeletionSchema = z.discriminatedUnion("mode", [
+  z.strictObject({
+    mode: z.literal("text"),
+    normalizedText: normalizedTextSchema,
+  }),
+  z.strictObject({
+    mode: z.literal("catalog"),
+    tagId: z.string().trim().min(1),
+  }),
+]);
+
+export type TagDeletion = z.infer<typeof tagDeletionSchema>;

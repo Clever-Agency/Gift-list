@@ -66,7 +66,17 @@ const reserveSelect = {
   closedAt: true,
   reservedBy: { select: { id: true, nick: true, name: true } },
   tags: {
-    select: { tagId: true, customText: true, tag: { select: { labels: true, slug: true } } },
+    select: {
+      tagId: true,
+      customText: true,
+      tag: {
+        select: {
+          labels: true,
+          slug: true,
+          translations: { select: { locale: true, label: true } },
+        },
+      },
+    },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   },
   list: { select: { ownerId: true, publicToken: true } },

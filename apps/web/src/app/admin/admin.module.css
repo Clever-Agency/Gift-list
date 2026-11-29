@@ -11,10 +11,10 @@
   left: 8px;
   z-index: 7;
   padding: 6px 12px;
-  border: 2px solid var(--c-ring);
+  border: 2px solid var(--ring);
   border-radius: 6px;
-  background: var(--c-surface);
-  color: var(--c-primary);
+  background: var(--surface);
+  color: var(--primary);
   font-family: var(--font-sans), system-ui, sans-serif;
   font-size: 14px;
   font-weight: 600;
@@ -25,7 +25,7 @@
 
 .skipLink:focus-visible {
   transform: none;
-  outline: 2px solid var(--c-ring);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -74,14 +74,14 @@
   font-family: var(--font-sans), system-ui, sans-serif;
   font-size: 14px;
   line-height: 20px;
-  color: var(--c-foreground);
-  background: var(--c-surface);
+  color: var(--foreground);
+  background: var(--surface);
 }
 
 .table th,
 .table td {
   padding: 12px 16px;
-  border-bottom: 1px solid var(--c-border);
+  border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
 }
@@ -90,7 +90,7 @@
   font-size: 13px;
   font-weight: 600;
   line-height: 18px;
-  color: var(--c-muted-foreground);
+  color: var(--muted-foreground);
   white-space: nowrap;
 }
 
@@ -118,4 +118,55 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
+}
+
+/*
+ * The home of `/admin`: section tiles in a CSS grid (no pixel widths from JS,
+ * `docs/ui-rules.md` п. 15). A tile is a real link; the frame and the focus ring
+ * are drawn here, the text and the icon come from `packages/ui`.
+ */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 168px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tile:hover {
+  border-color: var(--border-strong);
+}
+
+.tile:active {
+  color: inherit;
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.tileIcon {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--primary);
 }

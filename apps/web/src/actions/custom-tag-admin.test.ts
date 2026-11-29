@@ -5,12 +5,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const { requireAdmin, approve, reject, revalidatePath } = vi.hoisted(() => ({
-  requireAdmin: vi.fn(),
-  approve: vi.fn(),
-  reject: vi.fn(),
-  revalidatePath: vi.fn(),
-}));
+const { requireAdmin, approve, reject, deleteText, deleteCatalog, revalidatePath } = vi.hoisted(
+  () => ({
+    requireAdmin: vi.fn(),
+    approve: vi.fn(),
+    reject: vi.fn(),
+    deleteText: vi.fn(),
+    deleteCatalog: vi.fn(),
+    revalidatePath: vi.fn(),
+  }),
+);
 
 vi.mock("next/headers", () => ({
   headers: vi.fn(async function requestHeaders() {
@@ -23,9 +27,11 @@ vi.mock("@/lib/admin", () => ({ requireAdmin }));
 vi.mock("@/lib/custom-tag-store", () => ({
   approveCustomTag: approve,
   rejectCustomTag: reject,
+  deleteCustomTag: deleteText,
+  deleteCatalogTag: deleteCatalog,
 }));
 
-import { approveCustomTagAction, rejectCustomTagAction } from "./custom-tag-admin";
+import { approveCustomTagAction, deleteTagAction, rejectCustomTagAction } from "./custom-tag-admin";
 
 const newTagInput = {
   mode: "new",
@@ -44,6 +50,8 @@ beforeEach(() => {
   requireAdmin.mockReset();
   approve.mockReset();
   reject.mockReset();
+  deleteText.mockReset();
+  deleteCatalog.mockReset();
   revalidatePath.mockReset();
   requireAdmin.mockResolvedValue({ ok: false });
 });
@@ -52,6 +60,8 @@ beforeEach(() => {
 const ACTIONS: ReadonlyArray<{ name: string; call: () => Promise<{ ok: boolean; code?: string }> }> = [
   { name: "approve", call: () => approveCustomTagAction(newTagInput) },
   { name: "reject", call: () => rejectCustomTagAction({ normalizedText: "айфон" }) },
+  { name: "deleteText", call: () => deleteTagAction({ mode: "text", normalizedText: "айфон" }) },
+  { name: "deleteCatalog", call: () => deleteTagAction({ mode: "catalog", tagId: "t1" }) },
 ];
 
 describe("the role gate of every action (AD-22)", () => {
@@ -222,5 +232,69 @@ describe("rejection (Story 10.2)", () => {
       reason: "CUSTOM_TAG_DECIDED",
     });
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("deletion (Story 10.4, D-83)", () => {
+  beforeEach(() => {
+    requireAdmin.mockResolvedValue({ ok: true, userId: "admin1" });
+  });
+
+  it("deletes a queue text and refreshes the screen", async () => {
+    deleteText.mockResolvedValue({ ok: true, removedTags: 3 });
+
+    await expect(
+      deleteTagAction({ mode: "text", normalizedText: "  АЙФОН " }),
+    ).resolves.toEqual({
+      ok: true,
+      data: { mode: "text", normalizedText: "айфон" },
+    });
+    expect(deleteText).toHaveBeenCalledWith("айфон");
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/tags");
+  });
+
+  it("deletes a catalog tag and refreshes the screen", async () => {
+    deleteCatalog.mockResolvedValue({ ok: true, removedTags: 2 });
+
+    await expect(
+      deleteTagAction({ mode: "catalog", tagId: "  t1  " }),
+    ).resolves.toEqual({
+      ok: true,
+      data: { mode: "catalog", tagId: "t1" },
+    });
+    expect(deleteCatalog).toHaveBeenCalledWith("t1");
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/tags");
+  });
+
+  it("answers a decision that already exists as a conflict", async () => {
+    deleteText.mockResolvedValue({ ok: false, reason: "ALREADY_DECIDED" });
+
+    await expect(
+      deleteTagAction({ mode: "text", normalizedText: "айфон" }),
+    ).resolves.toMatchObject({
+      ok: false,
+      code: "CONFLICT",
+      reason: "CUSTOM_TAG_DECIDED",
+    });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("answers a vanished catalog tag with the dedicated reason", async () => {
+    deleteCatalog.mockResolvedValue({ ok: false, reason: "TAG_MISSING" });
+
+    await expect(deleteTagAction({ mode: "catalog", tagId: "t9" })).resolves.toEqual({
+      ok: false,
+      code: "VALIDATION",
+      message: "Invalid input",
+      reason: "CATALOG_TAG_MISSING",
+      field: "tagId",
+    });
+  });
+
+  it("refuses an empty body before the store", async () => {
+    const result = await deleteTagAction({ mode: "text", normalizedText: "   " });
+
+    expect(result).toMatchObject({ ok: false, code: "VALIDATION", field: "normalizedText" });
+    expect(deleteText).not.toHaveBeenCalled();
   });
 });

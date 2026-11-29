@@ -36,7 +36,12 @@ export async function getTagCatalog(headers: Headers): Promise<ActionResult<TagC
   const locale = negotiateLocale(preferredFromAcceptLanguage(headers.get("accept-language")));
 
   const rows: TagCatalogRow[] = await prisma.tag.findMany({
-    select: { id: true, slug: true, labels: true },
+    select: {
+      id: true,
+      slug: true,
+      labels: true,
+      translations: { select: { locale: true, label: true } },
+    },
   });
 
   const tags = rows

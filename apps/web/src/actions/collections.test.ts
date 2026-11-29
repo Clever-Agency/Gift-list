@@ -103,7 +103,7 @@ describe("GET /api/v1/collections — listCollections", () => {
       ok: true,
       data: { collections: [summary] },
     });
-    expect(listPublishedEditorialCollections).toHaveBeenCalledWith();
+    expect(listPublishedEditorialCollections).toHaveBeenCalledWith("ru");
     expect(getSession).toHaveBeenCalledWith({ headers });
   });
 
@@ -130,7 +130,7 @@ describe("GET /api/v1/collections — listCollections", () => {
 describe("GET /api/v1/collections/[id] — getCollection", () => {
   it("answers one published collection with its ideas", async () => {
     await expect(getCollection(headers, "c1")).resolves.toEqual({ ok: true, data: detail });
-    expect(getPublishedEditorialCollection).toHaveBeenCalledWith("c1");
+    expect(getPublishedEditorialCollection).toHaveBeenCalledWith("c1", "ru");
   });
 
   it("masks a draft, a future publication and an unknown id as NOT_FOUND", async () => {
@@ -160,7 +160,7 @@ describe("GET /api/v1/collections/[id]/items/[itemId] — getCollectionItem", ()
       ok: true,
       data: itemDetail,
     });
-    expect(getPublishedEditorialItem).toHaveBeenCalledWith("c1", "i1");
+    expect(getPublishedEditorialItem).toHaveBeenCalledWith("c1", "i1", "ru");
   });
 
   it("masks a draft, a foreign idea and an unknown pair as NOT_FOUND", async () => {
@@ -195,7 +195,7 @@ describe("POST /api/v1/collections/[id]/items/[itemId]/add — addCollectionItem
       data: card,
     });
 
-    expect(getPublishedEditorialCollection).toHaveBeenCalledWith("c1");
+    expect(getPublishedEditorialCollection).toHaveBeenCalledWith("c1", "ru");
     expect(createGift).toHaveBeenCalledWith(headers, {
       title: "Термос",
       description: "Держит тепло сутки",

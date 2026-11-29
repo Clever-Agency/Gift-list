@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   DEFAULT_LOCALE,
+  SUPPORTED_LOCALES,
   type CustomTagApproval,
   type CustomTagQueueItem,
   type TagCatalogItem,
@@ -23,7 +24,13 @@ import {
  * client.
  */
 export type CustomTagDecisionRow = {
-  readonly decision: "APPROVED" | "REJECTED";
+  /**
+   * CLE-157/D-83: DELETED marks a text the ADMIN removed from every wish. It
+   * behaves like REJECTED on the write path (never linked to a catalog tag) and
+   * is refused on input by the tag store; the type stays narrow so no reader
+   * has to remember the moderation states.
+   */
+  readonly decision: "APPROVED" | "REJECTED" | "DELETED";
   readonly tagId: string | null;
 };
 
@@ -107,7 +114,12 @@ export async function listCustomTagQueue(): Promise<CustomTagQueueItem[]> {
  */
 export async function listTagCatalogForAdmin(): Promise<TagCatalogItem[]> {
   const rows: TagCatalogRow[] = await prisma.tag.findMany({
-    select: { id: true, slug: true, labels: true },
+    select: {
+      id: true,
+      slug: true,
+      labels: true,
+      translations: { select: { locale: true, label: true } },
+    },
   });
 
   return rows
@@ -180,7 +192,18 @@ export async function approveCustomTag(
         if (clash !== null) return { ok: false as const, reason: "SLUG_TAKEN" as const };
 
         const created = await tx.tag.create({
-          data: { slug: input.slug, labels: input.labels },
+          data: {
+            slug: input.slug,
+            // AD-27: every supported language gets its `TagTranslation` row. The
+            // JSON column stays until the contract migration, so the old reader
+            // and the expand migration see the same labels.
+            labels: input.labels,
+            translations: {
+              create: SUPPORTED_LOCALES.map(function toTranslation(locale) {
+                return { locale, label: input.labels[locale] };
+              }),
+            },
+          },
           select: { id: true },
         });
         tagId = created.id;
@@ -263,6 +286,106 @@ export async function rejectCustomTag(normalizedText: string): Promise<RejectCus
     return { ok: true };
   } catch (error) {
     if (isUniqueViolation(error)) return { ok: false, reason: "ALREADY_DECIDED" };
+    throw error;
+  }
+}
+
+/** Deletion outcomes a server action turns into the AD-12 envelope. */
+export type DeleteCustomTagOutcome =
+  | { readonly ok: true; readonly removedTags: number }
+  | { readonly ok: false; readonly reason: "ALREADY_DECIDED" | "EMPTY_TEXT" };
+
+/**
+ * Story 10.4 / D-83: delete one custom tag text from every wish. One transaction:
+ * the decision row (`DELETED`) and the `GiftTag` rows of every matching spelling,
+ * including rows of `SECRET` wishes — the admin never sees those wishes, but the
+ * text must leave them too. Nothing is notified, and no other gift field is
+ * touched: only the tag rows go.
+ *
+ * A text that already has any decision is refused: the queue hides decided
+ * lines, so this is a stale screen. An approved text is removed by deleting its
+ * catalog tag, not here.
+ */
+export async function deleteCustomTag(normalizedText: string): Promise<DeleteCustomTagOutcome> {
+  const key = normalizeCustomTagText(normalizedText);
+  if (key === "") return { ok: false, reason: "EMPTY_TEXT" };
+
+  try {
+    return await prisma.$transaction(async function removeText(tx) {
+      const decided = await tx.customTagModeration.findUnique({
+        where: { normalizedText: key },
+        select: { id: true },
+      });
+      if (decided !== null) return { ok: false as const, reason: "ALREADY_DECIDED" as const };
+
+      // Prisma cannot compare a value computed in JS, so the rows are read and
+      // filtered in the domain, exactly like the queue groups them.
+      const rows = await tx.giftTag.findMany({
+        where: { tagId: null, customText: { not: null } },
+        select: { id: true, customText: true },
+      });
+      const ids = rows
+        .filter(function sameText(row) {
+          return row.customText !== null && normalizeCustomTagText(row.customText) === key;
+        })
+        .map(function idOf(row) {
+          return row.id;
+        });
+
+      if (ids.length > 0) {
+        await tx.giftTag.deleteMany({ where: { id: { in: ids } } });
+      }
+      await tx.customTagModeration.create({
+        data: { normalizedText: key, decision: "DELETED" },
+      });
+
+      return { ok: true as const, removedTags: ids.length };
+    });
+  } catch (error) {
+    // A concurrent decision on the same text won the unique index.
+    if (isUniqueViolation(error)) return { ok: false, reason: "ALREADY_DECIDED" };
+    throw error;
+  }
+}
+
+/** Catalog deletion outcomes; a missing id is a stale screen, not a crash. */
+export type DeleteCatalogTagOutcome =
+  | { readonly ok: true; readonly removedTags: number }
+  | { readonly ok: false; readonly reason: "TAG_MISSING" };
+
+/**
+ * Story 10.4 / D-83: delete one catalog tag. One transaction: every `GiftTag`
+ * row of that tag (fixed ones and approved custom texts alike), the moderation
+ * decisions that approved a text into it, then the tag itself (translations
+ * cascade). Decisions become `DELETED` with no tag id, so a text that was
+ * approved into the removed tag cannot silently return as a fresh custom tag;
+ * the decision rows stay as the audit line. Owners are not notified.
+ */
+export async function deleteCatalogTag(tagId: string): Promise<DeleteCatalogTagOutcome> {
+  try {
+    return await prisma.$transaction(async function removeTag(tx) {
+      const tag = await tx.tag.findUnique({ where: { id: tagId }, select: { id: true } });
+      if (tag === null) return { ok: false as const, reason: "TAG_MISSING" as const };
+
+      // `GiftTag.tag` is Restrict and `CustomTagModeration.tag` is Restrict:
+      // both references go before the catalog row itself.
+      const { count } = await tx.giftTag.deleteMany({ where: { tagId } });
+      await tx.customTagModeration.updateMany({
+        where: { tagId },
+        data: { decision: "DELETED", tagId: null },
+      });
+      await tx.tag.delete({ where: { id: tagId } });
+
+      return { ok: true as const, removedTags: count };
+    });
+  } catch (error) {
+    // Another delete removed the row between the read and the write.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return { ok: false, reason: "TAG_MISSING" };
+    }
     throw error;
   }
 }

@@ -48,6 +48,26 @@ describe("toGiftTag", () => {
     ).toEqual({ catalogId: "tag_dream", label: "мечта" });
   });
 
+  it("reads the translation row before the legacy labels", () => {
+    expect(
+      toGiftTag(
+        {
+          tagId: "tag_dream",
+          customText: null,
+          tag: {
+            slug: "dream",
+            labels: { ru: "мечта" },
+            translations: [
+              { locale: "ru", label: "желание" },
+              { locale: "en", label: "wish" },
+            ],
+          },
+        },
+        "ru",
+      ),
+    ).toEqual({ catalogId: "tag_dream", label: "желание" });
+  });
+
   it("drops a row without a usable label", () => {
     expect(toGiftTag({ tagId: "tag_x", customText: null, tag: { slug: "x", labels: {} } }, "ru")).toBeNull();
     expect(toGiftTag({ tagId: "tag_x", customText: null, tag: null }, "ru")).toBeNull();

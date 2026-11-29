@@ -71,7 +71,13 @@ const giftSelect = {
     select: {
       tagId: true,
       customText: true,
-      tag: { select: { labels: true, slug: true } },
+      tag: {
+        select: {
+          labels: true,
+          slug: true,
+          translations: { select: { locale: true, label: true } },
+        },
+      },
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   },

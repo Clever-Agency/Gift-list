@@ -1,3 +1,5 @@
+"use client";
+
 import { createTranslator } from "next-intl";
 import { DEFAULT_LOCALE } from "@gift-list/contracts";
 import { getWebMessages } from "@gift-list/contracts/web-messages";

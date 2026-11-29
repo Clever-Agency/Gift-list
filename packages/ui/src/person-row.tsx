@@ -101,6 +101,13 @@ export type PersonRowProps = {
    */
   chip?: ReactNode;
   /**
+   * The visible state action of the row — one slot, e.g. the answer pair
+   * «Принять» / «Отклонить» of an incoming request (`DESIGN.md` → PersonRow). It is
+   * a sibling of the profile link, never its child, so a press on the action cannot
+   * open the profile. All the other actions belong to the ⋮ menu.
+   */
+  action?: ReactNode;
+  /**
    * The row's own controls, e.g. the ⋮ menu. They are siblings of the profile
    * link, never its children, so a press on a control cannot open the profile.
    */
@@ -130,10 +137,13 @@ export type PersonRowProps = {
  */
 export const PersonRow = forwardRef<ComponentRef<typeof LinkRow>, PersonRowProps>(
   function PersonRow(
-    { displayName, nick, photoUrl, variant = "card", chip, actions, pressLabel, href, onPress, testID },
+    { displayName, nick, photoUrl, variant = "card", chip, action, actions, pressLabel, href, onPress, testID },
     ref,
   ) {
     const transition = useHoverTransition();
+    // A row with a state action or a menu gives the link the rest of the width and
+    // keeps both controls on the right; without them the row itself is full width.
+    const hasAside = action !== undefined || actions !== undefined;
     const content = (
       <XStack alignItems="center" gap="$2" flex={1}>
         <Avatar name={displayName} photoUrl={photoUrl} size="md" decorative testID={testID ? `${testID}-avatar` : undefined} />
@@ -156,8 +166,9 @@ export const PersonRow = forwardRef<ComponentRef<typeof LinkRow>, PersonRowProps
             ref={ref}
             testID={testID}
             variant={variant}
-            flex={actions ? 1 : undefined}
-            width={actions ? undefined : "100%"}
+            flex={hasAside ? 1 : undefined}
+            width={hasAside ? undefined : "100%"}
+            minWidth={0}
           >
             {content}
           </PlainRow>
@@ -179,20 +190,22 @@ export const PersonRow = forwardRef<ComponentRef<typeof LinkRow>, PersonRowProps
           transition={transition}
           testID={testID}
           variant={variant}
-          flex={actions ? 1 : undefined}
-          width={actions ? undefined : "100%"}
+          flex={hasAside ? 1 : undefined}
+          width={hasAside ? undefined : "100%"}
+          minWidth={0}
         >
           {content}
         </LinkRow>
       );
     }
 
-    if (actions === undefined) return renderCard();
+    if (!hasAside) return renderCard();
 
     return (
-      <XStack width="100%" alignItems="center" flexWrap="wrap" gap="$2">
+      <XStack width="100%" alignItems="center" flexWrap="nowrap" gap="$2">
         {renderCard()}
-        {actions}
+        {action === undefined ? null : <View flexShrink={0}>{action}</View>}
+        {actions === undefined ? null : <View flexShrink={0}>{actions}</View>}
       </XStack>
     );
   },

@@ -102,6 +102,65 @@ describe("PersonRow", () => {
     );
   });
 
+  it("кнопка-состояние и ⋮ — рядом со ссылкой, действие идёт первым", async () => {
+    const { container, render } = mounted();
+    await render(
+      <PersonRow
+        displayName="Глеб"
+        nick="gleb"
+        pressLabel="Открыть профиль: Глеб, @gleb, Зовёт в друзья"
+        href="/u/gleb"
+        chip={<span>Зовёт в друзья</span>}
+        action={<button type="button">Принять</button>}
+        actions={<button type="button">⋮</button>}
+      />,
+    );
+
+    const link = container.querySelector("a") as HTMLAnchorElement;
+    // The state action and the menu are siblings of the link: a press on either
+    // cannot open the profile.
+    expect(container.querySelectorAll("a button")).toHaveLength(0);
+    expect(link.nextElementSibling?.textContent).toBe("Принять");
+    expect(link.nextElementSibling?.nextElementSibling?.textContent).toBe("⋮");
+  });
+
+  it("действие и ⋮ не переносятся на новую строку, даже когда имени тесно", async () => {
+    const { container, render } = mounted();
+    await render(
+      <PersonRow
+        displayName="Александра-Екатерина Преображенская"
+        nick="alexandra_ekaterina"
+        href="/u/alexandra_ekaterina"
+        pressLabel="Открыть профиль @alexandra_ekaterina"
+        action={<button type="button">Принять</button>}
+        actions={<button type="button">⋮</button>}
+      />,
+    );
+
+    const row = container.querySelector("a")?.parentElement as HTMLElement;
+    expect(row).toBeInstanceOf(HTMLElement);
+    // The row is a single line: the link shrinks, the controls stay on the right.
+    expect(declarationsFor(row, "flex-wrap").map((one) => one.value)).not.toContain("wrap");
+  });
+
+  it("без href кнопка-состояние и ⋮ тоже стоят рядом с простой строкой", async () => {
+    const { container, render } = mounted();
+    await render(
+      <PersonRow
+        displayName="Глеб"
+        nick="gleb"
+        action={<button type="button">Принять</button>}
+        actions={<button type="button">⋮</button>}
+      />,
+    );
+
+    expect(container.querySelectorAll("a")).toHaveLength(0);
+    expect(Array.from(container.querySelectorAll("button")).map((one) => one.textContent)).toEqual([
+      "Принять",
+      "⋮",
+    ]);
+  });
+
   it("без actions ведёт себя как раньше: одна ссылка и никаких кнопок", async () => {
     const { container, render } = mounted();
     await render(

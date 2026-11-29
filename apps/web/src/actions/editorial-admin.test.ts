@@ -163,7 +163,7 @@ describe("collections (Story 10.1)", () => {
       data: detail,
     });
     expect(createCollection).toHaveBeenCalledWith(storedCollectionInput);
-    expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/collections");
   });
 
   it("rejects an empty title before the store and names the field", async () => {
@@ -219,7 +219,7 @@ describe("collections (Story 10.1)", () => {
       ok: true,
       data: { id: "c1" },
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/collections");
   });
 
   it("answers a delete of a gone collection as not found", async () => {
@@ -241,7 +241,7 @@ describe("publication (Story 10.1)", () => {
     publishCollection.mockResolvedValue({ ok: true, data: summary });
 
     await expect(publishCollectionAction("c1")).resolves.toEqual({ ok: true, data: summary });
-    expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/collections");
   });
 
   it("refuses an empty collection with the dedicated reason", async () => {
@@ -271,7 +271,7 @@ describe("publication (Story 10.1)", () => {
     const result = await unpublishCollectionAction("c1");
 
     expect(result).toMatchObject({ ok: true, data: { publishedAt: null } });
-    expect(revalidatePath).toHaveBeenCalledWith("/admin");
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/collections");
   });
 
   it("answers an unknown collection on unpublish as not found", async () => {

@@ -28,6 +28,7 @@ export type AdminShellProps = {
  */
 export function AdminShell({ brand, children }: AdminShellProps) {
   const pathname = usePathname();
+  const onCollections = pathname.startsWith("/admin/collections");
   const onTags = pathname.startsWith("/admin/tags");
 
   const links = (
@@ -36,8 +37,8 @@ export function AdminShell({ brand, children }: AdminShellProps) {
         variant="side"
         label={t("nav.collections")}
         icon={<Heart size={20} />}
-        href="/admin"
-        selected={!onTags}
+        href="/admin/collections"
+        selected={onCollections}
       />
       <NavItem
         variant="side"

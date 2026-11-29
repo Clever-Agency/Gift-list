@@ -27,7 +27,8 @@ import {
 } from "@/lib/editorial-store";
 
 /**
- * Story 10.1 / AD-22: the server actions of `/admin`. Every action checks the
+ * Story 10.1 / AD-22: the server actions of `/admin/collections`. Every action
+ * checks the
  * ADMIN role itself through {@link requireAdmin} — the page gate protects the
  * screen only, while an action can be called by a direct POST (Next docs,
  * «Server Functions are reachable via direct POST requests»). A refusal is the
@@ -81,7 +82,7 @@ export async function createCollectionAction(
   if (!parsed.success) return invalid(firstIssueField(parsed.error));
 
   const data = await createEditorialCollection(parsed.data);
-  revalidatePath("/admin");
+  revalidatePath("/admin/collections");
   return { ok: true, data };
 }
 
@@ -96,7 +97,7 @@ export async function updateCollectionAction(
 
   const data = await updateEditorialCollection(id, parsed.data);
   if (data === null) return refused;
-  revalidatePath("/admin");
+  revalidatePath("/admin/collections");
   return { ok: true, data };
 }
 
@@ -107,7 +108,7 @@ export async function deleteCollectionAction(
 
   const removed = await deleteEditorialCollection(id);
   if (!removed) return refused;
-  revalidatePath("/admin");
+  revalidatePath("/admin/collections");
   return { ok: true, data: { id } };
 }
 
@@ -120,7 +121,7 @@ export async function publishCollectionAction(
   if (!result.ok) {
     return result.reason === "empty" ? invalid(undefined, "COLLECTION_EMPTY") : refused;
   }
-  revalidatePath("/admin");
+  revalidatePath("/admin/collections");
   return { ok: true, data: result.data };
 }
 
@@ -131,7 +132,7 @@ export async function unpublishCollectionAction(
 
   const data = await unpublishEditorialCollection(id);
   if (data === null) return refused;
-  revalidatePath("/admin");
+  revalidatePath("/admin/collections");
   return { ok: true, data };
 }
 
@@ -146,7 +147,7 @@ export async function createItemAction(
 
   const data = await createEditorialItem(collectionId, parsed.data);
   if (data === null) return refused;
-  revalidatePath("/admin");
+  revalidatePath("/admin/collections");
   return { ok: true, data };
 }
 
@@ -162,7 +163,7 @@ export async function updateItemAction(
 
   const data = await updateEditorialItem(collectionId, itemId, parsed.data);
   if (data === null) return refused;
-  revalidatePath("/admin");
+  revalidatePath("/admin/collections");
   return { ok: true, data };
 }
 
@@ -177,7 +178,7 @@ export async function deleteItemAction(
 
   const data = await getEditorialCollectionForAdmin(collectionId);
   if (data === null) return refused;
-  revalidatePath("/admin");
+  revalidatePath("/admin/collections");
   return { ok: true, data };
 }
 
@@ -194,6 +195,6 @@ export async function reorderItemsAction(
   if (!result.ok) {
     return result.reason === "order" ? invalid("itemIds") : refused;
   }
-  revalidatePath("/admin");
+  revalidatePath("/admin/collections");
   return { ok: true, data: result.data };
 }

@@ -1,13 +1,13 @@
-// CLE-143 (Story 10.1, AD-22): the `/admin` shell. The gate runs in the layout,
-// so a USER cannot reach any admin screen; an ADMIN gets the side menu with the
-// two sections and the only link to the not-yet-built `/admin/tags`.
+// CLE-143 / CLE-157 (Story 10.1, Story 10.3, AD-22): the `/admin` shell. The gate
+// runs in the layout, so a USER cannot reach any admin screen; an ADMIN gets the
+// side menu with the two sections, each on its own address.
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createGiftListConfig, GiftListProvider, Text } from "@gift-list/ui";
 
 const { notFound, usePathname, requireAdmin, getBrandName } = vi.hoisted(() => ({
   notFound: vi.fn(),
-  usePathname: vi.fn(() => "/admin"),
+  usePathname: vi.fn(() => "/admin/collections"),
   requireAdmin: vi.fn(),
   getBrandName: vi.fn(() => "WishMoon"),
 }));
@@ -31,7 +31,7 @@ async function renderLayout(): Promise<string> {
 beforeEach(() => {
   notFound.mockReset();
   requireAdmin.mockReset();
-  usePathname.mockReturnValue("/admin");
+  usePathname.mockReturnValue("/admin/collections");
   requireAdmin.mockResolvedValue({ ok: false });
   notFound.mockImplementation(() => {
     throw new Error("NEXT_HTTP_ERROR_FALLBACK;404");
@@ -53,12 +53,22 @@ describe("app/admin/layout.tsx", () => {
     expect(html).toContain("Разделы админки");
     expect(html).toContain("Подборки");
     expect(html).toContain("Теги");
-    expect(html).toContain('href="/admin"');
+    expect(html).toContain('href="/admin/collections"');
     expect(html).toContain('href="/admin/tags"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain("Перейти к содержимому");
     expect(html).toContain('id="admin-main"');
     expect(html).toContain("Содержимое");
+  });
+
+  it("не помечает активным раздел на главной админки", async () => {
+    requireAdmin.mockResolvedValue({ ok: true, userId: "admin1" });
+    usePathname.mockReturnValue("/admin");
+
+    const html = await renderLayout();
+
+    expect(html).not.toContain('aria-current="page"');
+    expect(html).toContain('href="/admin/collections"');
   });
 
   /**

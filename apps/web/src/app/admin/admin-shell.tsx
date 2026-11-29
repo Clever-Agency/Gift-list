@@ -50,7 +50,7 @@ export function AdminShell({ brand, children }: AdminShellProps) {
   );
 
   return (
-    <Screen minHeight="100vh">
+    <Screen minHeight="100vh" starfield={false}>
       <a className={styles.skipLink} href="#admin-main">
         {messages.web.skipToContent}
       </a>

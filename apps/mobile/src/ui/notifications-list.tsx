@@ -1,6 +1,6 @@
 import type { NotificationAction, NotificationItem } from "@gift-list/contracts";
 import { notificationChangedFields, notificationDetails, notificationText } from "@gift-list/contracts";
-import { Bell, Button, CalendarCheck, EmptyState, NotificationRow, restoreFocus, Text, Users, YStack } from "@gift-list/ui";
+import { Bell, Button, CalendarCheck, EmptyState, NotificationRow, restoreFocus, Text, YStack } from "@gift-list/ui";
 import { useRef, type ComponentRef } from "react";
 import { useLocale, useTranslations } from "use-intl";
 
@@ -44,8 +44,12 @@ export function NotificationsList({ items, selectedId, busyId, onOpen, onAction 
         }
         const time = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" })
           .format(new Date(item.createdAt));
-        const icon = event.kind.startsWith("FRIEND_")
-          ? <Users size={20} />
+        // CLE-155 (D-79): the notice about a person shows the person, not a
+        // section glyph — the avatar with the initials of `personName`. Wishes and
+        // reservations keep their glyph.
+        const personName = "personName" in event ? event.personName : undefined;
+        const icon = personName !== undefined
+          ? undefined
           : "titleSnapshot" in event ? <CalendarCheck size={20} /> : <Bell size={20} />;
         const stale = request && !actionable ? t("stale") : null;
         const fields = notificationChangedFields(event, locale);
@@ -60,7 +64,8 @@ export function NotificationsList({ items, selectedId, busyId, onOpen, onAction 
 
         return (
           <NotificationRow key={item.id} message={notificationText(event, locale)} time={time}
-            icon={icon} unread={!item.readAt} newLabel={t("new")} selected={item.id === selectedId}
+            personName={personName} icon={icon} unread={!item.readAt} newLabel={t("new")} selected={item.id === selectedId}
+            testID={`notification-${item.id}`}
             subtitle={subtitle || undefined} onPress={!item.readAt || item.href ? open : undefined}
             actions={actions.length ? actions.map(function renderAction(action) {
               return <NotificationActionButton key={action === "clearBought" ? "bought" : action} label={t(action)} disabled={busyId !== undefined}

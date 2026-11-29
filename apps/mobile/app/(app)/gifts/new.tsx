@@ -318,7 +318,7 @@ export default function NewGiftScreen() {
   }
 
   return (
-    <Screen>
+    <Screen starfieldIntensity="subtle">
       <SafeArea>
         <Stack.Screen options={{ title: giftForm("pageTitle.create", { brand }) }} />
         {/* A form reads best narrow: `DESIGN.md` → Layout → max-form. The gutter is

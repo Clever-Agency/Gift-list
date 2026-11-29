@@ -148,3 +148,4 @@ export { focusField, focusInLayer, restoreFocus, type FocusTarget } from "./focu
 export { pressOnKeyDown } from "./press";
 export { Bell } from "./icons";
 export { NotificationRow, type NotificationRowProps } from "./notification-row";
+export { StarfieldBackground, type StarfieldBackgroundProps } from "./starfield/starfield-background";

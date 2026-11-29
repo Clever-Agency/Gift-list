@@ -16,13 +16,15 @@ type NotificationRowCatalogProps = NotificationRowProps & { withActions: boolean
 
 const BELL = <Bell size={20} />;
 
+const FRIEND_INVITE = "Анна Ковалёва хочет добавить вас в друзья";
+
 /** The ready-made action of the «есть действие» handle: a reservation notice. */
 const WAITING_ACTION = <Button variant="secondary" label="Подарил" busy />;
 
 /**
- * One row of the notifications list: the unread dot, the section glyph, the
- * message, the subtitle, the time and the optional actions. The sandbox turns the
- * props and keeps the slots behind handles.
+ * One row of the notifications list: the read envelope, the person's avatar or the
+ * section glyph, the message, the subtitle, the time and the optional actions.
+ * The sandbox turns the props and keeps the slots behind handles.
  */
 const meta = {
   title: "UI/NotificationRow",
@@ -32,11 +34,13 @@ const meta = {
     docs: {
       description: {
         component: `
-One row of the notifications list (\`EXPERIENCE.md\` → Notifications): the unread dot, the section glyph, a three-line message, an optional subtitle, the time and the optional actions. The unread row takes the \`body-strong\` weight, so the state is not colour alone.
+One row of the notifications list (\`EXPERIENCE.md\` → Notifications): the read envelope, the person's avatar or the section glyph, a three-line message, an optional subtitle, the time and the optional actions. The unread row takes the \`body-strong\` weight, so the state is not colour alone.
 
 What is not a prop:
 
-- The glyph is a slot: the screen passes its own icon, and the row hides it from screen readers (\`aria-hidden\`) because the message already says what happened.
+- The read state is an envelope that never presses: closed \`Mail\` in \`primary\` while unread, open \`MailOpen\` in \`muted-foreground\` once read. It is decorative (\`aria-hidden\`) and has no handler or button look; the word «Новое» in the accessible name carries the state (\`docs/ui-rules.md\` п. 17). There is no colour dot.
+- The leading slot is either a person or a glyph. A notice about a person (\`FRIEND_*\`, \`DATE_FRIEND\`, \`DATE_CUSTOM\`) passes \`personName\`: the row then shows the \`Avatar\` with the initials of the name — not of the nick — and a contrast ring. The avatar is decorative (\`aria-hidden\`), because the message already names the person.
+- Without \`personName\` the row shows the section \`icon\` the screen passes, and hides it from screen readers (\`aria-hidden\`) because the message already says what happened.
 - The actions are a slot too — a row that waits for the person gets a button under the copy. The «есть действие» handle stands a ready-made one in.
 - Without \`onPress\` the copy is a plain group with a composed accessible name; with it the copy becomes one button (\`role="button"\`) of at least 44 px.
 - \`selected\` only paints the \`muted\` background of the row picked in a two-pane list.
@@ -64,7 +68,7 @@ What is not a prop:
     }),
     unread: propDoc({
       description:
-        "An unread row: the `primary` dot and the `body-strong` message. The dot is decorative — the weight and the accessible name carry the state.",
+        "An unread row: the closed `primary` envelope and the `body-strong` message. The envelope is decorative — the weight and the accessible name («Новое») carry the state.",
       type: "boolean",
       required: true,
       defaultValue: "false",
@@ -76,11 +80,16 @@ What is not a prop:
       required: true,
       control: "text",
     }),
+    personName: propDoc({
+      description:
+        "Имя человека, о котором уведомление (`personName`): слева появляется аватар с инициалами имени и контрастной обводкой вместо значка раздела. Пусто — виден значок `icon`.",
+      type: "string",
+      control: "text",
+    }),
     icon: propDoc({
       description:
-        "The section glyph, drawn by the app and decorative (`aria-hidden`). The catalog shows a ready-made bell.",
+        "The section glyph, drawn by the app and decorative (`aria-hidden`). Ignored while `personName` is set. The catalog shows a ready-made bell.",
       type: "ReactNode",
-      required: true,
       control: false,
     }),
     actions: propDoc({
@@ -147,12 +156,28 @@ function NotificationRowPreview({
 
 NotificationRowPreview.displayName = "NotificationRowPreview";
 
-/**
- * The sandbox: write the message, the subtitle and the time, flip `unread` and
- * «есть действие». The glyph stays a ready-made bell, as the screen passes its own.
- */
+/** The sandbox: write the message, the subtitle and the time, flip `unread` and
+ * «есть действие». `unread` picks the closed `primary` envelope, an empty
+ * `personName` keeps the ready-made bell and a name turns the leading slot into
+ * the avatar of that person. */
 export const Playground: Story = {
   render: function PlaygroundStory(args) {
+    return <NotificationRowPreview {...args} />;
+  },
+};
+
+/**
+ * A notice about a person: the avatar with the initials of the name, not an icon
+ * of the «люди» kind. The same row serves a friend request, a birthday reminder
+ * and a personal date.
+ */
+export const FriendRequest: Story = {
+  args: {
+    message: FRIEND_INVITE,
+    personName: "Анна Ковалёва",
+    time: "Сегодня, 09:15",
+  },
+  render: function FriendRequestBody(args) {
     return <NotificationRowPreview {...args} />;
   },
 };
@@ -173,7 +198,7 @@ export const UnreadLongCyrillic: Story = {
   },
 };
 
-/** A read row with a subtitle and a later time. */
+/** A read row: the open `MailOpen` envelope, a subtitle and a later time. */
 export const ReadStale: Story = {
   tags: ["!dev"],
   args: { unread: false, subtitle: "Даритель уже ответил", time: "Вчера, 18:02" },
@@ -190,3 +215,62 @@ export const Selected: Story = {
     return <NotificationRowPreview {...args} />;
   },
 };
+
+/** A long two-word Cyrillic name: the initials take the first letter of each word. */
+export const LongCyrillicName: Story = {
+  tags: ["!dev"],
+  args: {
+    message: "Александра Константинопольская приняла запрос в друзья",
+    personName: "Александра Константинопольская",
+    unread: false,
+    subtitle: "Теперь вы друзья",
+    time: "Вчера, 21:40",
+  },
+  render: function LongCyrillicNameStory(args) {
+    return <NotificationRowPreview {...args} />;
+  },
+};
+
+/** A name without letters — an emoji: the user glyph instead of an empty plate. */
+export const NameWithoutLetters: Story = {
+  tags: ["!dev"],
+  args: {
+    message: "😀 хочет добавить вас в друзья",
+    personName: "😀",
+    time: "Позавчера, 12:05",
+  },
+  render: function NameWithoutLettersStory(args) {
+    return <NotificationRowPreview {...args} />;
+  },
+};
+
+/** A one-word name: the initials are its single letter, not an empty plate. */
+export const SingleWordName: Story = {
+  tags: ["!dev"],
+  args: {
+    message: "Аня приняла запрос в друзья",
+    personName: "Аня",
+    time: "Сегодня, 08:40",
+  },
+  render: function SingleWordNameStory(args) {
+    return <NotificationRowPreview {...args} />;
+  },
+};
+
+/**
+ * A birthday reminder about a Friend: the avatar of the person, the day in the
+ * message and the count of open wishes in the subtitle (Story 7.3).
+ */
+export const BirthdayReminder: Story = {
+  tags: ["!dev"],
+  args: {
+    message: "У Ани день рождения 14 марта",
+    personName: "Аня",
+    subtitle: "Открытых желаний: 4",
+    time: "Вчера, 10:00",
+  },
+  render: function BirthdayReminderStory(args) {
+    return <NotificationRowPreview {...args} />;
+  },
+};
+

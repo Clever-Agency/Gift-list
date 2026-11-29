@@ -168,7 +168,13 @@ export const BASE_GZIP_BYTES = 487_792;
 // с 251 109 до 254 541 (превышение 2 637 байт). Новых зависимостей нет: package.json
 // и package-lock.json не менялись. Замер — сборка ветки feature/cle-151-collection-item-heart
 // на 84fb178. Потолок +5 КиБ: +4 КиБ дали бы запас 1 459 байт, +5 КиБ — 2 483 байта.
-export const BUDGET_GROWTH_BYTES = 257_024;
+// 255 КиБ (261 120) — CLE-158 / UI-ревью 29.11, пакет П10 (звёздный фон StarfieldBackground):
+// ядро генерации, токены, веб-обёртка (чистый CSS на композиторе) и native-обёртка
+// (Reanimated уже в apps/mobile; в packages/ui только optional peerDependency, без установки).
+// Подключение в общий каркас Screen. Замер после gates П10: прирост 257 005 при бюджете
+// 257 024, запас всего 19 байт. Новых runtime-зависимостей нет. Замер — сборка ветки
+// feature/cle-158-starfield-background на 825ebef. Потолок +4 КиБ: запас 4 115 байт.
+export const BUDGET_GROWTH_BYTES = 261_120;
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

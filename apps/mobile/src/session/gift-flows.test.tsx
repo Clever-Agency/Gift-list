@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import type { GiftCard } from "@gift-list/contracts";
-import { act, useSyncExternalStore } from "react";
+import { act, useSyncExternalStore, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/session/auth-context";
 import { controls, dialogElement, settle, typeInto } from "@/test/dom";
-import { OwnerWishlist } from "@/wishlist/owner-wishlist";
+import { ToastHost } from "@/ui/toast";
+import { OwnerWishlist, type OwnerWishlistToast } from "@/wishlist/owner-wishlist";
 import GiftDetailScreen from "../../app/(app)/gifts/[id]/index";
 import EditGiftScreen from "../../app/(app)/gifts/[id]/edit";
 import NewGiftScreen from "../../app/(app)/gifts/new";
@@ -269,8 +270,8 @@ function Routes() {
     case "/u/[nick]":
       // П4.3: `/` is the home showroom now; the wishlist lives at `/u/{nick}`.
       // The flows only need the owner list and its hand-over toast, so the test
-      // draws the list itself instead of the whole profile screen around it.
-      return <OwnerWishlist mode="screen" />;
+      // draws the list inside a minimal host instead of the whole profile screen.
+      return <WishlistRoute />;
     case "/gifts/new":
       return <NewGiftScreen />;
     case "/gifts/[id]":
@@ -281,6 +282,31 @@ function Routes() {
       return null;
   }
 }
+
+/** The profile screen's part of the contract: the page draws the host, the list hands the toast up. */
+function WishlistRoute() {
+  const [toast, setToast] = useState<OwnerWishlistToast | null>(null);
+
+  return (
+    <>
+      <OwnerWishlist onToast={setToast} />
+      {toast ? (
+        <ToastHost
+          message={toast.message}
+          tone={toast.tone}
+          onDismiss={function dismiss() {
+            setToast(null);
+          }}
+          action={toast.action}
+          actionRef={toast.actionRef}
+          durationMs={toast.durationMs}
+        />
+      ) : null}
+    </>
+  );
+}
+
+WishlistRoute.displayName = "WishlistRoute";
 
 /** Everything on screen, layers included: a `Dialog` is portalled outside the container. */
 function text(): string {

@@ -1000,6 +1000,31 @@ describe("профиль: меню шапки (П4.2)", () => {
     expect(text()).not.toContain("Не получилось скопировать ссылку");
   });
 
+  it("«Скопировать ссылку-приглашение» копирует /i/{token} и говорит тост", async () => {
+    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
+    search.params = { nick: "anya" };
+    api.apiRequest.mockImplementation((path: string) => {
+      if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts") {
+        return Promise.resolve(ownListAnswer([gift()], [], "tok-1"));
+      }
+      if (path === "/api/v1/me/invite-link") {
+        return Promise.resolve({ ok: true, data: { token: "inv-1" } });
+      }
+      return Promise.resolve(ownProfileAnswer("tok-1"));
+    });
+    await mount();
+
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Скопировать ссылку-приглашение")).toBe(true);
+
+    await pressInDialog("Скопировать ссылку-приглашение");
+
+    expect(clipboard.copyText).toHaveBeenCalledWith("https://gift.example/i/inv-1");
+    expect(text()).toContain("Ссылка-приглашение скопирована");
+  });
+
   it("без желаний для всех пункт выключен, объясняет причину и ничего не копирует", async () => {
     vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
     vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
@@ -1040,6 +1065,7 @@ describe("профиль: меню шапки (П4.2)", () => {
 
     const items = await menuLabels();
     expect(hasMenuLabel(items, "Скопировать ссылку")).toBe(false);
+    expect(hasMenuLabel(items, "Скопировать ссылку-приглашение")).toBe(false);
     expect(hasMenuLabel(items, "Редактировать")).toBe(false);
   });
 });

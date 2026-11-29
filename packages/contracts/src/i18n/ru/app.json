@@ -61,8 +61,6 @@
     "community": "Сообщество",
     "reservations": "Брони",
     "settings": "Настройки",
-    "profile": "Профиль",
-    "myProfile": "Мой профиль",
     "communityBadge": "Сообщество, {count, plural, one {# запрос} few {# запроса} many {# запросов} other {# запроса}}"
   },
   "appVersion": {
@@ -80,9 +78,6 @@
     }
   },
   "myWishlist": {
-    "pageTitle": "Мой вишлист — {brand}",
-    "title": "Мой вишлист",
-    "logout": "Выйти",
     "emptyTitle": "Пока пусто",
     "emptyText": "Добавьте первое желание — название и, по желанию, цену-ориентир.",
     "addWish": "Добавить желание",
@@ -90,26 +85,19 @@
     "copyInviteLink": "Скопировать ссылку-приглашение",
     "copyLinkDone": "Ссылка скопирована",
     "copyLinkFailed": "Не получилось скопировать ссылку. Попробуйте ещё раз.",
-    "copyLinkHelpLabel": "Что видно по ссылке",
-    "copyLinkHelp": "По ссылке видны только открытые для всех желания. Приватные и архивные желания не показываются.",
-    "copyLinkHelpClose": "Закрыть",
     "copyLinkDisabledReason": "Нет желаний, открытых для всех: приватные и архивные не показываются.",
     "retry": "Повторить",
     "loadError": "Не получилось загрузить. Проверьте сеть.",
     "loadErrorGeneric": "Не получилось загрузить. Попробуйте ещё раз.",
     "listNotFound": "Список не найден.",
     "loading": "Загружаем вишлист",
-    "reservedBy": "Берёт {name}",
     "reservedByPrefix": "Берёт",
-    "settings": "Настройки",
     "archiveSection": "Архив ({count})",
     "archiveMenu": "Меню",
     "archiveRestore": "Вернуть в вишлист",
     "archiveCopy": "Скопировать",
     "archiveClose": "Закрыть",
-    "archiveBack": "Назад",
-    "search": "Поиск",
-    "friends": "Друзья"
+    "archiveBack": "Назад"
   },
   "home": {
     "pageTitle": "Главная — {brand}",
@@ -288,7 +276,6 @@
     "menu": {
       "actions": "Действия: {name}",
       "openProfile": "Открыть профиль",
-      "cancelInvite": "Отменить приглашение",
       "removeSubscriber": "Убрать подписчика",
       "removeFriend": "Удалить из друзей",
       "block": "Заблокировать"
@@ -395,9 +382,6 @@
       "visibility": "Кто видит",
       "reservation": "Бронь",
       "bought": "Куплено",
-      "yes": "да",
-      "no": "нет",
-      "archivedLabel": "Архив",
       "archived": "В архиве с {date}",
       "phase": {
         "ACTIVE": "Вы берёте · до {date}",
@@ -462,7 +446,6 @@
     "pageTitle": "Профиль — {brand}",
     "notFound": "Пользователь не найден.",
     "loading": "Загружаем профиль",
-    "myProfileHint": "Как меня видят другие",
     "save": "Сохранить",
     "saveName": "Сохранить имя",
     "saveNick": "Сохранить ник",

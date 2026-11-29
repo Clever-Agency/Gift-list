@@ -238,8 +238,6 @@ describe("navigation copy", () => {
     expect(nav.community).toBe("Сообщество");
     expect(nav.reservations).toBe("Брони");
     expect(nav.settings).toBe("Настройки");
-    expect(nav.profile).toBe("Профиль");
-    expect(nav.myProfile).toBe("Мой профиль");
 
     for (const text of Object.values(nav)) {
       expect(text.trim().length).toBeGreaterThan(0);
@@ -251,8 +249,6 @@ describe("navigation copy", () => {
       "community",
       "communityBadge",
       "home",
-      "myProfile",
-      "profile",
       "reservations",
       "sections",
       "settings",

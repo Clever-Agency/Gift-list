@@ -7,12 +7,10 @@ import {
   type VisiblePersonalDate,
 } from "@gift-list/contracts";
 import {
-  Avatar,
   Button,
   Column,
   Heading,
   LoadingCards,
-  OverflowMenu,
   PageContainer,
   PageScroll,
   RelationshipChip,
@@ -29,6 +27,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { fetchProfile, type ProfileOwner } from "@/api/profile";
 import { getBrandName } from "@/config/env";
+import { copyMyInviteLink } from "@/invite/copy-link";
 import { requestBlock } from "@/profile/block-action";
 import { BlockConfirm } from "@/profile/block-confirm";
 import {
@@ -51,6 +50,7 @@ import { ClosedSection } from "@/ui/closed-section";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { EmptyState } from "@/ui/empty-state";
 import { NotFoundScreen } from "@/ui/not-found-screen";
+import { ProfileHeader } from "@/ui/profile-header";
 import { PublicGiftCard } from "@/ui/public-gift-card";
 import { SessionErrorScreen } from "@/ui/session-error-screen";
 import { SessionLoadingScreen } from "@/ui/session-loading-screen";
@@ -120,6 +120,7 @@ type ProfileMenuAction = {
   kind:
     | "edit"
     | "copy-link"
+    | "copy-invite"
     | "add-friend"
     | "accept-invite"
     | "reject-invite"
@@ -192,6 +193,7 @@ export default function ProfileScreen() {
   const wishlist = useTranslations("app.wishlist");
   const myWishlist = useTranslations("app.myWishlist");
   const closedCopy = useTranslations("app.gift.closed");
+  const invite = useTranslations("app.invite");
   const common = useTranslations("common");
   const brand = getBrandName();
   const auth = useAuth();
@@ -432,6 +434,23 @@ export default function ProfileScreen() {
   }
 
   /**
+   * Story 4.7 (AD-21): the owner's invite link is `{origin}/i/{token}` and does
+   * not depend on what the public list shows, so it stays available in an empty
+   * or a private-only wishlist. П4.7 moved it here with the rest of the owner's
+   * actions after the old whole-page list, which carried the button, was removed.
+   * The token is read on the press, never on load.
+   */
+  async function copyInviteLink() {
+    if (view.status !== "ready") return;
+    const result = await copyMyInviteLink();
+    setToast({
+      message: result === "copied" ? invite("copyDone") : myWishlist("copyLinkFailed"),
+      tone: result === "copied" ? "info" : "error",
+      nick: view.nick,
+    });
+  }
+
+  /**
    * П4.2 (D-71, D-81): one closed set of header actions for the profile. The
    * owner edits and shares; a visitor acts on the relation and the subscription
    * of this profile, and the block is always the last, destructive row. The
@@ -453,6 +472,11 @@ export default function ProfileScreen() {
           label: myWishlist("copyLink"),
           disabled: !canShare,
           ...(canShare ? {} : { hint: myWishlist("copyLinkDisabledReason") }),
+        },
+        {
+          key: "copy-invite",
+          kind: "copy-invite",
+          label: myWishlist("copyInviteLink"),
         },
       ];
     }
@@ -527,6 +551,9 @@ export default function ProfileScreen() {
         return;
       case "copy-link":
         void copyWishlistLink();
+        return;
+      case "copy-invite":
+        void copyInviteLink();
         return;
       case "add-friend":
         void relationshipAction("add");
@@ -1024,32 +1051,15 @@ export default function ProfileScreen() {
                   </YStack>
                 ) : (
                   <>
-                    <XStack testID="profile-owner" gap="$3" alignItems="center" width="100%">
-                      <Avatar
-                        name={view.owner.displayName}
-                        size="lg"
-                        decorative
-                        testID="profile-avatar"
-                      />
-                      <YStack flex={1} minWidth={0} gap="$1">
-                        <Heading level={1} kind="display-sm">
-                          {view.owner.displayName}
-                        </Heading>
-                        <Text kind="caption" tone="muted">
-                          {t("form.nickPreview", { nick: view.owner.nick })}
-                        </Text>
-                      </YStack>
-                      {menuItems.length > 0 ? (
-                        <OverflowMenu
-                          label={profile("actionsLabel", {
-                            name: view.owner.displayName,
-                          })}
-                          title={view.owner.displayName}
-                          items={menuItems}
-                          testID="profile-actions"
-                        />
-                      ) : null}
-                    </XStack>
+                    <ProfileHeader
+                      displayName={view.owner.displayName}
+                      nickLabel={t("form.nickPreview", { nick: view.owner.nick })}
+                      actionsLabel={profile("actionsLabel", {
+                        name: view.owner.displayName,
+                      })}
+                      menuTitle={view.owner.displayName}
+                      items={menuItems}
+                    />
                     {view.details !== null ? (
                       <ProfileDetailsBlock details={view.details} />
                     ) : null}
@@ -1106,7 +1116,6 @@ export default function ProfileScreen() {
                     ) : null}
                     {ownProfile ? (
                       <OwnerWishlist
-                        mode="embedded"
                         onToast={function showOwnerWishlistToast(next) {
                           setOwnerToast(next);
                         }}

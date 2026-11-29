@@ -1,23 +1,42 @@
 // @vitest-environment happy-dom
-import { PRODUCT_NAME, formatDate, formatPrice, type GiftCard } from "@gift-list/contracts";
+import { formatDate, formatPrice, type GiftCard } from "@gift-list/contracts";
 import { breakpoints, spacing } from "@gift-list/ui";
-import { act, type ComponentProps, type ReactNode } from "react";
+import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthProvider, useAuth } from "@/session/auth-context";
+import { AuthProvider } from "@/session/auth-context";
 import { controls, dialogElement, settle } from "@/test/dom";
 import { declarationsFor, findByPaint, paintedSpace, paintedValue } from "@/test/tamagui-css";
-import { pageGutter } from "@/ui/card-grid";
-import { OwnerWishlist } from "@/wishlist/owner-wishlist";
+import { ToastHost } from "@/ui/toast";
+import { OwnerWishlist, type OwnerWishlistToast } from "@/wishlist/owner-wishlist";
 
 /**
- * П4.3 (D-70): `/` is the home showroom now, and this file covers the whole-page
- * mode of the owner list (`mode="screen"`), not the route. The mode is kept until
- * the cleanup that removes it together with these tests; `/u/{nick}` renders the
- * embedded mode and has its own profile-screen tests.
+ * П4.1/П4.7 (D-71): the owner's list lives inside the shared wishlist screen
+ * `/u/{nick}`. This file covers the list itself — grid, «+», «Получено», archive,
+ * ⋯, toasts — through the same contract the profile screen gives it: the list
+ * hands a notice up, and the page draws the host. The whole-page mode of П4.1 was
+ * removed in П4.7: no route used it after `/` became the home showroom (D-70).
  */
 function MyWishlistScreen() {
-  return <OwnerWishlist mode="screen" />;
+  const [toast, setToast] = useState<OwnerWishlistToast | null>(null);
+
+  return (
+    <>
+      <OwnerWishlist onToast={setToast} />
+      {toast ? (
+        <ToastHost
+          message={toast.message}
+          tone={toast.tone}
+          onDismiss={function dismiss() {
+            setToast(null);
+          }}
+          action={toast.action}
+          actionRef={toast.actionRef}
+          durationMs={toast.durationMs}
+        />
+      ) : null}
+    </>
+  );
 }
 
 MyWishlistScreen.displayName = "MyWishlistScreen";
@@ -25,8 +44,6 @@ MyWishlistScreen.displayName = "MyWishlistScreen";
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 const store = vi.hoisted(() => ({ clearSessionToken: vi.fn() }));
 const zone = vi.hoisted(() => ({ deviceTimeZone: vi.fn() }));
-const clipboard = vi.hoisted(() => ({ copyText: vi.fn() }));
-const copier = vi.hoisted(() => ({ copyMyInviteLink: vi.fn() }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
@@ -38,11 +55,6 @@ const navigation = vi.hoisted(() => ({
  * over in `?toast=`, and `setParams` is where the list drops it again.
  */
 const search = vi.hoisted(() => ({ params: {} as Record<string, string | undefined> }));
-/**
- * The `hint` of every `Button`: the phone reads it as `accessibilityHint`, which
- * react-native-web correctly drops from the DOM, so the prop is captured here.
- */
-const copyHints = vi.hoisted(() => ({ values: [] as (string | undefined)[] }));
 
 /**
  * `useFocusEffect` stand-in: expo-router runs the callback while the screen is focused
@@ -72,18 +84,7 @@ const focusStore = vi.hoisted(() => {
 });
 
 vi.mock("@/api/client", () => api);
-vi.mock("@gift-list/ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@gift-list/ui")>();
-  function ButtonWithHint(props: ComponentProps<typeof actual.Button>) {
-    copyHints.values.push(props.hint);
-    return <actual.Button {...props} />;
-  }
-  ButtonWithHint.displayName = "ButtonWithHint";
-  return { ...actual, Button: ButtonWithHint };
-});
 vi.mock("@/platform/session-token", () => store);
-vi.mock("@/platform/clipboard", () => clipboard);
-vi.mock("@/invite/copy-link", () => copier);
 vi.mock("@/session/device-time-zone", () => zone);
 vi.mock("expo-linking", () => ({ openURL: vi.fn() }));
 // The confirm dialog draws its close cross with `expo-symbols`, which loads a symbol
@@ -316,33 +317,6 @@ async function dismissToast() {
   await settle(10);
 }
 
-/** The icon-only «Что видно по ссылке» control next to the copy button. */
-function infoTrigger(): HTMLElement | null {
-  return container.querySelector('[data-testid="wishlist-copy-link-info"]');
-}
-
-/** Opens the web tooltip with the keyboard, not with a mouse hover. */
-async function openInfoByKeyboard() {
-  const trigger = infoTrigger();
-  expect(trigger).not.toBeNull();
-  await act(async () => {
-    trigger?.focus();
-  });
-  await settle(10);
-  return trigger as HTMLElement;
-}
-
-/** Opens the web tooltip by a tap/click, the touch path. */
-async function openInfoByPress() {
-  const trigger = infoTrigger();
-  expect(trigger).not.toBeNull();
-  await act(async () => {
-    trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
-  await settle(10);
-  return trigger as HTMLElement;
-}
-
 /** Leaves the screen for another route (the composer), as a push would. */
 async function blur() {
   await act(async () => {
@@ -388,37 +362,10 @@ async function setViewportWidth(width: number) {
   });
 }
 
-/**
- * Story 3.1 changes the session nick without leaving the screen. The share link is
- * built only from `List.publicToken`, so the next copy must be byte-for-byte the
- * same URL (A-26).
- */
-function NickSwitcher() {
-  const auth = useAuth();
-
-  function changeNick() {
-    if (auth.state.status !== "ready") return;
-    auth.setUser({ ...auth.state.user, nick: "newnick" });
-  }
-
-  return (
-    <button type="button" onClick={changeNick}>
-      Сменить ник
-    </button>
-  );
-}
-
-NickSwitcher.displayName = "NickSwitcher";
-
 beforeEach(() => {
   vi.resetAllMocks();
-  // Story 2.4: the clipboard write succeeds unless a test says otherwise.
-  clipboard.copyText.mockResolvedValue(true);
-  // Story 4.7: the own invite link is copied unless a test says otherwise.
-  copier.copyMyInviteLink.mockResolvedValue("copied");
   focusStore.reset();
   search.params = {};
-  copyHints.values.length = 0;
   zone.deviceTimeZone.mockReturnValue("Europe/Minsk");
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -434,172 +381,11 @@ afterEach(async () => {
   window.dispatchEvent(new Event("resize"));
 });
 
-describe("мой вишлист: гейт сессии", () => {
-  it("пока сессия неизвестна, показывает общий экран загрузки и не уходит со страницы", async () => {
-    api.apiRequest.mockReturnValue(new Promise(() => {}));
-    await mount();
-    expect(navigation.replace).not.toHaveBeenCalled();
-    const region = container.querySelector('[data-testid="session-loading"]');
-    expect(region).not.toBeNull();
-    expect(region?.getAttribute("aria-busy")).toBe("true");
-    expect(region?.getAttribute("aria-label")).toBe("Загружаем");
-    expect(container.querySelectorAll('[data-testid="wish-card-skeleton"]')).toHaveLength(3);
-  });
-
-  it("аноним с / уходит на вход с возвратом на главную", async () => {
-    respond(null, { ok: false, code: "UNAUTHENTICATED", message: "" });
-    await mount();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/" },
-    });
-    expect(text()).not.toContain("Мой вишлист");
-    expectNoSmoke();
-  });
-
-  it("обрыв сети при проверке сессии даёт экран ошибки с «Повторить», без входа", async () => {
-    respond(null, { ok: false, network: true });
-    await mount();
-    expect(navigation.replace).not.toHaveBeenCalled();
-    expect(container.querySelector('[data-testid="session-error"]')).not.toBeNull();
-    expect(text()).toContain("Нет связи с сервером");
-    expect(text()).toContain("Повторить");
-  });
-
-  it("«Повторить» на экране ошибки сессии перечитывает /api/v1/me", async () => {
-    respond(null, { ok: false, network: true });
-    await mount();
-    expect(container.querySelector('[data-testid="session-error"]')).not.toBeNull();
-
-    respond(giftsAnswer([gift()]), { ok: true, data: user });
-    await press("Повторить");
-
-    expect(api.apiRequest.mock.calls.filter(([path]) => path === "/api/v1/me").length).toBe(2);
-    expect(text()).toContain("Мой вишлист");
-    expect(text()).toContain("Наушники");
-  });
-
-  it("сессия истекла при загрузке желаний — вход с возвратом на главную и причиной", async () => {
-    respond({ ok: false, code: "UNAUTHENTICATED", message: "" });
-    await mount();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/", reason: "session_expired" },
-    });
-  });
-
-  it("сессия истекла при загрузке желаний — toast уходит на экран входа, не остаётся здесь", async () => {
-    respond({ ok: false, code: "UNAUTHENTICATED", message: "" });
-    await mount();
-    expect(store.clearSessionToken).toHaveBeenCalled();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/", reason: "session_expired" },
-    });
-    expect(text()).not.toContain("Сессия закончилась, войдите снова");
-  });
-});
-
-describe("мой вишлист: каркас страницы", () => {
-  it("одна прокрутка на всю страницу: заголовок и подвал внутри неё", async () => {
-    respond(giftsAnswer([]));
-    await mount();
-
-    const page = container.querySelector('[data-testid="wishlist-page"]');
-    expect(page).not.toBeNull();
-    expect(getComputedStyle(page as Element).overflowY).toBe("auto");
-    expect(page?.textContent).toContain("Мой вишлист");
-    expect(page?.querySelector('[data-testid="page-footer"]')).not.toBeNull();
-    expect(page?.textContent).toContain("Сделано с любовью командой cleverAgency");
-
-    const scrollers = Array.from(container.querySelectorAll("*")).filter((node) =>
-      ["auto", "scroll"].includes(getComputedStyle(node).overflowY),
-    );
-    expect(scrollers).toEqual([page]);
-  });
-});
-
-/**
- * W2: the page title and the owner's buttons share one `wishlist-header` row
- * (`DESIGN.md` → «Широкий экран»: «кнопки владельца — в строке над сеткой справа»).
- * `wishlist-actions` stays on the actions group itself; the h1 is its sibling in the
- * row, not part of it. Nothing forces the width: the row wraps only when the title
- * and the buttons do not fit, so no control is clipped, hidden or shrunk.
- * D-84 п. 14: «Добавить желание» is not one of those buttons — the «+» card of the
- * grid opens the composer.
- */
-describe("мой вишлист: заголовок и действия в одной строке", () => {
-  it("h1 и группа действий — соседи в строке wishlist-header, h1 вне wishlist-actions", async () => {
-    respond(giftsAnswer([gift()], "tok"));
-    await mount();
-
-    const header = container.querySelector('[data-testid="wishlist-header"]');
-    expect(header).not.toBeNull();
-    const heading = header?.querySelector('[role="heading"][aria-level="1"]');
-    expect(heading?.textContent).toBe("Мой вишлист");
-
-    const actions = header?.querySelector('[data-testid="wishlist-actions"]');
-    expect(actions).not.toBeNull();
-    expect(actions?.contains(heading ?? null)).toBe(false);
-    expect(heading?.parentElement).toBe(header);
-    expect(actions?.parentElement).toBe(header);
-
-    // The existing controls keep their testIDs and roles inside the actions group.
-    expect(actions?.querySelector('[data-testid="wishlist-copy-link"]')).not.toBeNull();
-    expect(actions?.querySelector('[data-testid="wishlist-copy-link-info"]')).not.toBeNull();
-    // D-84 п. 14: the composer button left the header for the first grid card.
-    expect(actions?.textContent).not.toContain("Добавить желание");
-  });
-
-  it("пока список грузится, h1 остаётся в строке, а действий нет", async () => {
-    respond(new Promise(() => {}));
-    await mount();
-
-    const header = container.querySelector('[data-testid="wishlist-header"]');
-    expect(header?.querySelector('[role="heading"][aria-level="1"]')?.textContent).toBe("Мой вишлист");
-    expect(header?.querySelector('[data-testid="wishlist-actions"]')).toBeNull();
-  });
-
-  it("на 360 и на широкой ширине группа не растягивается на всю строку принудительно", async () => {
-    respond(giftsAnswer([gift()], "tok"));
-    await setViewportWidth(360);
-    await mount();
-
-    const actions = container.querySelector<HTMLElement>('[data-testid="wishlist-actions"]');
-    expect(actions).not.toBeNull();
-    expect(getComputedStyle(actions as HTMLElement).width).not.toBe("100%");
-    // Wrapping, not hiding: every control is still there and usable on a phone.
-    expect(addCard()).not.toBeNull();
-    expect(button("Скопировать ссылку")?.getAttribute("aria-disabled")).toBe("false");
-    expect(infoTrigger()).not.toBeNull();
-
-    await setViewportWidth(1200);
-
-    const wide = container.querySelector<HTMLElement>('[data-testid="wishlist-actions"]');
-    expect(getComputedStyle(wide as HTMLElement).width).not.toBe("100%");
-    expect(button("Скопировать ссылку")).toBeDefined();
-  });
-
-  it("причина недоступности копирования остаётся в группе и связана с кнопкой", async () => {
-    respond(giftsAnswer([], "tok"));
-    await mount();
-
-    const actions = container.querySelector('[data-testid="wishlist-actions"]');
-    const reason = actions?.querySelector('[data-testid="wishlist-copy-link-reason"]');
-    expect(reason?.textContent).toContain("Нет желаний, открытых для всех");
-    expect(button("Скопировать ссылку")?.getAttribute("aria-describedby")).toBe(
-      "wishlist-copy-link-reason",
-    );
-  });
-});
-
 describe("мой вишлист: список", () => {
-  it("шапка и заголовок на месте, без smoke; ссылки техподдержки в футере нет (D-53)", async () => {
+  it("рисует список владельца без smoke и без ссылки поддержки в футере (D-53)", async () => {
     respond(giftsAnswer([]));
     await mount();
 
-    expect(text()).toContain(PRODUCT_NAME);
-    expect(text()).toContain("Мой вишлист");
     expect(text()).not.toContain("Написать в техподдержку");
     expectNoSmoke();
   });
@@ -911,9 +697,7 @@ describe("мой вишлист: список", () => {
     const hostStyle = getComputedStyle(host as Element);
     expect(hostStyle.pointerEvents).toBe("none");
 
-    // The footer is page content inside the one scroller, not a sticky bar over it.
-    const footer = container.querySelector('[data-testid="page-footer"]');
-    expect(footer?.closest('[data-testid="wishlist-page"]')).not.toBeNull();
+    // The control under the toast is page content, not a sticky bar over it.
     expect(hostStyle.bottom).toBe(`${spacing["page-gutter"]}px`);
 
     // And the control still works while the toast is on screen.
@@ -931,317 +715,6 @@ describe("мой вишлист: список", () => {
     expect(store.clearSessionToken).not.toHaveBeenCalled();
   });
 
-  /**
-   * Story 3.5 creates «Поиск» before Story 6.2 gives it a place in the navigation
-   * (вкладка «Поиск»), so the wishlist footer carries a temporary entry point.
-   * D-53: the support link left the footers of signed-in screens for `/profile`.
-   */
-  it("в подвале «Моего вишлиста» нет временных разделов и «Выйти», ссылки техподдержки тоже нет", async () => {
-    respond(giftsAnswer([]));
-    await mount();
-
-    const footer = container.querySelector('[data-testid="page-footer"]');
-    expect(footer).not.toBeNull();
-    // Story 6.2: the sections moved to the tabs, the sign-out to «Профиль».
-    for (const gone of ["wishlist-search", "wishlist-friends", "wishlist-reservations", "wishlist-settings", "wishlist-logout"]) {
-      expect(footer?.querySelector(`[data-testid="${gone}"]`)).toBeNull();
-    }
-    expect(footer?.textContent).not.toContain("Выйти");
-    expect(footer?.textContent).not.toContain("Написать в техподдержку");
-
-    // Nothing of the footer navigates: the tabs and «Профиль» own the routes now.
-    expect(navigation.push).not.toHaveBeenCalled();
-  });
-
-});
-
-/**
- * Story 2.4 (FR-28, AD-6, D-48): one button copies `{origin}/l/{publicToken}` and
- * a toast says so. A missing origin or token is never copied as a broken string;
- * the press shows the error toast instead. No share-sheet.
- */
-describe("мой вишлист: копирование ссылки", () => {
-  it("копирует ссылку публичного вишлиста и показывает «Ссылка скопирована»", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    respond(giftsAnswer([gift()], "tok-1"));
-    await mount();
-
-    await press("Скопировать ссылку");
-
-    expect(clipboard.copyText).toHaveBeenCalledTimes(1);
-    expect(clipboard.copyText).toHaveBeenCalledWith("https://gift.example/l/tok-1");
-    expect(text()).toContain("Ссылка скопирована");
-    expect(text()).not.toContain("Не получилось скопировать ссылку.");
-  });
-
-  it("в пустом вишлисте ссылка недоступна, ничего не копирует и объясняет почему", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    respond(giftsAnswer([], "tok-1"));
-    await mount();
-
-    const copy = button("Скопировать ссылку");
-    expect(copy).toBeDefined();
-    expect(copy?.getAttribute("aria-disabled")).toBe("true");
-    expect(copy?.getAttribute("aria-label")).toBe("Скопировать ссылку");
-    expect(copy?.getAttribute("aria-describedby")).toBe("wishlist-copy-link-reason");
-    expect(copy?.tabIndex).toBe(0);
-    copy?.focus();
-    expect(document.activeElement).toBe(copy);
-    // The phone has no `aria-describedby`: the same reason goes to `hint` and
-    // reaches the phone as `accessibilityHint` (react-native-web drops it from DOM).
-    expect(copyHints.values).toContain(
-      "Нет желаний, открытых для всех: приватные и архивные не показываются.",
-    );
-    expect(container.querySelector("#wishlist-copy-link-reason")?.textContent).toContain(
-      "Нет желаний, открытых для всех: приватные и архивные не показываются.",
-    );
-    expect(text()).toContain("Пока пусто");
-    expect(infoTrigger()).not.toBeNull();
-
-    await press("Скопировать ссылку");
-
-    expect(clipboard.copyText).not.toHaveBeenCalled();
-    expect(text()).not.toContain("Ссылка скопирована");
-  });
-
-  it("только приватные и архивные желания: ссылка недоступна и не копируется", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    respond(
-      giftsAnswer(
-        [
-          gift({ id: "g1", visibility: "FRIENDS" }),
-          gift({ id: "g2", visibility: "SECRET" }),
-          gift({ id: "g3", archivedAt: "2026-10-01T00:00:00.000Z" }),
-        ],
-        "tok-1",
-      ),
-    );
-    await mount();
-
-    const copy = button("Скопировать ссылку");
-    expect(copy?.getAttribute("aria-disabled")).toBe("true");
-    await press("Скопировать ссылку");
-
-    expect(clipboard.copyText).not.toHaveBeenCalled();
-    expect(text()).not.toContain("Ссылка скопирована");
-  });
-
-  it("одно PUBLIC среди приватных включает копирование", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    respond(
-      giftsAnswer(
-        [
-          gift({ id: "g1", visibility: "SECRET" }),
-          gift({ id: "g2", visibility: "PUBLIC" }),
-        ],
-        "tok-1",
-      ),
-    );
-    await mount();
-
-    await press("Скопировать ссылку");
-
-    expect(clipboard.copyText).toHaveBeenCalledWith("https://gift.example/l/tok-1");
-    expect(text()).toContain("Ссылка скопирована");
-  });
-
-  it("Info открывает то же пояснение при выключенной ссылке и связано через aria-describedby", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    respond(giftsAnswer([], "tok-1"));
-    await mount();
-
-    const trigger = await openInfoByKeyboard();
-
-    expect(trigger.getAttribute("aria-label")).toBe("Что видно по ссылке");
-    expect(text()).toContain(
-      "По ссылке видны только открытые для всех желания. Приватные и архивные желания не показываются.",
-    );
-    const describedBy = trigger.getAttribute("aria-describedby");
-    expect(describedBy).not.toBeNull();
-    expect(document.getElementById(describedBy as string)?.textContent).toContain(
-      "По ссылке видны только открытые для всех желания. Приватные и архивные желания не показываются.",
-    );
-  });
-
-  it("Info открывает то же пояснение при включённой ссылке", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    respond(giftsAnswer([gift()], "tok-1"));
-    await mount();
-
-    expect(button("Скопировать ссылку")?.getAttribute("aria-disabled")).toBe("false");
-    await openInfoByPress();
-
-    expect(text()).toContain(
-      "По ссылке видны только открытые для всех желания. Приватные и архивные желания не показываются.",
-    );
-  });
-
-  it("PUBLIC без publicToken оставляет ссылку включённой и даёт понятную ошибку", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    respond(giftsAnswer([gift()]));
-    await mount();
-
-    expect(button("Скопировать ссылку")?.getAttribute("aria-disabled")).toBe("false");
-    await press("Скопировать ссылку");
-
-    expect(clipboard.copyText).not.toHaveBeenCalled();
-    expect(text()).toContain("Не получилось скопировать ссылку. Попробуйте ещё раз.");
-  });
-
-  it("пока список загружается, кнопки ссылки нет — поделиться нечем", async () => {
-    respond(new Promise(() => {}));
-    await mount();
-
-    expect(container.querySelector('[data-testid="wishlist-copy-link"]')).toBeNull();
-    expect(infoTrigger()).toBeNull();
-    expect(clipboard.copyText).not.toHaveBeenCalled();
-  });
-
-  it("ошибка загрузки не показывает кнопку ссылки", async () => {
-    respond({ ok: false, code: "INTERNAL", message: "" });
-    await mount();
-
-    expect(text()).toContain("Не получилось загрузить. Попробуйте ещё раз.");
-    expect(container.querySelector('[data-testid="wishlist-copy-link"]')).toBeNull();
-    expect(infoTrigger()).toBeNull();
-    expect(clipboard.copyText).not.toHaveBeenCalled();
-  });
-
-  it("без настроенного адреса сайта на вебе берёт origin текущей страницы", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    respond(giftsAnswer([gift()], "tok-1"));
-    await mount();
-
-    await press("Скопировать ссылку");
-
-    const pageOrigin = window.location.origin.replace(/\/+$/, "");
-    expect(pageOrigin).not.toBe("");
-    expect(clipboard.copyText).toHaveBeenCalledWith(`${pageOrigin}/l/tok-1`);
-    expect(text()).toContain("Ссылка скопирована");
-  });
-
-  it("неверный адрес сайта не подменяется и даёт ошибку", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    respond(giftsAnswer([gift()], "tok-1"));
-    await mount();
-
-    await press("Скопировать ссылку");
-
-    expect(clipboard.copyText).not.toHaveBeenCalled();
-    expect(text()).toContain("Не получилось скопировать ссылку. Попробуйте ещё раз.");
-    expect(text()).not.toContain("Ссылка скопирована");
-  });
-
-  it("без publicToken ничего не копирует и показывает ошибку", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    respond(giftsAnswer([gift()]));
-    await mount();
-
-    await press("Скопировать ссылку");
-
-    expect(clipboard.copyText).not.toHaveBeenCalled();
-    expect(text()).toContain("Не получилось скопировать ссылку. Попробуйте ещё раз.");
-    expect(text()).not.toContain("Ссылка скопирована");
-  });
-
-  it("когда система не дала записать в буфер, показывает ошибку", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    clipboard.copyText.mockResolvedValue(false);
-    respond(giftsAnswer([gift()], "tok-1"));
-    await mount();
-
-    await press("Скопировать ссылку");
-
-    expect(clipboard.copyText).toHaveBeenCalledWith("https://gift.example/l/tok-1");
-    expect(text()).toContain("Не получилось скопировать ссылку. Попробуйте ещё раз.");
-    expect(text()).not.toContain("Ссылка скопирована");
-  });
-
-  it("когда буфер выбрасывает исключение, тоже показывает ошибку, а не успех", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    clipboard.copyText.mockRejectedValue(new Error("clipboard denied"));
-    respond(giftsAnswer([gift()], "tok-1"));
-    await mount();
-
-    await press("Скопировать ссылку");
-
-    expect(clipboard.copyText).toHaveBeenCalledWith("https://gift.example/l/tok-1");
-    expect(text()).toContain("Не получилось скопировать ссылку. Попробуйте ещё раз.");
-    expect(text()).not.toContain("Ссылка скопирована");
-  });
-
-  it("смена ника не меняет токен и скопированную ссылку (A-26)", async () => {
-    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
-    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
-    respond(giftsAnswer([gift()], "tok-1"));
-    await mount(<NickSwitcher />);
-
-    await press("Скопировать ссылку");
-    expect(clipboard.copyText).toHaveBeenLastCalledWith("https://gift.example/l/tok-1");
-
-    await press("Сменить ник");
-    await press("Скопировать ссылку");
-
-    expect(clipboard.copyText).toHaveBeenCalledTimes(2);
-    expect(clipboard.copyText).toHaveBeenLastCalledWith("https://gift.example/l/tok-1");
-    expect(text()).toContain("Ссылка скопирована");
-  });
-});
-
-/**
- * Story 4.7 (AD-21, EXPERIENCE → IA «Мой вишлист»): «Скопировать
- * ссылку-приглашение» sits next to «Скопировать ссылку» and does not depend on
- * what the public list shows — an empty list still has an invite link.
- */
-describe("мой вишлист: ссылка-приглашение", () => {
-  it("копирует ссылку-приглашение и показывает «Ссылка-приглашение скопирована»", async () => {
-    respond(giftsAnswer([gift()], "tok-1"));
-    await mount();
-
-    await press("Скопировать ссылку-приглашение");
-
-    expect(copier.copyMyInviteLink).toHaveBeenCalledTimes(1);
-    expect(text()).toContain("Ссылка-приглашение скопирована");
-    expect(clipboard.copyText).not.toHaveBeenCalled();
-  });
-
-  it("в пустом вишлисте ссылка-приглашение остаётся доступной", async () => {
-    respond(giftsAnswer([], "tok-1"));
-    await mount();
-
-    const invite = button("Скопировать ссылку-приглашение");
-    expect(invite).toBeDefined();
-    expect(invite?.getAttribute("aria-disabled")).toBe("false");
-    expect(button("Скопировать ссылку")?.getAttribute("aria-disabled")).toBe("true");
-
-    await press("Скопировать ссылку-приглашение");
-
-    expect(copier.copyMyInviteLink).toHaveBeenCalledTimes(1);
-    expect(text()).toContain("Ссылка-приглашение скопирована");
-  });
-
-  it("отказ копирования даёт ошибку, а не успех", async () => {
-    copier.copyMyInviteLink.mockResolvedValue("failed");
-    respond(giftsAnswer([], "tok-1"));
-    await mount();
-
-    await press("Скопировать ссылку-приглашение");
-
-    expect(text()).toContain("Не получилось скопировать ссылку. Попробуйте ещё раз.");
-    expect(text()).not.toContain("Ссылка-приглашение скопирована");
-  });
 });
 
 /**
@@ -1687,10 +1160,6 @@ describe("мой вишлист: архив", () => {
     await press("Сохранить");
 
     expect(store.clearSessionToken).toHaveBeenCalled();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/", reason: "session_expired" },
-    });
   });
 
   it("на шаге даты «Назад» возвращает к выбору действия", async () => {
@@ -1753,10 +1222,6 @@ describe("мой вишлист: архив", () => {
     await pressCopy();
 
     expect(store.clearSessionToken).toHaveBeenCalled();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/", reason: "session_expired" },
-    });
   });
 
   it("«Назад» сбрасывает показанную ошибку даты", async () => {
@@ -1870,13 +1335,6 @@ describe("D-84 п. 18: главный экран на медиа-пропсах"
     gift({ id: "g4", title: "Плед", quantity: "UNLIMITED" }),
   ];
 
-  /** The one `GLColumn` of the page: the column whose padding is the page gutter. */
-  function pageColumn(): HTMLElement {
-    const node = container.querySelector<HTMLElement>('[name="GLColumn"]');
-    expect(node, "колонка страницы").not.toBeNull();
-    return node as HTMLElement;
-  }
-
   /** The first wish card of the grid; it fills its cell (`width: 100%`). */
   function gridCard(): HTMLElement {
     const node = container.querySelector<HTMLElement>(
@@ -1919,37 +1377,13 @@ describe("D-84 п. 18: главный экран на медиа-пропсах"
   }
 
   it.each([360, 600, 1024, 1280])(
-    "ширина %ipx: отступ колонки — как у pageGutter",
+    "ширина %ipx: карточка на всю ячейку, сетка без пиксельной ширины",
     async (width) => {
       await mountAt(width);
 
-      expect(paintedSpace(pageColumn(), "padding-inline", width)).toBe(pageGutter(width));
+      expect(paintedValue(gridCard(), "width", width)).toBe("100%");
     },
   );
-
-  it("граница одна и та же: 16 до bp-medium, 24 от bp-medium", async () => {
-    await mountAt(360);
-    const element = pageColumn();
-
-    expect(paintedSpace(element, "padding-inline", 360)).toBe(spacing["page-gutter"]);
-    expect(paintedSpace(element, "padding-inline", breakpoints.medium - 1)).toBe(
-      spacing["page-gutter"],
-    );
-    expect(paintedSpace(element, "padding-inline", breakpoints.medium)).toBe(
-      spacing["page-gutter-lg"],
-    );
-    expect(paintedSpace(element, "padding-inline", 1280)).toBe(spacing["page-gutter-lg"]);
-  });
-
-  it("меняется только на одной медиа-точке, без лишних правил", async () => {
-    await mountAt(360);
-    const gutterRules = declarationsFor(pageColumn(), "padding-inline");
-
-    expect(gutterRules).toHaveLength(2);
-    const conditions = gutterRules.map((rule) => rule.minWidth);
-    expect(conditions).toContain(null);
-    expect(conditions).toContain(breakpoints.medium);
-  });
 
   it.each([
     { width: 360, columns: 2 },
@@ -1966,8 +1400,6 @@ describe("D-84 п. 18: главный экран на медиа-пропсах"
       expect(columnsOf(grid(), width)).toBe(columns);
       // The card fills the grid cell: no pixel width comes from JS.
       expect(paintedValue(gridCard(), "width", width)).toBe("100%");
-      // The gutter and the grid agree on the same boundaries.
-      expect(paintedSpace(pageColumn(), "padding-inline", width)).toBe(pageGutter(width));
     },
   );
 
@@ -2012,29 +1444,24 @@ describe("D-84 п. 18: главный экран на медиа-пропсах"
     expect(columnsOf(region as Element, 1024)).toBe(3);
   });
 
-  it("экран отрисован: заголовок, сетка из трёх желаний, «Получено (1)» и подвал", async () => {
+  it("список отрисован: сетка из трёх желаний, «Получено (1)» и теги", async () => {
     await mountAt(1024);
 
-    expect(container.querySelector('[data-testid="wishlist-page"]')).not.toBeNull();
-    expect(container.querySelector('[role="heading"][aria-level="1"]')?.textContent).toBe(
-      "Мой вишлист",
-    );
+    expect(container.querySelector('[data-testid="wishlist-content"]')).not.toBeNull();
     // Story 5.3: the closed wish is not in the active grid until «Получено (1)» opens.
     // D-84 п. 14: the first cell is the «+» card, so three wishes make four cells.
     expect(container.querySelectorAll('[role="list"] [role="listitem"]')).toHaveLength(4);
     expect(text()).toContain("Получено (1)");
     expect(text()).toContain("мечта");
-    expect(container.querySelector('[data-testid="page-footer"]')).not.toBeNull();
   });
 
-  it("отступы и gap контента — токены $2/$section-gap/$grid-gap с прежними px", async () => {
+  it("отступы и gap контента — токены $2 и $grid-gap с прежними px", async () => {
     await mountAt(1024);
     const body = findByPaint(container, "padding-top", "2");
 
     expect(body, "контент списка").toBeDefined();
     expect(paintedValue(body as Element, "padding-top", 360)).toBe("var(--t-space-2)");
     expect(paintedSpace(body as Element, "padding-top", 360)).toBe(spacing["grid-gap"] / 2);
-    expect(paintedSpace(body as Element, "padding-bottom", 360)).toBe(spacing["section-gap"]);
     expect(paintedSpace(body as Element, "gap", 360)).toBe(spacing["grid-gap"]);
   });
 

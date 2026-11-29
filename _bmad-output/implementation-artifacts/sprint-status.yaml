@@ -104,7 +104,7 @@ development_status:
   6-6-срок-жизни-желания-бронь-и-уведомления: backlog # после 5.1, 5.5, 5.7 и 6.1
   6-7-профиль-поля-публичный-вид-и-общий-переключатель: backlog # CLE-129: D-58, FR-54, FR-55; sprint-change-proposal-2026-11-26-ui-review.md; истории в epics 2026-11-26
   6-8-смена-email-с-подтверждением: backlog # CLE-129: D-58, FR-56; sprint-change-proposal-2026-11-26-ui-review.md
-  6-9-главная-вишлист-u-ник-настройки-хаб: backlog # CLE-152: D-69…D-72, D-78; sprint-change-proposal-2026-11-29-ui-review-2.md; ветка feature/cle-152-home-wishlist-settings
+  6-9-главная-вишлист-u-ник-настройки-хаб: review # CLE-152: D-69…D-72, D-78; sprint-change-proposal-2026-11-29-ui-review-2.md; ветка feature/cle-152-home-wishlist-settings; П4.1–П4.7 готовы, ждёт ревью пакета и приёмки человеком
   6-10-уведомления-аватар-и-конверт: backlog # CLE-155: D-79; sprint-change-proposal-2026-11-29-ui-review-2.md; ветка feature/cle-155-notifications-ui
   epic-6-retrospective: optional
 

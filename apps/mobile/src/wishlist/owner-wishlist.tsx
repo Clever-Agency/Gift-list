@@ -2,22 +2,14 @@ import { formatDate, type GiftCard, type GiftTagInput } from "@gift-list/contrac
 import {
   AddCard,
   Button,
-  Column,
   DateField,
   Dialog,
-  Heading,
-  InfoButton,
   LoadingCards,
-  PageContainer,
-  PageScroll,
   Pressable,
-  SafeArea,
-  Screen,
   Text,
-  XStack,
   YStack,
 } from "@gift-list/ui";
-import { Link, router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { Link, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Platform } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
@@ -29,8 +21,6 @@ import {
   restoreGift,
   undoGiftClose,
 } from "@/api/my-gifts";
-import { getBrandName } from "@/config/env";
-import { copyMyInviteLink } from "@/invite/copy-link";
 import { useAuth } from "@/session/auth-context";
 import { mutationErrorMessage, signOutErrorMessage } from "@/session/form-issue";
 import { paramValue } from "@/session/return-path";
@@ -43,16 +33,9 @@ import { EmptyState } from "@/ui/empty-state";
 import { focusInLayer, restoreFocus, type ChipNode, type FocusTarget } from "@/ui/focus";
 import { GiftCardMenu, type GiftCardMenuAction } from "@/ui/gift-card-menu";
 import { WishCard } from "@/ui/gift-card";
-import { NotificationBell } from "@/ui/notification-bell";
 import { pressLink } from "@/navigation/link-press";
-import { SessionErrorScreen } from "@/ui/session-error-screen";
-import { SessionLoadingScreen } from "@/ui/session-loading-screen";
-import { SiteFooter } from "@/ui/site-footer";
-import { ToastHost } from "@/ui/toast";
 import { useCardGrid } from "@/ui/use-card-grid";
 import { useUndoWindow } from "@/ui/use-undo-window";
-import { copyWishlistShareLink } from "@/wishlist/copy-link";
-import { hasWishVisibleToEveryone } from "@/wishlist/share-availability";
 
 /**
  * A failed read offers the retry view; UX-DR6 adds the toast. A missing list is its
@@ -60,15 +43,12 @@ import { hasWishVisibleToEveryone } from "@/wishlist/share-availability";
  */
 type ScreenState =
   | { status: "loading" }
-  // Story 2.4: the owner answer also carries the immutable `publicToken` (AD-6);
-  // it is `null` when the server omits it, so the screen has no link to copy.
   | {
       status: "ready";
       gifts: GiftCard[];
       archived: GiftCard[];
       /** Full archive size when the server caps the list; `null` means `archived.length`. */
       archivedTotal: number | null;
-      publicToken: string | null;
     }
   | { status: "missing" }
   // Only a broken connection claims a network problem; other failed reads get the
@@ -109,22 +89,16 @@ const CREATED_TOAST = "gift_created";
 const UPDATED_TOAST = "gift_updated";
 const DELETED_TOAST = "gift_deleted";
 
-/** The id that ties the disabled copy button to its visible reason. */
-const COPY_LINK_REASON_ID = "wishlist-copy-link-reason";
-
 /**
  * The owner's wishlist: «+» as the first card, the ⋯ menu of every card,
  * «Получено (N)» and the archive.
  *
- * П4.1 (D-71): `/u/<own nick>` and the former own-wishlist route `/` render the
- * same list, so the owner logic lives here once. `mode="screen"` draws the whole
- * page — brand line, «Мой вишлист» heading, the bell, the copy buttons and the
- * footer — and is what `/` uses until П4.3 turns it into the home screen.
- * `mode="embedded"` draws only the list, its layers and its state, so the shared
- * wishlist screen `/u/<nick>` keeps its profile header above it. The toast of an
- * embedded list is handed to the parent through `onToast`: an absolutely
- * positioned toast inside the page scroll would follow the content instead of
- * the screen.
+ * П4.1 (D-71): the owner's list lives here once and is drawn inside the shared
+ * wishlist screen `/u/<nick>` under its profile header. The list owns its grids,
+ * sections and layers; the screen owns the page frame and the toast host, so a
+ * notice leaves through `onToast` — an absolutely positioned toast inside the page
+ * scroll would follow the content instead of the screen (П4.7 removed the old
+ * whole-page mode that П4.3 left unused when `/` became the home screen).
  *
  * AD-7 owner branch through `api/v1`: every own wish comes back, including
  * `SECRET`. The gift card is the shared AD-12 contract; the list only adds the
@@ -132,23 +106,18 @@ const COPY_LINK_REASON_ID = "wishlist-copy-link-reason";
  * (CLE-129, T4.4).
  */
 export function OwnerWishlist({
-  mode,
   onToast,
 }: {
-  mode: "screen" | "embedded";
-  /** Embedded mode: the parent draws the toast host (`OwnerWishlistToast`). */
-  onToast?: (toast: OwnerWishlistToast | null) => void;
+  /** The parent draws the toast host (`OwnerWishlistToast`). */
+  onToast: (toast: OwnerWishlistToast | null) => void;
 }) {
   const t = useTranslations("app");
   const wishlist = useTranslations("app.myWishlist");
   const collections = useTranslations("app.collections");
   const locale = useLocale();
-  const invite = useTranslations("app.invite");
   const giftForm = useTranslations("app.giftForm");
   const common = useTranslations("common");
-  const brand = getBrandName();
   const auth = useAuth();
-  const embedded = mode === "embedded";
   // W12.19: the page gutter is the Tamagui media clause
   // `$page-gutter medium:$page-gutter-lg`, so the browser lays it out with a CSS
   // media query and the phone reads the same theme key.
@@ -162,7 +131,6 @@ export function OwnerWishlist({
   const [state, setState] = useState<ScreenState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [toast, setToastState] = useState<ToastState | null>(null);
-  const [sessionExpired, setSessionExpired] = useState(false);
   const [archiveExpanded, setArchiveExpanded] = useState(false);
   const [archiveMenu, setArchiveMenu] = useState<GiftCard | null>(null);
   // Story 5.3: «Получено (N)» is closed until the owner opens it.
@@ -205,18 +173,17 @@ export function OwnerWishlist({
   );
 
   /**
-   * One entry for every notice of the list. On its own screen the list draws the
-   * host itself; inside `/u/<nick>` the parent owns the absolutely positioned
-   * layer, so the toast leaves through `onToast`.
+   * One entry for every notice of the list. The profile screen `/u/<nick>` owns
+   * the absolutely positioned layer, so the toast leaves through `onToast`; the
+   * local copy only keeps the focus flag of the undo toast.
    */
   function setToast(next: ToastState | null) {
     setToastState(next);
-    if (!embedded) return;
     if (next === null) {
-      onToast?.(null);
+      onToast(null);
       return;
     }
-    onToast?.({
+    onToast({
       message: next.message,
       tone: next.tone,
       ...(next.action === undefined ? {} : { action: next.action }),
@@ -245,26 +212,6 @@ export function OwnerWishlist({
         focused.current = false;
       };
     }, []),
-  );
-
-  // AD-30: `(tabs)` is the anchor under a deep link. While a public screen, such
-  // as the wishlist of a link, sits above it, this list is mounted but not
-  // focused, and a guest must not be sent from that screen to login. The shared
-  // wishlist screen owns its own session gate, so an embedded list never redirects.
-  useFocusEffect(
-    useCallback(
-      function redirectAnonymous() {
-        if (embedded) return;
-        if (auth.state.status === "anonymous") {
-          // The login screen owns the «Сессия закончилась» toast: it outlives this screen.
-          router.replace({
-            pathname: "/login",
-            params: sessionExpired ? { next: "/", reason: "session_expired" } : { next: "/" },
-          });
-        }
-      },
-      [auth.state.status, sessionExpired, embedded],
-    ),
   );
 
   // The create and edit screens set their confirmation here instead of on themselves:
@@ -303,15 +250,11 @@ export function OwnerWishlist({
 
   /**
    * The stored session is dead: `signOut` clears the token and marks the app anonymous,
-   * and the guard above opens login with `?next=/&reason=session_expired`. A failed
-   * sign-out leaves the list mounted and returns the error, so the caller decides what
-   * to show.
+   * and the profile screen above opens login with its own guard. A failed sign-out
+   * leaves the list mounted and returns the error, so the caller decides what to show.
    */
   async function expireSession() {
-    setSessionExpired(true);
-    const signedOut = await auth.signOut();
-    if (!signedOut.ok) setSessionExpired(false);
-    return signedOut;
+    return auth.signOut();
   }
 
   useEffect(function loadGifts() {
@@ -334,7 +277,6 @@ export function OwnerWishlist({
                 gifts: result.gifts,
                 archived: result.archived ?? [],
                 archivedTotal: result.archivedTotal ?? null,
-                publicToken: result.publicToken,
               },
         );
         return;
@@ -383,62 +325,13 @@ export function OwnerWishlist({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownerId, attempt]);
 
-  if (!embedded) {
-    if (auth.state.status === "error") {
-      return <SessionErrorScreen onRetry={auth.retry} />;
-    }
-
-    if (auth.state.status !== "ready") {
-      return <SessionLoadingScreen />;
-    }
-  }
-
   function retry() {
     setToast(null);
     setState({ status: "loading" });
     setAttempt((value) => value + 1);
   }
 
-  function dismissToast() {
-    setToast(null);
-  }
-
-  /**
-   * Story 2.4 (FR-28): one button, one URL, no share-sheet. UI2: the link is only
-   * offered when the public read would show at least one wish (AD-7: an unarchived
-   * `PUBLIC`), so an empty or private-only list cannot create or copy a useless URL.
-   */
-  const canShare = state.status === "ready" && hasWishVisibleToEveryone(state.gifts);
-
-  async function copyLink() {
-    if (state.status !== "ready" || !hasWishVisibleToEveryone(state.gifts)) return;
-    const token = state.publicToken;
-    const result = await copyWishlistShareLink(token);
-    setToast({
-      message: result === "copied" ? wishlist("copyLinkDone") : wishlist("copyLinkFailed"),
-      tone: result === "copied" ? "info" : "error",
-    });
-  }
-
-  /**
-   * Story 4.7 (AD-21): the invite link is `{origin}/i/{token}` and does not
-   * depend on what the public list shows, so it stays available in an empty or a
-   * private-only wishlist. The token is read on the press, never on load.
-   */
-  async function copyInvite() {
-    const result = await copyMyInviteLink();
-    setToast({
-      message: result === "copied" ? invite("copyDone") : wishlist("copyLinkFailed"),
-      tone: result === "copied" ? "info" : "error",
-    });
-  }
-
-  function handleCopyInvite() {
-    void copyInvite();
-  }
-
   function openComposer() {
-    // NOTE FOR UX: маршрут формы желания появляется со Story 2.2.
     router.push("/gifts/new");
   }
 
@@ -901,9 +794,7 @@ export function OwnerWishlist({
   const content = (
     <YStack
       testID="wishlist-content"
-      flexGrow={embedded ? undefined : 1}
       paddingTop="$2"
-      paddingBottom={embedded ? undefined : "$section-gap"}
       gap="$grid-gap"
     >
       {state.status === "loading" ? (
@@ -1087,125 +978,14 @@ export function OwnerWishlist({
           setDeleteBusy(false);
         }}
       />
-      {!embedded && toast ? (
-        <ToastHost
-          message={toast.message}
-          tone={toast.tone}
-          onDismiss={dismissToast}
-          action={toast.action}
-          actionRef={toast.actionRef}
-          durationMs={toast.durationMs}
-        />
-      ) : null}
     </>
   );
 
-  if (embedded) {
-    return (
-      <>
-        {content}
-        {layers}
-      </>
-    );
-  }
-
   return (
-    <Screen>
-      {/* The shell decides the bottom edge (AD-30): inside the bar it holds the
-          home indicator, on an expanded screen without the bar the frame does. */}
-      <SafeArea>
-        <Stack.Screen options={{ title: wishlist("pageTitle", { brand }) }} />
-        <PageScroll testID="wishlist-page">
-          <PageContainer>
-            <Column
-              size="wide"
-              flexGrow={1}
-              paddingHorizontal="$page-gutter medium:$page-gutter-lg"
-              paddingTop="$page-gutter"
-              gap="$2"
-            >
-              <Text kind="display-sm" tone="primary" textAlign="center">
-                {common("brandName", { brand })}
-              </Text>
-              {/*
-                The page title and the owner's actions share one row (`DESIGN.md` →
-                «Широкий экран»: the owner's buttons in the row above the grid, on the
-                right). No breakpoint forces a layout here: `flexWrap` breaks the row only
-                when the title and the action group actually do not fit. Measured with the
-                shipped Manrope 600 metrics (see the W2 addendum): the title is ~116 px,
-                «Скопировать ссылку» ~187 px, the icon button 44 px, gaps 8 px — the row
-                is one line from ~395 px of window (370 px of content) with the copy
-                button and its icon. Story 4.7 adds «Скопировать ссылку-приглашение» to
-                the same row: it is a whole button, so it wraps under the others when the
-                row no longer fits. On phones the buttons wrap under the title; they are
-                never clipped, hidden or shrunk.
-                D-84 п. 14: there is no «Добавить желание» button here any more — the
-                first card of the grid is the «+» placeholder (`AddCard`).
-              */}
-              <XStack
-                testID="wishlist-header"
-                alignItems="center"
-                justifyContent="space-between"
-                flexWrap="wrap"
-                gap="$2"
-              >
-                <Heading level={1} flexShrink={1}>{wishlist("title")}</Heading>
-                <NotificationBell />
-                {state.status === "ready" ? (
-                  <YStack testID="wishlist-actions" gap="$1" alignItems="flex-start">
-                    <XStack flexWrap="wrap" alignItems="center" gap="$2">
-                      {/* The icon explains the copy button: the two wrap as one pair, so
-                          the icon is never left alone on a line of its own. */}
-                      <XStack alignItems="center" gap="$2">
-                        <Button
-                          testID="wishlist-copy-link"
-                          label={wishlist("copyLink")}
-                          ariaDescribedBy={canShare ? undefined : COPY_LINK_REASON_ID}
-                          hint={canShare ? undefined : wishlist("copyLinkDisabledReason")}
-                          onPress={copyLink}
-                          disabled={!canShare}
-                          focusableWhenDisabled
-                        />
-                        <InfoButton
-                          testID="wishlist-copy-link-info"
-                          label={wishlist("copyLinkHelpLabel")}
-                          explanation={wishlist("copyLinkHelp")}
-                          closeLabel={wishlist("copyLinkHelpClose")}
-                        />
-                      </XStack>
-                      <Button
-                        testID="wishlist-copy-invite-link"
-                        label={wishlist("copyInviteLink")}
-                        variant="secondary"
-                        onPress={handleCopyInvite}
-                      />
-                    </XStack>
-                    {!canShare ? (
-                      <Text
-                        id={COPY_LINK_REASON_ID}
-                        testID="wishlist-copy-link-reason"
-                        kind="caption"
-                        tone="muted"
-                      >
-                        {wishlist("copyLinkDisabledReason")}
-                      </Text>
-                    ) : null}
-                  </YStack>
-                ) : null}
-              </XStack>
-
-              {content}
-
-              {/* Story 6.2: «Выйти» and the temporary section links moved to the
-                  «Профиль» tab and the navigation; the footer keeps «Написать
-                  автору» only. */}
-              <SiteFooter />
-            </Column>
-          </PageContainer>
-        </PageScroll>
-        {layers}
-      </SafeArea>
-    </Screen>
+    <>
+      {content}
+      {layers}
+    </>
   );
 }
 

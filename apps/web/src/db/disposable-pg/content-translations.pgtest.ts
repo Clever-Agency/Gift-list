@@ -185,6 +185,7 @@ describe.sequential("content translations migration on disposable PostgreSQL", f
           blank: "   ",
           empty: "",
           nothing: null,
+          number: 42,
         }),
         STAMP,
       ],
@@ -251,7 +252,7 @@ describe.sequential("content translations migration on disposable PostgreSQL", f
     ]);
   });
 
-  it("expands the tag labels JSON and skips blank or null captions", async function labelsBackfill() {
+  it("expands the tag labels JSON and skips blank, null or non-string captions", async function labelsBackfill() {
     const rows = await sql.query<{ locale: string; label: string }>(
       `SELECT "locale", "label"
          FROM "TagTranslation"

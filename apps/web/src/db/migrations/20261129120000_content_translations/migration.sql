@@ -113,13 +113,14 @@ FROM "EditorialItem";
 -- Backfill: expand `Tag.labels` into rows. Every key is kept, not only the
 -- currently supported locales: captions for a language added later must not be
 -- lost. Keys are normalized to lowercase; a duplicate after normalization keeps
--- the first row. Blank and null captions are skipped because the CHECK above
--- forbids them.
+-- the first row. Only non-blank string captions are copied: the CHECK above
+-- forbids blanks, and a non-string value in the JSON is not a caption.
 INSERT INTO "TagTranslation" ("tagId", "locale", "label", "updatedAt")
 SELECT "tag"."id", lower(btrim("label"."key")), "label"."value", "tag"."updatedAt"
 FROM "Tag" AS "tag"
 CROSS JOIN LATERAL jsonb_each_text("tag"."labels") AS "label"("key", "value")
-WHERE "label"."value" IS NOT NULL
+WHERE jsonb_typeof("label"."value") = 'string'
+  AND btrim("label"."key") <> ''
   AND btrim("label"."value") <> ''
 ON CONFLICT ("tagId", "locale") DO NOTHING;
 

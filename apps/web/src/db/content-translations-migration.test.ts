@@ -83,6 +83,8 @@ describe("content translations migration (Story 10.3/10.4, AD-27)", () => {
     expect(sql).toContain('CROSS JOIN LATERAL jsonb_each_text("tag"."labels")');
     expect(sql).toContain('lower(btrim("label"."key"))');
     expect(sql).toContain('ON CONFLICT ("tagId", "locale") DO NOTHING');
+    expect(sql).toContain('jsonb_typeof("label"."value") = \'string\'');
+    expect(sql).toContain('btrim("label"."key") <> \'\'');
     expect(sql).toContain('btrim("label"."value") <> \'\'');
   });
 

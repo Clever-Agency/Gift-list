@@ -57,6 +57,7 @@ import { SessionLoadingScreen } from "@/ui/session-loading-screen";
 import { SiteFooter } from "@/ui/site-footer";
 import { ToastHost } from "@/ui/toast";
 import { useCardGrid } from "@/ui/use-card-grid";
+import { OwnerWishlist, type OwnerWishlistToast } from "@/wishlist/owner-wishlist";
 
 /**
  * A failed profile read offers the retry view; `not_found` is its own state, the
@@ -140,6 +141,13 @@ type ToastState = { message: string; tone: "info" | "error"; nick: string };
  * and to a friend of an owner who opened the switch. The screen draws only that
  * block and never restores a hidden field; the own profile reads the same and
  * carries one extra «Изменить» link to `/profile`.
+ *
+ * П4.1 (D-71): `/u/:nick` is the shared wishlist screen. The own mode draws the
+ * owner's list exactly as `/` did — the first «+» card, the ⋯ menu of every card,
+ * «Получено (N)» and «Архив (N)» — through `OwnerWishlist`, which reads the owner
+ * route and keeps every state of the list. The profile header stays above it, so
+ * the header and the actions menu are the next step of the package (П4.2). A
+ * foreign profile keeps the viewer cards with hearts.
  */
 export default function ProfileScreen() {
   const t = useTranslations("app");
@@ -170,6 +178,10 @@ export default function ProfileScreen() {
   );
   const [attempt, setAttempt] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
+  // П4.1: the owner's list inside this screen draws its own notices; the absolutely
+  // positioned toast has to stay on the screen, not inside the page scroll, so it is
+  // handed up here.
+  const [ownerToast, setOwnerToast] = useState<OwnerWishlistToast | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [pendingNick, setPendingNick] = useState<string | null>(null);
   const [subscriptionNick, setSubscriptionNick] = useState<string | null>(null);
@@ -321,9 +333,9 @@ export default function ProfileScreen() {
       ? { status: "loading" }
       : state;
   const viewer = auth.state.user;
-  // Story 5.3: the profile reads the same one list; closed wishes are shown in
-  // «Уже подарено» without actions. `/u/:nick` cards never carry `undoUntil`, so
-  // the owner's window and its actions stay on «Мой вишлист».
+  // Story 5.3: the profile reads the same one list; the viewer's closed wishes are
+  // shown in «Уже подарено» without actions. П4.1: the owner's closed cards keep the
+  // undo window and the ⋯ menu — `OwnerWishlist` owns them, exactly as `/` did.
   const allGifts = view.status === "ready" ? view.gifts : [];
   const activeGifts = allGifts.filter(function notClosed(gift) {
     return gift.status !== "CLOSED";
@@ -868,7 +880,14 @@ export default function ProfileScreen() {
                         />
                       ) : null}
                     </XStack>
-                    {allGifts.length === 0 ? (
+                    {ownProfile ? (
+                      <OwnerWishlist
+                        mode="embedded"
+                        onToast={function showOwnerWishlistToast(next) {
+                          setOwnerToast(next);
+                        }}
+                      />
+                    ) : allGifts.length === 0 ? (
                       <EmptyState title={wishlist("emptyTitle")} />
                     ) : (
                       <>
@@ -881,7 +900,7 @@ export default function ProfileScreen() {
                                   gift={gift}
                                   width={cardWidth}
                                   ownerNick={view.owner.nick}
-                                  heart={!ownProfile}
+                                  heart
                                 />
                               );
                             })}
@@ -904,7 +923,7 @@ export default function ProfileScreen() {
                                   gift={gift}
                                   width={cardWidth}
                                   ownerNick={view.owner.nick}
-                                  heart={!ownProfile}
+                                  heart
                                 />
                               );
                             })}
@@ -924,6 +943,21 @@ export default function ProfileScreen() {
             message={toast.message}
             tone={toast.tone}
             onDismiss={dismissToast}
+            offsetBottom={spacing["page-gutter"]}
+          />
+        ) : null}
+        {/* П4.1: a notice of the owner's list («Отмечено полученным», «Ссылка
+            скопирована») is drawn here, on the screen, and not inside the scroll. */}
+        {ownerToast !== null ? (
+          <ToastHost
+            message={ownerToast.message}
+            tone={ownerToast.tone}
+            action={ownerToast.action}
+            actionRef={ownerToast.actionRef}
+            durationMs={ownerToast.durationMs}
+            onDismiss={function dismissOwnerToast() {
+              setOwnerToast(null);
+            }}
             offsetBottom={spacing["page-gutter"]}
           />
         ) : null}

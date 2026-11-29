@@ -1140,7 +1140,7 @@ describe("страница желания: «назад» к списку-ист
     expect(backLink()?.textContent).toBe("К броням");
   });
 
-  it("у владельца без источника — свой вишлист", async () => {
+  it("у владельца без источника — свой вишлист /u/{свой ник}", async () => {
     api.apiRequest.mockImplementation(function answer(path: string) {
       if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
       if (path === "/api/v1/me/gifts/g1") {
@@ -1150,7 +1150,7 @@ describe("страница желания: «назад» к списку-ист
     });
     await mount();
 
-    expect(backLink()?.getAttribute("data-href")).toBe("/");
+    expect(backLink()?.getAttribute("data-href")).toBe("/u/anna");
     expect(backLink()?.textContent).toBe("Назад к списку желаний");
   });
 
@@ -1219,7 +1219,7 @@ describe("страница желания: «назад» к списку-ист
 
     await pressBack();
 
-    expect(backLink()?.getAttribute("data-href")).toBe("/");
+    expect(backLink()?.getAttribute("data-href")).toBe("/u/anna");
     expect(navigation.back).not.toHaveBeenCalled();
     expect(navigation.navigate).not.toHaveBeenCalled();
   });

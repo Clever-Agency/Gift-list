@@ -69,6 +69,11 @@ vi.mock("expo-router", async () => {
       });
     },
     useLocalSearchParams: () => search.params,
+    // The owner's list (П4.1) is a child of this screen and refreshes itself on
+    // focus, like the former own-wishlist route did.
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      React.useEffect(effect, [effect]);
+    },
   };
 });
 vi.mock("react-native-safe-area-context", async () => {
@@ -195,6 +200,40 @@ function respond(profile: unknown, session: unknown = { ok: true, data: user }) 
   api.apiRequest.mockImplementation((path: string) =>
     Promise.resolve(path === "/api/v1/me" ? session : profile),
   );
+}
+
+/** The owner's own list (`GET /api/v1/me/gifts`) read by `OwnerWishlist`. */
+function ownListAnswer(
+  cards: unknown[],
+  archived: unknown[] = [],
+  publicToken?: string,
+) {
+  return {
+    ok: true,
+    data: {
+      access: "gifts",
+      gifts: cards,
+      archived,
+      archivedTotal: archived.length,
+      ...(publicToken === undefined ? {} : { publicToken }),
+    },
+  };
+}
+
+/**
+ * The own profile (П4.1) reads the profile and the owner's list: the header comes
+ * from `/api/v1/u/:nick`, the grid from `GET /api/v1/me/gifts`, exactly as `/` did.
+ */
+function respondOwn(
+  profile: unknown,
+  ownList: unknown,
+  session: unknown = { ok: true, data: user },
+) {
+  api.apiRequest.mockImplementation((path: string) => {
+    if (path === "/api/v1/me") return Promise.resolve(session);
+    if (path === "/api/v1/me/gifts") return Promise.resolve(ownList);
+    return Promise.resolve(profile);
+  });
 }
 
 function profileReads(): number {
@@ -473,7 +512,10 @@ describe("профиль: карточка и желания", () => {
 
   it("на своём профиле сердечка на желаниях нет", async () => {
     search.params = { nick: "anya" };
-    respond(giftsAnswer([gift()], { displayName: "Аня", nick: "anya" }));
+    respondOwn(
+      giftsAnswer([], { displayName: "Аня", nick: "anya" }),
+      ownListAnswer([gift()]),
+    );
     await mount();
 
     expect(text()).toContain("Наушники");
@@ -546,6 +588,7 @@ describe("профиль: карточка и желания", () => {
     const pending = new Promise(() => {});
     api.apiRequest.mockImplementation((path: string) => {
       if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts") return Promise.resolve(ownListAnswer([gift()]));
       if (path === "/api/v1/u/anya") {
         return Promise.resolve(
           giftsAnswer([gift()], { displayName: "Аня", nick: "anya" }),
@@ -590,6 +633,91 @@ describe("профиль: карточка и желания", () => {
     expect(text()).not.toContain("Наушники");
     expect(text()).toContain("Не получилось загрузить. Попробуйте ещё раз.");
     expect(button("Повторить")).toBeDefined();
+  });
+});
+
+/**
+ * П4.1 (D-71): `/u/:nick` — один экран для своего и чужого вишлиста. Свой режим
+ * показывает ту же сетку владельца, что и `/`: «+», ⋯ у карточек, «Получено (N)»
+ * и «Архив (N)». Чужой профиль остаётся зрительским: без «+» и без ⋯.
+ */
+describe("профиль: свой и чужой вишлист (П4.1)", () => {
+  function addCard(): HTMLAnchorElement | null {
+    return container.querySelector<HTMLAnchorElement>(
+      '[data-testid="wishlist-add-card"] a[role="link"]',
+    );
+  }
+
+  async function pressToggle(testID: string) {
+    const target = container.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+    expect(target, testID).not.toBeNull();
+    await act(async () => {
+      target?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle(10);
+  }
+
+  it("свой: «+» первая карточка, ⋯ у карточек, «Получено (N)» и «Архив (N)»", async () => {
+    search.params = { nick: "anya" };
+    respondOwn(
+      giftsAnswer([], { displayName: "Аня", nick: "anya" }),
+      ownListAnswer(
+        [
+          gift(),
+          gift({
+            id: "g2",
+            title: "Свитер",
+            status: "CLOSED",
+            undoUntil: "2026-11-01T10:10:00.000Z",
+          }),
+        ],
+        [
+          gift({
+            id: "g3",
+            title: "Плед",
+            status: "CLOSED",
+            undoUntil: "2026-10-01T10:10:00.000Z",
+            archivedAt: "2026-10-02T10:00:00.000Z",
+          }),
+        ],
+        "tok",
+      ),
+    );
+    await mount();
+
+    const card = addCard();
+    expect(card?.getAttribute("href")).toBe("/gifts/new");
+    const firstItem = container.querySelector('[role="list"] [role="listitem"]');
+    expect(firstItem?.contains(card ?? null)).toBe(true);
+
+    // The owner keeps the ⋯ of every active card and both collapsed sections.
+    const menu = container.querySelector<HTMLElement>(
+      '[data-testid="wishlist-card-menu-g1"]',
+    );
+    expect(menu).not.toBeNull();
+    await act(async () => {
+      menu?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle(10);
+    expect(text()).toContain("Отметить полученным");
+    await pressInDialog("Закрыть");
+
+    expect(text()).toContain("Получено (1)");
+    expect(text()).toContain("Архив (1)");
+    expect(text()).not.toContain("Свитер");
+    expect(text()).not.toContain("Плед");
+
+    await pressToggle("wishlist-archive-toggle");
+    expect(text()).toContain("Плед");
+  });
+
+  it("чужой: без «+», без ⋯ и с сердечками", async () => {
+    respond(giftsAnswer([gift()]));
+    await mount();
+
+    expect(addCard()).toBeNull();
+    expect(container.querySelector('[data-testid^="wishlist-card-menu-"]')).toBeNull();
+    expect(container.querySelector('[data-testid="gift-heart-g1"]')).not.toBeNull();
   });
 });
 
@@ -644,7 +772,7 @@ describe("профиль: поля профиля (CLE-129/T8.4)", () => {
 
   it("свой профиль показывает те же детали и ведёт в /profile по «Изменить»", async () => {
     search.params = { nick: "anya" };
-    respond(
+    respondOwn(
       giftsAnswer(
         [],
         { displayName: "Аня", nick: "anya" },
@@ -653,6 +781,7 @@ describe("профиль: поля профиля (CLE-129/T8.4)", () => {
         undefined,
         { ...details, profileVisibleToFriends: true },
       ),
+      ownListAnswer([]),
     );
     await mount();
 
@@ -859,11 +988,12 @@ describe("профиль: принятие и отказ (Story 4.2.3)", () => {
 
   it("свой профиль: ни принятия, ни отказа, ни cooldown, ни блока", async () => {
     search.params = { nick: "anya" };
-    respond(
+    respondOwn(
       giftsAnswer([], { displayName: "Аня", nick: "anya" }, "NONE", {
         hours: 4,
         rejected: false,
       }),
+      ownListAnswer([]),
     );
     await mount();
 
@@ -1064,7 +1194,10 @@ describe("профиль: приглашение в друзья (Story 4.1.3)",
 
   it("свой профиль: chip «Это вы» и никаких действий", async () => {
     search.params = { nick: "anya" };
-    respond(giftsAnswer([], { displayName: "Аня", nick: "anya" }, "NONE"));
+    respondOwn(
+      giftsAnswer([], { displayName: "Аня", nick: "anya" }, "NONE"),
+      ownListAnswer([]),
+    );
     await mount();
 
     expect(text()).toContain("Это вы");

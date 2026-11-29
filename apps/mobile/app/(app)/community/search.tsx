@@ -96,9 +96,11 @@ function seedQuery(value: string | string[] | undefined): string {
 }
 
 /**
- * `/search` (Story 3.5, UX-A13): the session gate is the same as on settings.
- * An anonymous visitor leaves for login with a return here; the search itself
- * starts only after `/me` answers, so the screen never queries as a stranger.
+ * `/community/search` (Story 3.5, UX-A13; the address is Story 6.9 /
+ * CLE-152/П4.6): the session gate is the same as on settings. An anonymous
+ * visitor leaves for login with a return here; the search itself starts only
+ * after `/me` answers, so the screen never queries as a stranger. The old
+ * `/search` address redirects here and keeps `?q=`.
  */
 export default function SearchScreen() {
   const auth = useAuth();
@@ -110,8 +112,8 @@ export default function SearchScreen() {
       router.replace({
         pathname: "/login",
         params: sessionExpired
-          ? { next: "/search", reason: "session_expired" }
-          : { next: "/search" },
+          ? { next: "/community/search", reason: "session_expired" }
+          : { next: "/community/search" },
       });
     }
   }, [auth.state.status, sessionExpired]);

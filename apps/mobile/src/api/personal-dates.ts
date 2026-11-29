@@ -7,7 +7,7 @@ import {
 import { apiRequest, type ClientResult } from "@/api/client";
 
 /**
- * Story 7.5 (AD-23): the owner's own dates of `/profile`. Every answer is
+ * Story 7.5 (AD-23): the owner's own dates of `/settings/dates`. Every answer is
  * re-checked with the shared contract (AD-12), so a body outside it is `invalid`,
  * not a broken connection. The edit form reads the row from the list answer: the
  * single-date route has no `GET`.

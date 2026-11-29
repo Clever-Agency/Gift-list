@@ -39,6 +39,7 @@ What is not a prop:
 
 - The trigger is an icon-only control: the visible mark is \`MoreVertical\` 16 px, the accessible name is the required \`label\`, e.g. «Действия: Алёна».
 - The list of actions is a ready-made set in the sandbox; the component orders it itself, so destructive items always go last, after one divider.
+- A disabled item keeps its place, reads muted and carries the reason in \`hint\`: the menu never hides an action it cannot run or promises a press that does nothing.
 - The trigger is a sibling of the profile link, never its child: a press on the icon must not open the profile. \`forwardRef\` reaches the trigger, so a screen can put focus back on it after an action.
 - The layer is \`BottomSheet\`: Esc, a scrim press and a pick close it, and a phone shows the same sheet with the system «назад».
         `.trim(),
@@ -177,4 +178,33 @@ export const LongContentNarrow: Story = {
     );
   },
   globals: { viewport: { value: "w360" } },
+};
+
+/**
+ * A disabled row keeps its place and explains itself: the copy action of the
+ * owner's profile has nothing to share while the list has no wish open to
+ * everyone, so the row stays visible, reads muted and carries the reason.
+ */
+export const DisabledItem: Story = {
+  tags: ["!dev"],
+  render: function DisabledItemStory() {
+    return (
+      <YStack width={360} maxWidth="100%" padding="$2" backgroundColor="$surface">
+        <OverflowMenu
+          label="Действия: Аня"
+          title="Аня"
+          items={[
+            { key: "edit", label: "Редактировать", onPress: noop },
+            {
+              key: "copy",
+              label: "Скопировать ссылку",
+              onPress: noop,
+              disabled: true,
+              hint: "Нет желаний, открытых для всех: приватные и архивные не показываются.",
+            },
+          ]}
+        />
+      </YStack>
+    );
+  },
 };

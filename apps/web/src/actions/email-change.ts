@@ -21,7 +21,7 @@ const unauthenticated = {
  * outcome in `?error=` on a stale link. A relative path is allowed by its origin
  * check and works for the web build; the app screen reads the same param (T9.2).
  */
-const EMAIL_CHANGE_CALLBACK_URL = "/profile?emailChanged=1";
+const EMAIL_CHANGE_CALLBACK_URL = "/settings/personal?emailChanged=1";
 
 const accepted = { ok: true as const, data: { accepted: true as const } };
 

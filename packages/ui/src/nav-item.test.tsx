@@ -9,39 +9,45 @@ import { createMount, declarationsFor, stateValues } from "./test-utils";
 
 const mounted = createMount();
 
+/**
+ * D-69 / `DESIGN.md` → Навигация приложения: a bottom tab is **icon only** — no
+ * visible caption, the name stays in `aria-label` — and the current section is a
+ * `muted` fill with the `primary` glyph, never a 3 px strip. A side item keeps its
+ * label and uses the same fill without the left strip.
+ */
 describe("NavItem (tab, web)", () => {
-  it("настоящая ссылка: адрес, подпись с числом и без aria-current у неактивной", async () => {
+  it("настоящая ссылка без подписи: имя в aria-label, badge в дереве, без aria-current", async () => {
     const { container, render } = mounted();
     await render(
       <NavItem
-        label="Друзья"
-        secondary="Друзья, 2 запроса"
+        label="Сообщество"
+        secondary="Сообщество, 2 запроса"
         icon={<Users />}
         badge={2}
         selected={false}
-        href="/friends"
-        testID="friends"
+        href="/community/friends"
+        testID="community"
       />,
     );
 
     const anchors = container.querySelectorAll("a");
     expect(anchors).toHaveLength(1);
-    expect(anchors[0].getAttribute("href")).toBe("/friends");
+    expect(anchors[0].getAttribute("href")).toBe("/community/friends");
     expect(anchors[0].getAttribute("aria-current")).toBeNull();
-    expect(anchors[0].getAttribute("aria-label")).toBe("Друзья, 2 запроса");
-    expect(anchors[0].textContent).toContain("Друзья");
-    expect(anchors[0].textContent).toContain("2");
+    expect(anchors[0].getAttribute("aria-label")).toBe("Сообщество, 2 запроса");
+    // Icon only: the caption is not drawn, only the decorative count remains.
+    expect(anchors[0].textContent).toBe("2");
     expect(container.querySelector("svg")).not.toBeNull();
 
     // The badge is decorative; the item's own name carries the number.
-    const badge = container.querySelector<HTMLElement>("[data-testid='friends-badge']");
+    const badge = container.querySelector<HTMLElement>("[data-testid='community-badge']");
     expect(badge?.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("активная вкладка: aria-current, полоса 3 px primary и высота 56", async () => {
+  it("активная вкладка: aria-current, заливка muted, иконка primary, полосы 3 px нет", async () => {
     const { container, render } = mounted();
     await render(
-      <NavItem label="Вишлист" icon={<Users />} selected href="/" testID="wishlist" />,
+      <NavItem label="Мой вишлист" icon={<Users testID="glyph" />} selected href="/u/anya" testID="wishlist" />,
     );
 
     const item = container.querySelector<HTMLElement>("[data-testid='wishlist']") as HTMLElement;
@@ -51,20 +57,14 @@ describe("NavItem (tab, web)", () => {
       "var(--t-size-tab-bar)",
     );
     expect(spacing["tab-bar"]).toBe(56);
-    expect(declarationsFor(item, "border-top-width").map((one) => one.value)).toContain("3px");
-    expect(declarationsFor(item, "border-color").map((one) => one.value)).toContain(
-      "var(--primary)",
+    expect(declarationsFor(item, "background-color").map((one) => one.value)).toContain(
+      "var(--muted)",
     );
-  });
-
-  it("иконка Bell берёт цвет активной вкладки — primary, как другие иконки", async () => {
-    const { container, render } = mounted();
-    await render(
-      <NavItem label="Уведомления" icon={<Bell testID="bell" />} selected href="/notifications" />,
+    // The old bottom strip is gone (D-69, D-84).
+    expect(declarationsFor(item, "border-top-width")).toHaveLength(0);
+    expect(container.querySelector<SVGElement>("[data-testid='glyph']")?.getAttribute("stroke")).toBe(
+      colors.primary,
     );
-
-    const icon = container.querySelector<SVGElement>("[data-testid='bell']");
-    expect(icon?.getAttribute("stroke")).toBe(colors.primary);
   });
 
   it("иконка Bell у невыбранной вкладки — muted-foreground, а не цвет ссылки", async () => {
@@ -84,25 +84,21 @@ describe("NavItem (tab, web)", () => {
 
   it("ссылка не отдаёт браузерные цвета :link/:visited/:active — color: inherit", async () => {
     const { container, render } = mounted();
-    await render(
-      <NavItem label="Поиск" icon={<Users />} selected={false} href="/search" testID="search" />,
-    );
+    await render(<NavItem label="Настройки" icon={<Users />} selected={false} href="/settings" testID="settings" />);
 
-    const item = container.querySelector<HTMLElement>("[data-testid='search']") as HTMLElement;
+    const item = container.querySelector<HTMLElement>("[data-testid='settings']") as HTMLElement;
     expect(declarationsFor(item, "color").map((one) => one.value)).toContain("inherit");
   });
 
-  it("неактивная вкладка: полоса прозрачная, без aria-current", async () => {
+  it("неактивная вкладка: без aria-current, без заливки, без полосы", async () => {
     const { container, render } = mounted();
-    await render(<NavItem label="Поиск" icon={<Users />} selected={false} href="/search" testID="search" />);
+    await render(<NavItem label="Брони" icon={<Users />} selected={false} href="/reservations" testID="res" />);
 
-    const item = container.querySelector<HTMLElement>("[data-testid='search']") as HTMLElement;
+    const item = container.querySelector<HTMLElement>("[data-testid='res']") as HTMLElement;
     expect(item.getAttribute("aria-current")).toBeNull();
-    expect(declarationsFor(item, "border-top-width").map((one) => one.value)).toContain("3px");
-    // The resting strip is transparent: no `primary` rule at all.
-    expect(declarationsFor(item, "border-color").map((one) => one.value)).not.toContain(
-      "var(--primary)",
-    );
+    expect(declarationsFor(item, "border-top-width")).toHaveLength(0);
+    expect(stateValues(item, "base", "background-color")).toEqual(["transparent"]);
+    expect(stateValues(item, "hover", "background-color")).toEqual(["var(--muted)"]);
   });
 
   it("isFocused от TabTrigger asChild считается активностью", async () => {
@@ -116,21 +112,22 @@ describe("NavItem (tab, web)", () => {
     );
   });
 
-  it("badge 0 не рисуется и не попадает в имя", async () => {
+  it("badge 0 не рисуется, а имя всё равно остаётся у ссылки", async () => {
     const { container, render } = mounted();
     await render(
-      <NavItem label="Друзья" icon={<Users />} badge={0} selected={false} href="/friends" testID="friends" />,
+      <NavItem label="Сообщество" icon={<Users />} badge={0} selected={false} href="/community/friends" testID="community" />,
     );
 
-    expect(container.querySelectorAll("[data-testid='friends-badge']")).toHaveLength(0);
-    expect(container.querySelector("a")?.getAttribute("aria-label")).toBeNull();
+    expect(container.querySelectorAll("[data-testid='community-badge']")).toHaveLength(0);
+    expect(container.querySelector("a")?.getAttribute("aria-label")).toBe("Сообщество");
+    expect(container.textContent).toBe("");
   });
 
   it("переход делает сама ссылка: press зовёт onPress", async () => {
     const onPress = vi.fn();
     const { container, render } = mounted();
     await render(
-      <NavItem label="Профиль" icon={<Users />} selected={false} href="/profile" onPress={onPress} />,
+      <NavItem label="Настройки" icon={<Users />} selected={false} href="/settings" onPress={onPress} />,
     );
 
     const anchor = container.querySelector("a") as HTMLAnchorElement;
@@ -142,12 +139,12 @@ describe("NavItem (tab, web)", () => {
 });
 
 describe("NavItem (side, web)", () => {
-  it("строка: высота 44, полоса слева и фон muted у активной", async () => {
+  it("строка: высота 44, фон muted у активной, полосы слева нет", async () => {
     const { container, render } = mounted();
     await render(
       <NavItem
         variant="side"
-        label="Мои брони"
+        label="Брони"
         icon={<Users />}
         selected
         href="/reservations"
@@ -157,12 +154,12 @@ describe("NavItem (side, web)", () => {
 
     const item = container.querySelector<HTMLElement>("[data-testid='reservations']") as HTMLElement;
     expect(item.getAttribute("aria-current")).toBe("page");
-    expect(item.textContent).toContain("Мои брони");
+    expect(item.textContent).toContain("Брони");
     expect(declarationsFor(item, "min-height").map((one) => one.value)).toContain(
       "var(--t-size-touch-target)",
     );
     expect(spacing["touch-target"]).toBe(44);
-    expect(declarationsFor(item, "border-left-width").map((one) => one.value)).toContain("3px");
+    expect(declarationsFor(item, "border-left-width")).toHaveLength(0);
     expect(declarationsFor(item, "background-color").map((one) => one.value)).toContain(
       "var(--muted)",
     );
@@ -214,7 +211,7 @@ describe("NavItem (side, web): hover", () => {
   it("невыбранная строка заливается muted на hover, переход 160 мс", async () => {
     const { container, render } = mounted();
     await render(
-      <NavItem variant="side" label="Мои брони" icon={<Users />} selected={false} href="/reservations" testID="res" />,
+      <NavItem variant="side" label="Брони" icon={<Users />} selected={false} href="/reservations" testID="res" />,
     );
     const item = container.querySelector<HTMLElement>("[data-testid='res']") as HTMLElement;
 
@@ -236,5 +233,7 @@ describe("NavItem (native twin)", () => {
     expect(navItemNativeSource).toContain("<Pressable");
     // The badge count must be in the name, as on the web.
     expect(navItemNativeSource).toContain("badge !== undefined && badge > 0 ? `${label}, ${badge}`");
+    // A tab has no visible caption; the phone draws no label for it either.
+    expect(navItemNativeSource).toContain('{tab ? (');
   });
 });

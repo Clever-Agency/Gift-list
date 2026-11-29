@@ -102,7 +102,7 @@ describe("requestEmailChange", () => {
       locale: "ru",
     });
     expect(changeEmail).toHaveBeenCalledWith({
-      body: { newEmail: "new@example.com", callbackURL: "/profile?emailChanged=1" },
+      body: { newEmail: "new@example.com", callbackURL: "/settings/personal?emailChanged=1" },
       headers,
     });
   });

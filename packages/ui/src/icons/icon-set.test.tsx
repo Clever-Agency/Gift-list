@@ -3,6 +3,7 @@ import type { JSX } from "react";
 import { describe, expect, it } from "vitest";
 import { createMount } from "../test-utils";
 import { ArrowLeft } from "./ArrowLeft";
+import { ChevronRight } from "./ChevronRight";
 import { Home } from "./Home";
 import { Lock } from "./Lock";
 import { Mail } from "./Mail";
@@ -18,6 +19,7 @@ type IconComponent = (props: { size?: number; color?: string; testID?: string })
 /** The glyphs of the UI-review set (`Story 1.11`), drawn like the older `icons/*`. */
 const ICONS: Array<[string, IconComponent]> = [
   ["ArrowLeft", ArrowLeft],
+  ["ChevronRight", ChevronRight],
   ["Home", Home],
   ["Lock", Lock],
   ["Mail", Mail],

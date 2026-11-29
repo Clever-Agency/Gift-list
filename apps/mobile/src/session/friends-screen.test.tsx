@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { subscriptionViewKey } from "@/friends/subscription-view.types";
 import { InviteBadgeProvider } from "@/navigation/invite-badge";
 import { AuthProvider } from "@/session/auth-context";
-import FriendsScreen from "../../app/(app)/(tabs)/friends";
+import FriendsScreen from "../../app/(app)/community/friends";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 const circle = vi.hoisted(() => ({
@@ -333,7 +333,7 @@ describe("друзья: гейт сессии", () => {
 
     expect(navigation.replace).toHaveBeenCalledWith({
       pathname: "/login",
-      params: { next: "/friends" },
+      params: { next: "/community/friends" },
     });
     expect(circle.fetchFriends).not.toHaveBeenCalled();
   });
@@ -531,7 +531,7 @@ describe("друзья: поиск среди друзей", () => {
     await press(controlByText("Искать среди всех пользователей"));
 
     expect(navigation.push).toHaveBeenCalledWith({
-      pathname: "/search",
+      pathname: "/community/search",
       params: { q: "призрак" },
     });
   });
@@ -544,7 +544,7 @@ describe("друзья: поиск среди друзей", () => {
     expect(text()).toContain("Пока нет друзей");
     expect(testId("friends-find-contacts")).toBeNull();
     await press(controlByText("Найти знакомых"));
-    expect(navigation.push).toHaveBeenLastCalledWith("/friends/contacts");
+    expect(navigation.push).toHaveBeenLastCalledWith("/community/contacts");
   });
 
   it("холодная загрузка — скелеты, ошибка — «Повторить» с тем же запросом", async () => {

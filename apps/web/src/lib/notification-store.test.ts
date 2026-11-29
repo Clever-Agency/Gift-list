@@ -125,6 +125,8 @@ function record(changes: Partial<Notification> = {}): Notification {
 beforeEach(function reset() {
   vi.resetAllMocks();
   db.gift.findUnique.mockResolvedValue(gift);
+  // Story 6.9: the owner's DATE_OWN reminder builds `/u/{nick}` from the account.
+  db.user.findUnique.mockResolvedValue({ nick: "owner" });
   db.user.findUniqueOrThrow.mockResolvedValue(defaults);
   db.relationsBetween.mockResolvedValue({ blocked: false, friend: false, subscriber: false, contactMatch: false });
   // Story 6.6: `enqueueGiftNotification` reports how many rows it actually
@@ -286,13 +288,24 @@ describe("notification privacy and availability", function privacyTests() {
     await expect(projectNotification(row, { ...defaults, datesEmail: false }, "email", now)).resolves.toBeNull();
   });
 
-  it("opens «Мой вишлист» from the own birthday reminder", async function ownReminderHref() {
+  it("opens «Мой вишлист» at the owner's own address from the own birthday reminder", async function ownReminderHref() {
     const row = record({ kind: "DATE_OWN", giftId: null, actorId: null, payload: {} });
     await expect(projectNotification(row, defaults, "inApp", now)).resolves.toMatchObject({
-      href: "/",
+      href: "/u/owner",
       event: { kind: "DATE_OWN" },
     });
-    await expect(projectNotification(row, defaults, "email", now)).resolves.toMatchObject({ href: "/" });
+    await expect(projectNotification(row, defaults, "email", now)).resolves.toMatchObject({ href: "/u/owner" });
+
+    // The nick is a path segment: characters that need encoding are encoded the
+    // same way the app builds its own `/u/{ник}` link.
+    db.user.findUnique.mockResolvedValueOnce({ nick: "аня" });
+    await expect(projectNotification(row, defaults, "inApp", now)).resolves.toMatchObject({
+      href: "/u/%D0%B0%D0%BD%D1%8F",
+    });
+
+    // A deleted account has no nick: the row stays readable but without a link.
+    db.user.findUnique.mockResolvedValueOnce(null);
+    await expect(projectNotification(row, defaults, "inApp", now)).resolves.toMatchObject({ href: null });
   });
 
   it("turns a reminder off by its own type switch, not only by the channel", async function reminderTypes() {
@@ -458,6 +471,13 @@ describe("Story 7.3: the friend birthday reminder", function birthdayReminder() 
       "«Плед», «Книга», «Наушники»",
     ]);
     expect(notificationText(item!.event, "ru")).not.toContain("2026");
+  });
+
+  it("encodes the nick of the profile link", async function encodedNick() {
+    db.user.findUnique.mockResolvedValueOnce({ name: "Аня", nick: "аня", profileVisibleToFriends: true });
+    const item = await projectNotification(birthdayRow(), defaults, "inApp", now);
+
+    expect(item?.href).toBe("/u/%D0%B0%D0%BD%D1%8F");
   });
 
   it("drops a holder, a status and a reservation phase from the payload", async function onlySummary() {
@@ -993,9 +1013,9 @@ describe("email notification queue", function mailTests() {
     expect(page).toBeDefined();
     expect(message.subject).toBe(`Скоро ваш день рождения — обновите вишлист — ${getBrandName()}`);
     expect(message.text.split("\n")[0]).toBe("Скоро ваш день рождения — обновите вишлист");
-    // Story 7.4: the letter leads to the site root, the web build's «Мой вишлист».
-    expect(message.text).toContain("https://example.test/\n\nОтписаться: ");
-    expect(message.html).toContain('<a href="https://example.test/">Обновить вишлист</a>');
+    // Story 6.9: the letter leads to the owner's own page, the web build's «Мой вишлист».
+    expect(message.text).toContain("https://example.test/u/owner\n\nОтписаться: ");
+    expect(message.html).toContain('<a href="https://example.test/u/owner">Обновить вишлист</a>');
     expect(message.html).toContain(`<a href="${page}">Отписаться</a>`);
     expect(message.headers).toEqual({
       "List-Unsubscribe": `<${page}/one-click>`,
@@ -1261,7 +1281,11 @@ describe("email notification queue", function mailTests() {
       record({ id: "own", kind: "DATE_OWN", giftId: null, actorId: null, payload: {} }),
     ]);
     db.relationsBetween.mockResolvedValue({ blocked: false, friend: true, subscriber: false, contactMatch: false });
-    db.user.findUnique.mockResolvedValue({ name: "Аня", nick: "anya", profileVisibleToFriends: true });
+    db.user.findUnique.mockImplementation(async function person(args: { where: { id: string } }) {
+      return args.where.id === "friend"
+        ? { name: "Аня", nick: "anya", profileVisibleToFriends: true }
+        : { name: "Владелец", nick: "owner", profileVisibleToFriends: true };
+    });
     const send = vi.fn<NonNullable<Parameters<typeof processNotificationEmails>[1]>>().mockResolvedValue("sent");
 
     await expect(processNotificationEmails(now, send, "https://example.test"))
@@ -1270,9 +1294,9 @@ describe("email notification queue", function mailTests() {
     const message = send.mock.calls[0]![0];
     expect(message.text).toContain("У Аня день рождения 14.03");
     expect(message.text).toContain("Скоро ваш день рождения — обновите вишлист");
-    // Story 7.4: the own reminder inside the digest leads to the site root (browser).
-    expect(message.text).toContain("Скоро ваш день рождения — обновите вишлист\nhttps://example.test/");
-    expect(message.html).toContain('<a href="https://example.test/">Обновить вишлист</a>');
+    // Story 6.9: the own reminder inside the digest leads to the owner's own page.
+    expect(message.text).toContain("Скоро ваш день рождения — обновите вишлист\nhttps://example.test/u/owner");
+    expect(message.html).toContain('<a href="https://example.test/u/owner">Обновить вишлист</a>');
     const friendPage = /^Отписаться от напоминаний о днях рождения и датах друзей: (https:\/\/\S+)$/m
       .exec(message.text)?.[1];
     const ownPage = /^Отписаться от напоминания обновить вишлист: (https:\/\/\S+)$/m.exec(message.text)?.[1];

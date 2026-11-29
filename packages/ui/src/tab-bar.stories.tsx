@@ -2,11 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { XStack } from "@tamagui/stacks";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { formatUnionType, propDoc } from "../../../.storybook/argTypes";
-import { CalendarCheck, Heart, Search, User, Users } from "./icons";
+import { CalendarCheck, Heart, Home, Settings, Users } from "./icons";
 import { NavItem } from "./nav-item";
 import { TabBar, type TabBarProps } from "./tab-bar";
 
-const TAB_SECTION_KEYS = ["wishlist", "search", "friends", "reservations", "profile"] as const;
+const TAB_SECTION_KEYS = ["home", "wishlist", "community", "reservations", "settings"] as const;
 
 type TabSectionKey = (typeof TAB_SECTION_KEYS)[number];
 
@@ -18,26 +18,25 @@ type TabSectionKey = (typeof TAB_SECTION_KEYS)[number];
  */
 type TabBarCatalogProps = TabBarProps & { active: TabSectionKey };
 
-/** The five sections of `UX-A13` in the order of the product. */
+/** The five sections of D-69 in the order of the product, icons only in the bar. */
 const SECTIONS = [
-  { key: "wishlist", label: "Вишлист", icon: <Heart />, href: "/" },
-  { key: "search", label: "Поиск", icon: <Search />, href: "/search" },
+  { key: "home", label: "Главная", icon: <Home />, href: "/" },
+  { key: "wishlist", label: "Мой вишлист", icon: <Heart />, href: "/u/alena" },
   {
-    key: "friends",
-    label: "Друзья",
-    secondary: "Друзья, 2 запроса",
+    key: "community",
+    label: "Сообщество",
+    secondary: "Сообщество, 2 запроса",
     icon: <Users />,
     badge: 2,
-    href: "/friends",
+    href: "/community/friends",
   },
   {
     key: "reservations",
     label: "Брони",
-    secondary: "Мои брони",
     icon: <CalendarCheck />,
     href: "/reservations",
   },
-  { key: "profile", label: "Профиль", icon: <User />, href: "/profile" },
+  { key: "settings", label: "Настройки", icon: <Settings />, href: "/settings" },
 ] as const satisfies readonly {
   key: TabSectionKey;
   label: string;
@@ -48,13 +47,14 @@ const SECTIONS = [
 }[];
 
 /**
- * The bottom bar of compact and medium (`DESIGN.md` → `components.tab-bar`):
- * five sections of `UX-A13`, the first one «Вишлист», the active section marked
- * by the bar, weight and colour. The browser gets a `<nav aria-label="Разделы">`
- * of links; the phone announces each item as a tab.
+ * The bottom bar of compact and medium (`DESIGN.md` → `components.tab-bar`, D-69):
+ * five sections of the product, **icons only**, the current one filled `muted` and
+ * its glyph `primary`. The browser gets a `<nav aria-label="Разделы">` of links;
+ * the phone announces each item as a tab. The caption of a tab stays for the
+ * screen reader only.
  *
- * The sandbox turns the caption and the selected section in the panel; the five
- * `NavItem`s are the ready-made set of the product, each a real link.
+ * The sandbox turns the selected section in the panel; the five `NavItem`s are the
+ * ready-made set of the product, each a real link.
  */
 const meta = {
   title: "UI/TabBar",
@@ -68,7 +68,9 @@ The bottom bar of compact and medium (\`DESIGN.md\` → \`components.tab-bar\`):
 
 What is not a prop:
 
-- The bar takes the five \`NavItem\`s of \`UX-A13\` in the product order. The sandbox builds them itself and offers «выбранный раздел» instead of a children knob.
+- The bar takes the five \`NavItem\`s of D-69 in the product order. The sandbox builds them itself and offers «выбранный раздел» instead of a children knob.
+- Tabs are **icons only** (D-69): the visible caption is gone, the name stays as the item's \`aria-label\` («Сообщество, 2 запроса» with the badge). The badge count is part of that name, never a colour-only cue.
+- The current section is a \`muted\` fill with the \`primary\` glyph; the old 3 px bottom strip is gone.
 - Every item is a real \`<a href>\` on the web, so «открыть в новой вкладке» and the context menu work without the router; a press navigates rather than changes a local tab.
 - The bar itself is a \`<nav aria-label>\` landmark, not a \`tablist\`: the sections are URL transitions (\`EXPERIENCE.md\` → Доступность → Навигация).
 - On the phone the bar keeps the home indicator with its own bottom inset and announces each item as a tab.
@@ -85,7 +87,7 @@ What is not a prop:
     }),
     children: propDoc({
       description:
-        "The five `NavItem`s in the order of `UX-A13`. The sandbox passes its own set; the showcases below may pass another one.",
+        "The five `NavItem`s in the order of D-69. The sandbox passes its own set; the showcases below may pass another one.",
       type: "ReactNode",
       control: false,
     }),
@@ -103,14 +105,14 @@ What is not a prop:
       table: {
         category: "Ручки каталога",
         type: { summary: formatUnionType(TAB_SECTION_KEYS) },
-        defaultValue: { summary: "wishlist" },
+        defaultValue: { summary: "home" },
       },
     },
   },
   args: {
     label: "Разделы",
     testID: "tab-bar",
-    active: "wishlist",
+    active: "home",
   },
 } satisfies Meta<TabBarCatalogProps>;
 
@@ -166,31 +168,30 @@ export const Playground: Story = {
   },
 };
 
-/** The five sections at 360 px, with the incoming-request badge on «Друзья». */
+/** The five sections at 360 px, with the incoming-request badge on «Сообщество». */
 export const Sections: Story = {
   render: function SectionsStory(args) {
     return (
       <TabBarPreview {...args} testID="tab-bar">
-        <NavItem label="Вишлист" icon={<Heart />} selected href="/" testID="tab-wishlist" />
-        <NavItem label="Поиск" icon={<Search />} selected={false} href="/search" testID="tab-search" />
+        <NavItem label="Главная" icon={<Home />} selected href="/" testID="tab-home" />
+        <NavItem label="Мой вишлист" icon={<Heart />} selected={false} href="/u/alena" testID="tab-wishlist" />
         <NavItem
-          label="Друзья"
-          secondary="Друзья, 2 запроса"
+          label="Сообщество"
+          secondary="Сообщество, 2 запроса"
           icon={<Users />}
           badge={2}
           selected={false}
-          href="/friends"
-          testID="tab-friends"
+          href="/community/friends"
+          testID="tab-community"
         />
         <NavItem
           label="Брони"
-          secondary="Мои брони"
           icon={<CalendarCheck />}
           selected={false}
           href="/reservations"
           testID="tab-reservations"
         />
-        <NavItem label="Профиль" icon={<User />} selected={false} href="/profile" testID="tab-profile" />
+        <NavItem label="Настройки" icon={<Settings />} selected={false} href="/settings" testID="tab-settings" />
       </TabBarPreview>
     );
   },
@@ -203,11 +204,11 @@ export const Medium: Story = {
   render: function MediumStory(args) {
     return (
       <TabBarPreview {...args}>
-        <NavItem label="Вишлист" icon={<Heart />} selected href="/" />
-        <NavItem label="Поиск" icon={<Search />} selected={false} href="/search" />
-        <NavItem label="Друзья" icon={<Users />} selected={false} href="/friends" />
+        <NavItem label="Главная" icon={<Home />} selected href="/" />
+        <NavItem label="Мой вишлист" icon={<Heart />} selected={false} href="/u/alena" />
+        <NavItem label="Сообщество" icon={<Users />} selected={false} href="/community/friends" />
         <NavItem label="Брони" icon={<CalendarCheck />} selected={false} href="/reservations" />
-        <NavItem label="Профиль" icon={<User />} selected={false} href="/profile" />
+        <NavItem label="Настройки" icon={<Settings />} selected={false} href="/settings" />
       </TabBarPreview>
     );
   },

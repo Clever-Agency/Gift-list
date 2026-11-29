@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import type { GiftCard } from "@gift-list/contracts";
-import { act, useSyncExternalStore } from "react";
+import { act, useSyncExternalStore, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/session/auth-context";
 import { controls, dialogElement, settle, typeInto } from "@/test/dom";
-import MyWishlistScreen from "../../app/(app)/(tabs)/index";
+import { ToastHost } from "@/ui/toast";
+import { OwnerWishlist, type OwnerWishlistToast } from "@/wishlist/owner-wishlist";
 import GiftDetailScreen from "../../app/(app)/gifts/[id]/index";
 import EditGiftScreen from "../../app/(app)/gifts/[id]/edit";
 import NewGiftScreen from "../../app/(app)/gifts/new";
@@ -36,7 +37,8 @@ const navigation = vi.hoisted(() => {
   type Target = string | { pathname: string; params?: Params };
 
   const listeners = new Set<() => void>();
-  let stack: Route[] = [{ pathname: "/", params: {} }];
+  const wishlistRoute: Route = { pathname: "/u/[nick]", params: { nick: "anya" } };
+  let stack: Route[] = [wishlistRoute];
 
   function normalize(target: Target): Route {
     return typeof target === "string"
@@ -94,7 +96,7 @@ const navigation = vi.hoisted(() => {
     // The array identity changes on every commit, so React sees each change.
     snapshot: () => stack,
     reset: () => {
-      stack = [{ pathname: "/", params: {} }];
+      stack = [wishlistRoute];
     },
     pathname: () => stack[stack.length - 1]?.pathname ?? "/",
     params: () => stack[stack.length - 1]?.params ?? {},
@@ -265,8 +267,11 @@ function Routes() {
     navigation.snapshot,
   );
   switch (stack[stack.length - 1]?.pathname) {
-    case "/":
-      return <MyWishlistScreen />;
+    case "/u/[nick]":
+      // П4.3: `/` is the home showroom now; the wishlist lives at `/u/{nick}`.
+      // The flows only need the owner list and its hand-over toast, so the test
+      // draws the list inside a minimal host instead of the whole profile screen.
+      return <WishlistRoute />;
     case "/gifts/new":
       return <NewGiftScreen />;
     case "/gifts/[id]":
@@ -277,6 +282,31 @@ function Routes() {
       return null;
   }
 }
+
+/** The profile screen's part of the contract: the page draws the host, the list hands the toast up. */
+function WishlistRoute() {
+  const [toast, setToast] = useState<OwnerWishlistToast | null>(null);
+
+  return (
+    <>
+      <OwnerWishlist onToast={setToast} />
+      {toast ? (
+        <ToastHost
+          message={toast.message}
+          tone={toast.tone}
+          onDismiss={function dismiss() {
+            setToast(null);
+          }}
+          action={toast.action}
+          actionRef={toast.actionRef}
+          durationMs={toast.durationMs}
+        />
+      ) : null}
+    </>
+  );
+}
+
+WishlistRoute.displayName = "WishlistRoute";
 
 /** Everything on screen, layers included: a `Dialog` is portalled outside the container. */
 function text(): string {
@@ -444,9 +474,9 @@ describe("поток: создание желания из списка", () => 
       expiresOn: null,
     });
 
-    // `dismissTo` pops the composer and the list shows the handed-over notice.
-    expect(navigation.pathname()).toBe("/");
-    expect(navigation.params()).toEqual({});
+    // `dismissTo` pops the composer and the owner wishlist shows the handed-over notice.
+    expect(navigation.pathname()).toBe("/u/[nick]");
+    expect(navigation.params()).toEqual({ nick: "anya" });
     expect(text()).toContain("Добавлено в вишлист");
     // And it read the owner list again on the way back: the new wish is there.
     expect(gifts.fetchMyGifts).toHaveBeenCalledTimes(2);
@@ -479,7 +509,7 @@ describe("поток: сохранение из шага «Сохранить и
     await flush();
 
     expect(gifts.createGift).toHaveBeenCalledTimes(1);
-    expect(navigation.pathname()).toBe("/");
+    expect(navigation.pathname()).toBe("/u/[nick]");
     expect(text()).toContain("Добавлено в вишлист");
     expect(text()).toContain("Наушники");
   });
@@ -553,9 +583,9 @@ describe("поток: редактирование желания из спис�
       quantity: "SINGLE",
     });
 
-    // The edit screen pops back and hands «Изменения сохранены.» to the list.
-    expect(navigation.pathname()).toBe("/");
-    expect(navigation.params()).toEqual({});
+    // The edit screen pops back and hands «Изменения сохранены.» to the wishlist.
+    expect(navigation.pathname()).toBe("/u/[nick]");
+    expect(navigation.params()).toEqual({ nick: "anya" });
     expect(text()).toContain("Изменения сохранены.");
     // The list read itself again and shows the saved title.
     expect(gifts.fetchMyGifts).toHaveBeenCalledTimes(2);

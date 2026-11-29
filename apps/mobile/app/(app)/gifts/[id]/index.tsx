@@ -216,13 +216,16 @@ export default function GiftDetailScreen() {
   // список по ссылке, чужой профиль (ник приходит параметром от карточки), и лишь
   // потом свой вишлист. Ошибка/пустой ответ сюда не доходят — ссылки нет в разметке.
   const backFromSource = Boolean(fromReservations || listToken || ownerNick);
+  const ownNick = auth.state.status === "ready" ? auth.state.user.nick : null;
   const backHref = fromReservations
     ? "/reservations"
     : listToken
       ? `/wishlist/${encodeURIComponent(listToken)}`
       : ownerNick
         ? `/u/${encodeURIComponent(ownerNick)}`
-        : "/";
+        : viewer === "owner" && ownNick !== null
+          ? `/u/${encodeURIComponent(ownNick)}`
+          : "/";
   const backLabel = fromReservations ? tReservations("backToList") : undefined;
   /**
    * Чужое желание, открытое без списка-источника (уведомление, вставленная ссылка,
@@ -241,8 +244,8 @@ export default function GiftDetailScreen() {
     }
     router.navigate("/");
   }
-  // TODO(П4): у владельца «Назад» будет вести на `/u/<свой ник>`, пока — на свой
-  // вишлист на `/`; у владельца история не подменяет список (D-78, CLE-150).
+  // П4.1: у владельца «Назад» ведёт на его вишлист `/u/<свой ник>` (D-78); история
+  // не подменяет список и у владельца (CLE-150).
   const backOnPress = isGuest && !backFromSource ? handleBackPress : undefined;
   const showReserveCta =
     isGuest && current?.quantity === "SINGLE" && current?.status === "OPEN";

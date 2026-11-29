@@ -15,6 +15,14 @@ export type OverflowMenuItem = {
   label: string;
   onPress: () => void;
   destructive?: boolean;
+  /**
+   * The action cannot run now: the row stays visible, reads muted and is not a
+   * target, so the menu never hides a reason or promises a press that does nothing.
+   * `hint` explains the reason under the label.
+   */
+  disabled?: boolean;
+  /** A second line under the label, e.g. why the action is disabled. */
+  hint?: string;
 };
 
 export type OverflowMenuProps = {
@@ -35,7 +43,8 @@ export type OverflowMenuProps = {
  * character «⋮» — and the menu itself is `{components.user-menu}`.
  * A phone shows the actions in a bottom sheet with the person's name in the heading;
  * a divider separates the destructive actions and they stay last, whatever order the
- * caller passes.
+ * caller passes. A disabled item keeps its place, reads muted and explains itself in
+ * `hint`, so the menu never hides a reason or promises a press that does nothing.
  *
  * The trigger is a sibling of the profile link, never its child: a press on `⋮`
  * must not open the profile. `forwardRef` reaches the trigger, so a screen can
@@ -60,6 +69,7 @@ export const OverflowMenu = forwardRef<ComponentRef<typeof Pressable>, OverflowM
     }
 
     function select(item: OverflowMenuItem) {
+      if (item.disabled === true) return;
       setOpen(false);
       item.onPress();
     }
@@ -82,7 +92,12 @@ export const OverflowMenu = forwardRef<ComponentRef<typeof Pressable>, OverflowM
         >
           <MoreVertical size={spacing["icon-small"]} color={iconColor} />
         </Pressable>
-        <BottomSheet open={open} title={title} onClose={closeMenu}>
+        <BottomSheet
+          open={open}
+          title={title}
+          onClose={closeMenu}
+          testID={testID === undefined ? undefined : `${testID}-menu`}
+        >
           <YStack gap="$1">
             {ordered.map(function renderItem(item, index) {
               // One divider, right before the first destructive action.
@@ -95,6 +110,7 @@ export const OverflowMenu = forwardRef<ComponentRef<typeof Pressable>, OverflowM
                   ) : null}
                   <Pressable
                     role="button"
+                    disabled={item.disabled === true}
                     onPress={function chooseItem() {
                       select(item);
                     }}
@@ -104,9 +120,17 @@ export const OverflowMenu = forwardRef<ComponentRef<typeof Pressable>, OverflowM
                     borderRadius="$md"
                     backgroundColor="hover:$muted press:$muted"
                   >
-                    <Text kind="body" tone={item.destructive ? "destructive" : "default"}>
+                    <Text
+                      kind="body"
+                      tone={item.destructive ? "destructive" : item.disabled === true ? "muted" : "default"}
+                    >
                       {item.label}
                     </Text>
+                    {item.hint === undefined ? null : (
+                      <Text kind="caption" tone="muted">
+                        {item.hint}
+                      </Text>
+                    )}
                   </Pressable>
                 </YStack>
               );

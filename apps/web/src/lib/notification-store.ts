@@ -322,7 +322,7 @@ export async function projectNotification(
     const person = await prisma.user.findUnique({ where: { id: row.actorId }, select: { name: true, nick: true } });
     if (!person?.nick) return null;
     data = { personName: person.name, personNick: person.nick };
-    href = `/u/${person.nick}`;
+    href = `/u/${encodeURIComponent(person.nick)}`;
   } else if (row.giftId) {
     const gift = await notificationGiftSnapshot(prisma, row.giftId);
     const holderSnapshot = payload.role === "holder" && row.reservationAt !== null;
@@ -353,15 +353,20 @@ export async function projectNotification(
     };
     if (visible && gift) {
       href = gift.list.ownerId === row.recipientId ? `/gifts/${row.giftId}` :
-        gift.list.owner.nick ? `/u/${gift.list.owner.nick}` : null;
+        gift.list.owner.nick ? `/u/${encodeURIComponent(gift.list.owner.nick)}` : null;
     } else if (gift && sameReservation && gift.status === "RESERVED" && gift.reservedById === row.recipientId) {
       href = "/reservations";
     }
   } else if (row.kind === "DATE_OWN") {
-    // Story 7.4 (FR-35): in the app the owner's own birthday reminder opens
-    // «Мой вишлист», the main owner screen (`/`); a letter sends the same root
-    // to the browser (the root is not an App Link path). The payload stays empty.
-    href = "/";
+    // Story 7.4 (FR-35), Story 6.9 (CLE-152/П4.6): the owner's own birthday
+    // reminder opens «Мой вишлист» at the person's own address `/u/{nick}`, both
+    // in the app and in the letter. The payload stays empty; a missing nick (a
+    // deleted account) leaves the row without a link rather than sending it home.
+    const owner = await prisma.user.findUnique({
+      where: { id: row.recipientId },
+      select: { nick: true },
+    });
+    href = owner?.nick ? `/u/${encodeURIComponent(owner.nick)}` : null;
   } else if (row.kind === "DATE_FRIEND") {
     // Story 7.3 (FR-34, AD-7, AD-29): the birthday is visible only to an
     // accepted Friend whose profile switch is still on. A block, a lost
@@ -391,7 +396,7 @@ export async function projectNotification(
       ...(count === undefined ? {} : { count }),
       ...(titles === undefined ? {} : { titles }),
     };
-    href = `/u/${friend.nick}`;
+    href = `/u/${encodeURIComponent(friend.nick)}`;
   } else if (row.kind === "DATE_CUSTOM") {
     // Story 7.6 (FR-38, AD-23): a personal date is reminded only to an accepted
     // Friend who still sees it. A block, a lost friendship or a date switched
@@ -423,7 +428,7 @@ export async function projectNotification(
       date: values.date,
       dateTitle: date.title,
     };
-    href = `/u/${person.nick}`;
+    href = `/u/${encodeURIComponent(person.nick)}`;
   }
 
   const parsed = notificationPayloadSchema.safeParse({ ...data, kind: row.kind });

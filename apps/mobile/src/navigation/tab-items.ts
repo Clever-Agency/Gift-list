@@ -1,66 +1,60 @@
-import { CalendarCheck, Heart, Search, User, Users } from "@gift-list/ui";
+import { CalendarCheck, Heart, Home, Settings, Users } from "@gift-list/ui";
 import type { ComponentType } from "react";
 
 /**
- * The five sections of `UX-A13` and `DESIGN.md` → «Навигация приложения», in
- * their one order: «Вишлист · Поиск · Друзья · Брони · Профиль». The bottom tabs
- * show the short captions, the side menu the full names; both read the same list,
- * so a section can never appear in one navigation and not in the other.
+ * `DESIGN.md` → «Навигация приложения» (рев. 2026-11-29, D-69) and
+ * `EXPERIENCE.md` → «Навигация приложения»: the five sections in their one order —
+ * «Главная · Мой вишлист · Сообщество · Брони · Настройки». Both navigations read
+ * this list: the side menu draws the icon with the label, the bottom bar the icon
+ * alone with the label left to the screen reader.
+ *
+ * The bottom bar is not a `TabTrigger` list: the bar lives above the whole `(app)`
+ * stack, so a section is a URL transition, not a local tab. `TAB_TRIGGERS` below is
+ * only what the hidden `(tabs)` navigator needs.
  */
-export type TabKey = "wishlist" | "search" | "friends" | "reservations" | "profile";
+export type NavKey = "home" | "wishlist" | "community" | "reservations" | "settings";
 
-/** The label keys of `app.nav`: the tab caption and the side-menu name. */
-type TabLabelKey = "wishlistTab" | "search" | "friends" | "reservationsTab" | "profile";
-type MenuLabelKey = "wishlist" | "search" | "friends" | "reservations" | "profile";
-
-export type TabItem = {
-  key: TabKey;
-  /** The `TabTrigger` name: the key of the trigger, not the route file name. */
-  name: TabKey;
-  /** The one address of the section; the browser keeps it per tab (AD-26). */
-  href: "/" | "/search" | "/friends" | "/reservations" | "/profile";
+export type NavSection = {
+  key: NavKey;
+  /** The `TabTrigger` name of the hidden navigator, not a route file name. */
+  name: NavKey;
+  /**
+   * The one address of the section. «Мой вишлист» is the address of the signed-in
+   * person, so it carries the `{nick}` placeholder resolved by `navHref`.
+   */
+  href: string;
   /** The section glyph, 24 px in both navigations. */
   Icon: ComponentType<{ color?: string }>;
-  /** The caption under the icon of the bottom tab. */
-  tabLabel: TabLabelKey;
-  /** The full name of the side-menu item. */
-  menuLabel: MenuLabelKey;
-  /** The section carries the incoming friend-request count (`app.nav.friendsBadge`). */
+  /** The section name in `app.nav`: the side-menu label and the tab's `aria-label`. */
+  label: NavKey;
+  /** The section carries the incoming friend-request count (`app.nav.communityBadge`). */
   badge: boolean;
 };
 
-/**
- * The closed list of sections: the first item is `index` (`/`), so Android «назад»
- * on the root of any tab first reaches «Вишлист» (`backBehavior: "firstRoute"`) and
- * «Вишлист» itself collapses the app. Nothing is added here without a section that
- * exists: «Уведомления» (Story 6.1) and «Подборки» (Story 10.1) stay out.
- */
-export const TAB_ITEMS: readonly TabItem[] = [
+/** The five sections of D-69, in the order of the product. */
+export const NAV_SECTIONS: readonly NavSection[] = [
+  {
+    key: "home",
+    name: "home",
+    href: "/",
+    Icon: Home,
+    label: "home",
+    badge: false,
+  },
   {
     key: "wishlist",
     name: "wishlist",
-    href: "/",
+    href: "/u/{nick}",
     Icon: Heart,
-    tabLabel: "wishlistTab",
-    menuLabel: "wishlist",
+    label: "wishlist",
     badge: false,
   },
   {
-    key: "search",
-    name: "search",
-    href: "/search",
-    Icon: Search,
-    tabLabel: "search",
-    menuLabel: "search",
-    badge: false,
-  },
-  {
-    key: "friends",
-    name: "friends",
-    href: "/friends",
+    key: "community",
+    name: "community",
+    href: "/community/friends",
     Icon: Users,
-    tabLabel: "friends",
-    menuLabel: "friends",
+    label: "community",
     badge: true,
   },
   {
@@ -68,35 +62,53 @@ export const TAB_ITEMS: readonly TabItem[] = [
     name: "reservations",
     href: "/reservations",
     Icon: CalendarCheck,
-    tabLabel: "reservationsTab",
-    menuLabel: "reservations",
+    label: "reservations",
     badge: false,
   },
   {
-    key: "profile",
-    name: "profile",
-    href: "/profile",
-    Icon: User,
-    tabLabel: "profile",
-    menuLabel: "profile",
+    key: "settings",
+    name: "settings",
+    href: "/settings",
+    Icon: Settings,
+    label: "settings",
     badge: false,
   },
 ];
 
+const NICK_PLACEHOLDER = "{nick}";
+
 /**
- * The same list as the headless `Tabs` sees it: `useTabsWithTriggers` takes the
- * routes explicitly, because the bottom bar of the shell does not live among the
- * children of `Tabs` and the component variant only parses triggers from there.
- * The first entry is the first route, which `backBehavior: "firstRoute"` needs.
+ * The address of a section. «Мой вишлист» needs the nick of the signed-in person;
+ * without a ready session (`error`) it falls back to the home page instead of a
+ * half-built `/u/` address, and the item still stays in place.
  */
-export const TAB_TRIGGERS = TAB_ITEMS.map(function toTrigger(item) {
-  return { type: "internal" as const, name: item.name, href: item.href };
-});
+export function navHref(section: NavSection, nick?: string | null): string {
+  if (!section.href.includes(NICK_PLACEHOLDER)) return section.href;
+  if (!nick) return "/";
+  return section.href.replace(NICK_PLACEHOLDER, encodeURIComponent(nick));
+}
+
+/**
+ * The routes of the headless `Tabs` navigator (`(tabs)/_layout.tsx`). The visible
+ * navigation does not draw them any more (D-69), but the navigator keeps each
+ * route's own state and the Android rule `backBehavior: "firstRoute"`; the first
+ * route stays `/`, so «назад» on the root of any tab first reaches «Главная» and
+ * then collapses the app.
+ *
+ * Only the routes that still live in `(tabs)` are listed. The legacy `search`,
+ * `friends` and `profile` redirect screens of Story 6.9 (CLE-152) moved to the
+ * `(app)` stack next to `/friends/contacts`: an old address mounts a regular
+ * stack screen instead of being a tab of the hidden navigator.
+ */
+export const TAB_TRIGGERS = [
+  { type: "internal" as const, name: "wishlist", href: "/" },
+  { type: "internal" as const, name: "reservations", href: "/reservations" },
+];
 
 /**
  * The one configuration of the tabs navigator (`(tabs)/_layout.tsx`). `firstRoute`
  * is the Android rule of `EXPERIENCE.md` → Навигация: «назад» on the root of any
- * tab first goes to «Вишлист» (the first entry, `/`), and «Вишлист» itself then
+ * tab first goes to «Главная» (the first entry, `/`), and «Главная» itself then
  * collapses the app.
  */
 export const TABS_NAVIGATOR_OPTIONS = {
@@ -105,9 +117,9 @@ export const TABS_NAVIGATOR_OPTIONS = {
 };
 
 /** The section a path belongs to; only the exact root counts, as in the side menu. */
-export function sectionOf(pathname: string): TabItem | undefined {
+export function sectionOf(pathname: string, nick?: string | null): NavSection | undefined {
   const path = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
-  return TAB_ITEMS.find(function sameHref(item) {
-    return item.href === path;
+  return NAV_SECTIONS.find(function sameHref(item) {
+    return navHref(item, nick) === path;
   });
 }

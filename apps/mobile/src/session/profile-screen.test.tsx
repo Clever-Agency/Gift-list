@@ -14,6 +14,7 @@ import ProfileScreen from "../../app/(app)/u/[nick]";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 const store = vi.hoisted(() => ({ clearSessionToken: vi.fn() }));
+const clipboard = vi.hoisted(() => ({ copyText: vi.fn() }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
@@ -27,6 +28,7 @@ const search = vi.hoisted(() => ({
 }));
 vi.mock("@/api/client", () => api);
 vi.mock("@/platform/session-token", () => store);
+vi.mock("@/platform/clipboard", () => clipboard);
 // The confirm dialog draws its close cross with `expo-symbols`, which loads a
 // symbol font at runtime; the icon is decorative here.
 vi.mock("expo-symbols", async () => {
@@ -69,6 +71,11 @@ vi.mock("expo-router", async () => {
       });
     },
     useLocalSearchParams: () => search.params,
+    // The owner's list (П4.1) is a child of this screen and refreshes itself on
+    // focus, like the former own-wishlist route did.
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      React.useEffect(effect, [effect]);
+    },
   };
 });
 vi.mock("react-native-safe-area-context", async () => {
@@ -162,6 +169,7 @@ function giftsAnswer(
   subscribed?: boolean,
   details?: unknown,
   dates?: unknown,
+  publicToken?: string,
 ) {
   return {
     ok: true,
@@ -174,6 +182,7 @@ function giftsAnswer(
       ...(subscribed === undefined ? {} : { subscribed }),
       ...(details === undefined ? {} : { details }),
       ...(dates === undefined ? {} : { dates }),
+      ...(publicToken === undefined ? {} : { publicToken }),
     },
   };
 }
@@ -195,6 +204,40 @@ function respond(profile: unknown, session: unknown = { ok: true, data: user }) 
   api.apiRequest.mockImplementation((path: string) =>
     Promise.resolve(path === "/api/v1/me" ? session : profile),
   );
+}
+
+/** The owner's own list (`GET /api/v1/me/gifts`) read by `OwnerWishlist`. */
+function ownListAnswer(
+  cards: unknown[],
+  archived: unknown[] = [],
+  publicToken?: string,
+) {
+  return {
+    ok: true,
+    data: {
+      access: "gifts",
+      gifts: cards,
+      archived,
+      archivedTotal: archived.length,
+      ...(publicToken === undefined ? {} : { publicToken }),
+    },
+  };
+}
+
+/**
+ * The own profile (П4.1) reads the profile and the owner's list: the header comes
+ * from `/api/v1/u/:nick`, the grid from `GET /api/v1/me/gifts`, exactly as `/` did.
+ */
+function respondOwn(
+  profile: unknown,
+  ownList: unknown,
+  session: unknown = { ok: true, data: user },
+) {
+  api.apiRequest.mockImplementation((path: string) => {
+    if (path === "/api/v1/me") return Promise.resolve(session);
+    if (path === "/api/v1/me/gifts") return Promise.resolve(ownList);
+    return Promise.resolve(profile);
+  });
 }
 
 function profileReads(): number {
@@ -281,9 +324,66 @@ async function pressInDialog(label: string) {
   await settle(10);
 }
 
+/** The ⋮ of the profile header: the one place the actions of this screen live. */
+function actionsTrigger(): HTMLElement | null {
+  return container.querySelector<HTMLElement>('[data-testid="profile-actions"]');
+}
+
+/** Opens the header menu unless it is already open (the trigger keeps its state). */
+async function openActionsMenu() {
+  const trigger = actionsTrigger();
+  expect(trigger, "кнопка ⋮ шапки").not.toBeNull();
+  if (trigger?.getAttribute("aria-expanded") === "true") return;
+  await act(async () => {
+    trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await settle(300);
+}
+
+/** The visible rows of the open header menu, with the hint line of a disabled row. */
+function actionRows(): HTMLElement[] {
+  const menu = document.querySelector<HTMLElement>(
+    '[data-testid="profile-actions-menu"]',
+  );
+  if (menu === null) return [];
+  return controls(menu);
+}
+
+/** Opens the menu and returns the text of every action row. */
+async function menuLabels(): Promise<string[]> {
+  await openActionsMenu();
+  return actionRows().map((row) => (row.textContent ?? "").trim());
+}
+
+function hasMenuLabel(labels: string[], label: string): boolean {
+  return labels.some((text) => text.includes(label));
+}
+
+/** One press on an item of the header menu; the layer closes on the pick. */
+async function pressMenu(label: string) {
+  await openActionsMenu();
+  await pressInDialog(label);
+  // The sheet leaves with its 160 ms fade; the next opening waits for it to go.
+  await settle(300);
+}
+
+/** The row of the open menu, for a test that dispatches its own press. */
+async function openMenuItem(label: string): Promise<HTMLElement | undefined> {
+  await openActionsMenu();
+  const dialog = dialogElement();
+  return controls(dialog ?? undefined).find(
+    (node) => (node.textContent ?? "").trim() === label,
+  );
+}
+
+/** The disabled row of the open menu (it keeps its place and carries its reason). */
+function disabledMenuRow(): HTMLElement | undefined {
+  return actionRows().find((row) => row.getAttribute("aria-disabled") === "true");
+}
+
 /** «Удалить из друзей» on the profile, then the confirm it opens. */
 async function openRemoveConfirm() {
-  await press("Удалить из друзей");
+  await pressMenu("Удалить из друзей");
   await settle(60);
   expect(dialogElement()?.textContent).toContain("Удалить Борис из друзей?");
 }
@@ -328,6 +428,7 @@ async function rerenderWithNick(nick: string) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  clipboard.copyText.mockResolvedValue(true);
   search.params = { nick: "boris" };
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -337,6 +438,9 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  // A layer is portalled to `document.body`; an unmounted screen can leave its
+  // closing portal behind, and the next test must not see that menu.
+  document.body.replaceChildren();
 });
 
 describe("профиль: вход", () => {
@@ -473,7 +577,10 @@ describe("профиль: карточка и желания", () => {
 
   it("на своём профиле сердечка на желаниях нет", async () => {
     search.params = { nick: "anya" };
-    respond(giftsAnswer([gift()], { displayName: "Аня", nick: "anya" }));
+    respondOwn(
+      giftsAnswer([], { displayName: "Аня", nick: "anya" }),
+      ownListAnswer([gift()]),
+    );
     await mount();
 
     expect(text()).toContain("Наушники");
@@ -488,17 +595,18 @@ describe("профиль: карточка и желания", () => {
     expect(text()).not.toContain("Секретный подарок");
   });
 
-  it("при «нет связи» рисует «Добавить в друзья», «Подписаться» и «Заблокировать»", async () => {
+  it("при «нет связи» меню даёт «Добавить в друзья», «Подписаться» и «Заблокировать»", async () => {
     respond(giftsAnswer([]));
     await mount();
 
-    expect(button("Добавить в друзья")).toBeDefined();
-    expect(button("Принять приглашение")).toBeUndefined();
-    expect(button("Подписаться")).toBeDefined();
-    expect(button("Отписаться")).toBeUndefined();
-    expect(button("Заблокировать")).toBeDefined();
-    expect(button("Отменить приглашение")).toBeUndefined();
-    expect(button("Отклонить")).toBeUndefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(true);
+    expect(hasMenuLabel(items, "Подписаться")).toBe(true);
+    expect(hasMenuLabel(items, "Заблокировать")).toBe(true);
+    expect(hasMenuLabel(items, "Принять приглашение")).toBe(false);
+    expect(hasMenuLabel(items, "Отписаться")).toBe(false);
+    expect(hasMenuLabel(items, "Отменить приглашение")).toBe(false);
+    expect(hasMenuLabel(items, "Отклонить")).toBe(false);
     expect(text()).not.toContain("Друзья");
   });
 
@@ -546,6 +654,7 @@ describe("профиль: карточка и желания", () => {
     const pending = new Promise(() => {});
     api.apiRequest.mockImplementation((path: string) => {
       if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts") return Promise.resolve(ownListAnswer([gift()]));
       if (path === "/api/v1/u/anya") {
         return Promise.resolve(
           giftsAnswer([gift()], { displayName: "Аня", nick: "anya" }),
@@ -593,6 +702,91 @@ describe("профиль: карточка и желания", () => {
   });
 });
 
+/**
+ * П4.1 (D-71): `/u/:nick` — один экран для своего и чужого вишлиста. Свой режим
+ * показывает ту же сетку владельца, что и `/`: «+», ⋯ у карточек, «Получено (N)»
+ * и «Архив (N)». Чужой профиль остаётся зрительским: без «+» и без ⋯.
+ */
+describe("профиль: свой и чужой вишлист (П4.1)", () => {
+  function addCard(): HTMLAnchorElement | null {
+    return container.querySelector<HTMLAnchorElement>(
+      '[data-testid="wishlist-add-card"] a[role="link"]',
+    );
+  }
+
+  async function pressToggle(testID: string) {
+    const target = container.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+    expect(target, testID).not.toBeNull();
+    await act(async () => {
+      target?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle(10);
+  }
+
+  it("свой: «+» первая карточка, ⋯ у карточек, «Получено (N)» и «Архив (N)»", async () => {
+    search.params = { nick: "anya" };
+    respondOwn(
+      giftsAnswer([], { displayName: "Аня", nick: "anya" }),
+      ownListAnswer(
+        [
+          gift(),
+          gift({
+            id: "g2",
+            title: "Свитер",
+            status: "CLOSED",
+            undoUntil: "2026-11-01T10:10:00.000Z",
+          }),
+        ],
+        [
+          gift({
+            id: "g3",
+            title: "Плед",
+            status: "CLOSED",
+            undoUntil: "2026-10-01T10:10:00.000Z",
+            archivedAt: "2026-10-02T10:00:00.000Z",
+          }),
+        ],
+        "tok",
+      ),
+    );
+    await mount();
+
+    const card = addCard();
+    expect(card?.getAttribute("href")).toBe("/gifts/new");
+    const firstItem = container.querySelector('[role="list"] [role="listitem"]');
+    expect(firstItem?.contains(card ?? null)).toBe(true);
+
+    // The owner keeps the ⋯ of every active card and both collapsed sections.
+    const menu = container.querySelector<HTMLElement>(
+      '[data-testid="wishlist-card-menu-g1"]',
+    );
+    expect(menu).not.toBeNull();
+    await act(async () => {
+      menu?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle(10);
+    expect(text()).toContain("Отметить полученным");
+    await pressInDialog("Закрыть");
+
+    expect(text()).toContain("Получено (1)");
+    expect(text()).toContain("Архив (1)");
+    expect(text()).not.toContain("Свитер");
+    expect(text()).not.toContain("Плед");
+
+    await pressToggle("wishlist-archive-toggle");
+    expect(text()).toContain("Плед");
+  });
+
+  it("чужой: без «+», без ⋯ и с сердечками", async () => {
+    respond(giftsAnswer([gift()]));
+    await mount();
+
+    expect(addCard()).toBeNull();
+    expect(container.querySelector('[data-testid^="wishlist-card-menu-"]')).toBeNull();
+    expect(container.querySelector('[data-testid="gift-heart-g1"]')).not.toBeNull();
+  });
+});
+
 describe("профиль: поля профиля (CLE-129/T8.4)", () => {
   const details = {
     birthDay: 12,
@@ -629,8 +823,9 @@ describe("профиль: поля профиля (CLE-129/T8.4)", () => {
     const avatar = container.querySelector('[data-testid="profile-avatar"]');
     expect(avatar?.textContent).toBe("Б");
     expect(avatar?.getAttribute("aria-hidden")).toBe("true");
-    // Not the own profile: there is no «Изменить» link.
-    expect(container.querySelector('[data-testid="profile-edit"]')).toBeNull();
+    // Not the own profile: the header menu has no «Редактировать».
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Редактировать")).toBe(false);
   });
 
   it("не-друг не видит блока деталей", async () => {
@@ -642,9 +837,9 @@ describe("профиль: поля профиля (CLE-129/T8.4)", () => {
     expect(text()).not.toContain("Обо мне");
   });
 
-  it("свой профиль показывает те же детали и ведёт в /profile по «Изменить»", async () => {
+  it("свой профиль показывает те же детали и ведёт в /settings/personal по «Редактировать»", async () => {
     search.params = { nick: "anya" };
-    respond(
+    respondOwn(
       giftsAnswer(
         [],
         { displayName: "Аня", nick: "anya" },
@@ -653,6 +848,7 @@ describe("профиль: поля профиля (CLE-129/T8.4)", () => {
         undefined,
         { ...details, profileVisibleToFriends: true },
       ),
+      ownListAnswer([]),
     );
     await mount();
 
@@ -660,17 +856,14 @@ describe("профиль: поля профиля (CLE-129/T8.4)", () => {
     expect(block?.textContent).toContain("12 марта");
     expect(block?.textContent).toContain("Мужской");
 
-    const edit = container.querySelector<HTMLElement>('[data-testid="profile-edit"]');
-    expect(edit, "ссылка «Изменить»").not.toBeNull();
-    expect(edit?.textContent).toBe("Изменить");
-    expect(edit?.getAttribute("aria-label")).toBe("Изменить профиль");
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Редактировать")).toBe(true);
+    expect(actionsTrigger()?.getAttribute("aria-label")).toBe("Действия: Аня");
 
-    await act(async () => {
-      edit?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    await pressInDialog("Редактировать");
     await settle(10);
 
-    expect(navigation.push).toHaveBeenCalledWith("/profile");
+    expect(navigation.push).toHaveBeenCalledWith("/settings/personal");
   });
 
   it("пустые поля блока не рендерятся", async () => {
@@ -756,19 +949,143 @@ describe("профиль: личные даты (Story 7.5)", () => {
   });
 });
 
+describe("профиль: меню шапки (П4.2)", () => {
+  function ownProfileAnswer(publicToken?: string, cards: unknown[] = [gift()]) {
+    return giftsAnswer(
+      cards,
+      { displayName: "Аня", nick: "anya" },
+      "NONE",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      publicToken,
+    );
+  }
+
+  async function mountOwn(publicToken?: string, cards: unknown[] = [gift()]) {
+    search.params = { nick: "anya" };
+    respondOwn(ownProfileAnswer(publicToken, cards), ownListAnswer(cards, [], publicToken));
+    await mount();
+  }
+
+  it("⋮ шапки подписан именем владельца и открывает меню", async () => {
+    await mountOwn("tok-1");
+
+    const trigger = actionsTrigger();
+    expect(trigger).not.toBeNull();
+    expect(trigger?.getAttribute("aria-label")).toBe("Действия: Аня");
+    expect(trigger?.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+
+    await openActionsMenu();
+    expect(dialogElement()?.textContent).toContain("Аня");
+    expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("«Скопировать ссылку на вишлист» копирует /l/{token} и говорит тост", async () => {
+    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
+    await mountOwn("tok-1");
+
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Скопировать ссылку")).toBe(true);
+    expect(hasMenuLabel(items, "Редактировать")).toBe(true);
+
+    await pressInDialog("Скопировать ссылку");
+
+    expect(clipboard.copyText).toHaveBeenCalledTimes(1);
+    expect(clipboard.copyText).toHaveBeenCalledWith("https://gift.example/l/tok-1");
+    expect(text()).toContain("Ссылка скопирована");
+    expect(text()).not.toContain("Не получилось скопировать ссылку");
+  });
+
+  it("«Скопировать ссылку-приглашение» копирует /i/{token} и говорит тост", async () => {
+    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
+    search.params = { nick: "anya" };
+    api.apiRequest.mockImplementation((path: string) => {
+      if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts") {
+        return Promise.resolve(ownListAnswer([gift()], [], "tok-1"));
+      }
+      if (path === "/api/v1/me/invite-link") {
+        return Promise.resolve({ ok: true, data: { token: "inv-1" } });
+      }
+      return Promise.resolve(ownProfileAnswer("tok-1"));
+    });
+    await mount();
+
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Скопировать ссылку-приглашение")).toBe(true);
+
+    await pressInDialog("Скопировать ссылку-приглашение");
+
+    expect(clipboard.copyText).toHaveBeenCalledWith("https://gift.example/i/inv-1");
+    expect(text()).toContain("Ссылка-приглашение скопирована");
+  });
+
+  it("без желаний для всех пункт выключен, объясняет причину и ничего не копирует", async () => {
+    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
+    await mountOwn("tok-1", [gift({ visibility: "FRIENDS" })]);
+
+    await menuLabels();
+    const row = disabledMenuRow();
+    expect(row?.textContent).toContain("Скопировать ссылку");
+    expect(row?.textContent).toContain(
+      "Нет желаний, открытых для всех: приватные и архивные не показываются.",
+    );
+    expect(row?.getAttribute("aria-disabled")).toBe("true");
+
+    await act(async () => {
+      row?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(clipboard.copyText).not.toHaveBeenCalled();
+    expect(text()).not.toContain("Ссылка скопирована");
+  });
+
+  it("отказ буфера обмена — ошибка, без ложного успеха", async () => {
+    vi.stubEnv("EXPO_PUBLIC_WEB_ORIGIN", "https://gift.example");
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "");
+    clipboard.copyText.mockResolvedValue(false);
+    await mountOwn("tok-1");
+
+    await pressMenu("Скопировать ссылку");
+
+    expect(clipboard.copyText).toHaveBeenCalledWith("https://gift.example/l/tok-1");
+    expect(text()).toContain("Не получилось скопировать ссылку. Попробуйте ещё раз.");
+    expect(text()).not.toContain("Ссылка скопирована");
+  });
+
+  it("у чужого профиля пункта копирования ссылки нет", async () => {
+    respond(giftsAnswer([gift()], owner, "FRIENDS", undefined, undefined, undefined, undefined, "tok-1"));
+    await mount();
+
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Скопировать ссылку")).toBe(false);
+    expect(hasMenuLabel(items, "Скопировать ссылку-приглашение")).toBe(false);
+    expect(hasMenuLabel(items, "Редактировать")).toBe(false);
+  });
+});
+
 describe("профиль: принятие и отказ (Story 4.2.3)", () => {
-  it("входящий pending: рядом «Принять приглашение», «Отклонить», «Подписаться» и блок", async () => {
+  it("входящий pending: меню даёт «Принять приглашение», «Отклонить», «Подписаться» и блок", async () => {
     respond(giftsAnswer([], owner, "INCOMING_PENDING"));
     await mount();
 
-    expect(text()).toContain("Зовёт в друзья");
-    expect(button("Принять приглашение")).toBeDefined();
-    expect(button("Отклонить")).toBeDefined();
-    expect(button("Добавить в друзья")).toBeUndefined();
-    expect(button("Подписаться")).toBeDefined();
-    expect(button("Отписаться")).toBeUndefined();
-    expect(button("Заблокировать")).toBeDefined();
-    expect(button("Отменить приглашение")).toBeUndefined();
+    // «Зовёт в друзья» is not repeated on the page (D-71): the notification
+    // lives in the notifications, the menu answers here.
+    expect(text()).not.toContain("Зовёт в друзья");
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Принять приглашение")).toBe(true);
+    expect(hasMenuLabel(items, "Отклонить")).toBe(true);
+    expect(hasMenuLabel(items, "Подписаться")).toBe(true);
+    expect(hasMenuLabel(items, "Заблокировать")).toBe(true);
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(false);
+    expect(hasMenuLabel(items, "Отписаться")).toBe(false);
+    expect(hasMenuLabel(items, "Отменить приглашение")).toBe(false);
   });
 
   it("отказ: перечитывает профиль, у отклонившего нет chip «Отклонено», есть часы", async () => {
@@ -787,8 +1104,7 @@ describe("профиль: принятие и отказ (Story 4.2.3)", () => {
     });
     await mount();
 
-    expect(button("Отклонить")).toBeDefined();
-    await press("Отклонить");
+    await pressMenu("Отклонить");
 
     expect(actionCalls("reject")).toBe(1);
     expect(inviteCalls()).toBe(0);
@@ -796,12 +1112,13 @@ describe("профиль: принятие и отказ (Story 4.2.3)", () => {
     expect(text()).not.toContain("Зовёт в друзья");
     expect(text()).not.toContain("Отклонено");
     expect(text()).toContain("Можно снова через 23 ч");
-    expect(button("Принять приглашение")).toBeUndefined();
-    expect(button("Отклонить")).toBeUndefined();
-    expect(button("Отменить приглашение")).toBeUndefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Принять приглашение")).toBe(false);
+    expect(hasMenuLabel(items, "Отклонить")).toBe(false);
+    expect(hasMenuLabel(items, "Отменить приглашение")).toBe(false);
 
-    const add = button("Добавить в друзья");
-    expect(add).toBeDefined();
+    const add = disabledMenuRow();
+    expect(add?.textContent).toContain("Добавить в друзья");
     expect(add?.getAttribute("aria-disabled")).toBe("true");
   });
 
@@ -810,10 +1127,11 @@ describe("профиль: принятие и отказ (Story 4.2.3)", () => {
     await mount();
 
     expect(text()).toContain("Отклонено");
-    expect(button("Добавить в друзья")).toBeUndefined();
-    expect(button("Принять приглашение")).toBeUndefined();
-    expect(button("Отклонить")).toBeUndefined();
-    expect(button("Отменить приглашение")).toBeUndefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(false);
+    expect(hasMenuLabel(items, "Принять приглашение")).toBe(false);
+    expect(hasMenuLabel(items, "Отклонить")).toBe(false);
+    expect(hasMenuLabel(items, "Отменить приглашение")).toBe(false);
     expect(text()).not.toContain("Можно снова через");
   });
 
@@ -844,7 +1162,7 @@ describe("профиль: принятие и отказ (Story 4.2.3)", () => {
     await mount();
     expect(text()).not.toContain("Люблю горы");
 
-    await press("Принять приглашение");
+    await pressMenu("Принять приглашение");
 
     expect(actionCalls("accept")).toBe(1);
     expect(profileReads()).toBe(2);
@@ -853,25 +1171,31 @@ describe("профиль: принятие и отказ (Story 4.2.3)", () => {
     expect(text()).toContain("Свитер");
     expect(text()).toContain("Люблю горы");
     expect(text()).not.toContain("Зовёт в друзья");
-    expect(button("Добавить в друзья")).toBeUndefined();
-    expect(button("Отклонить")).toBeUndefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(false);
+    expect(hasMenuLabel(items, "Отклонить")).toBe(false);
   });
 
-  it("свой профиль: ни принятия, ни отказа, ни cooldown, ни блока", async () => {
+  it("свой профиль: меню «Редактировать» и «Скопировать ссылку», без чужих действий", async () => {
     search.params = { nick: "anya" };
-    respond(
+    respondOwn(
       giftsAnswer([], { displayName: "Аня", nick: "anya" }, "NONE", {
         hours: 4,
         rejected: false,
       }),
+      ownListAnswer([]),
     );
     await mount();
 
-    expect(text()).toContain("Это вы");
-    expect(button("Принять приглашение")).toBeUndefined();
-    expect(button("Отклонить")).toBeUndefined();
-    expect(button("Добавить в друзья")).toBeUndefined();
-    expect(button("Заблокировать")).toBeUndefined();
+    expect(text()).not.toContain("Это вы");
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Редактировать")).toBe(true);
+    expect(hasMenuLabel(items, "Скопировать ссылку")).toBe(true);
+    expect(hasMenuLabel(items, "Принять приглашение")).toBe(false);
+    expect(hasMenuLabel(items, "Отклонить")).toBe(false);
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(false);
+    expect(hasMenuLabel(items, "Заблокировать")).toBe(false);
+    expect(hasMenuLabel(items, "Подписаться")).toBe(false);
     expect(text()).not.toContain("Можно снова через");
   });
 
@@ -887,7 +1211,7 @@ describe("профиль: принятие и отказ (Story 4.2.3)", () => {
     });
     await mount();
 
-    const target = button("Отклонить");
+    const target = await openMenuItem("Отклонить");
     await act(async () => {
       target?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       target?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -912,20 +1236,22 @@ describe("профиль: принятие и отказ (Story 4.2.3)", () => {
     });
     await mount();
 
-    await press("Отклонить");
+    await pressMenu("Отклонить");
 
     expect(text()).toContain("Можно снова через 24 ч");
-    expect(button("Принять приглашение")).toBeUndefined();
-    expect(button("Отклонить")).toBeUndefined();
+    const optimistic = await menuLabels();
+    expect(hasMenuLabel(optimistic, "Принять приглашение")).toBe(false);
+    expect(hasMenuLabel(optimistic, "Отклонить")).toBe(false);
 
     await act(async () => resolveReject({ ok: false, network: true }));
     await settle(10);
 
     expect(text()).toContain("Нет сети. Попробуйте ещё раз.");
     expect(text()).not.toContain("Можно снова через");
-    expect(text()).toContain("Зовёт в друзья");
-    expect(button("Принять приглашение")).toBeDefined();
-    expect(button("Отклонить")).toBeDefined();
+    expect(text()).not.toContain("Зовёт в друзья");
+    const restored = await menuLabels();
+    expect(hasMenuLabel(restored, "Принять приглашение")).toBe(true);
+    expect(hasMenuLabel(restored, "Отклонить")).toBe(true);
   });
 
   it("сеть при принятии: chip дружбы откатывается, входящее возвращается", async () => {
@@ -940,28 +1266,32 @@ describe("профиль: принятие и отказ (Story 4.2.3)", () => {
     });
     await mount();
 
-    await press("Принять приглашение");
+    await pressMenu("Принять приглашение");
 
     expect(text()).toContain("Друзья");
-    expect(button("Отклонить")).toBeUndefined();
+    expect(text()).not.toContain("Зовёт в друзья");
+    const optimistic = await menuLabels();
+    expect(hasMenuLabel(optimistic, "Отклонить")).toBe(false);
 
     await act(async () => resolveAccept({ ok: false, network: true }));
     await settle(10);
 
     expect(text()).toContain("Нет сети. Попробуйте ещё раз.");
-    expect(text()).toContain("Зовёт в друзья");
-    expect(button("Принять приглашение")).toBeDefined();
-    expect(button("Отклонить")).toBeDefined();
+    expect(text()).not.toContain("Зовёт в друзья");
+    const restored = await menuLabels();
+    expect(hasMenuLabel(restored, "Принять приглашение")).toBe(true);
+    expect(hasMenuLabel(restored, "Отклонить")).toBe(true);
   });
 });
 
 describe("профиль: приглашение в друзья (Story 4.1.3)", () => {
-  function expectNoForeignActions() {
-    expect(button("Отменить приглашение")).toBeUndefined();
-    expect(button("Отклонить")).toBeUndefined();
+  async function expectNoForeignActions() {
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Отменить приглашение")).toBe(false);
+    expect(hasMenuLabel(items, "Отклонить")).toBe(false);
   }
 
-  it("нет связи: оптимистичный «Ожидает ответа», тост и исчезнувшая кнопка", async () => {
+  it("нет связи: оптимистичный «Ожидает ответа», тост и исчезнувший пункт меню", async () => {
     let resolveInvite: (value: unknown) => void = () => {};
     const invite = new Promise((resolve) => {
       resolveInvite = resolve;
@@ -973,16 +1303,16 @@ describe("профиль: приглашение в друзья (Story 4.1.3)",
     });
     await mount();
 
-    const add = button("Добавить в друзья");
-    expect(add).toBeDefined();
-    expect(add?.getAttribute("aria-label")).toBe("Добавить в друзья");
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(true);
     expect(text()).not.toContain("Друзья");
 
-    await press("Добавить в друзья");
+    await pressInDialog("Добавить в друзья");
 
     expect(inviteCalls()).toBe(1);
     expect(text()).toContain("Ожидает ответа");
-    expect(button("Добавить в друзья")).toBeUndefined();
+    const optimistic = await menuLabels();
+    expect(hasMenuLabel(optimistic, "Добавить в друзья")).toBe(false);
     expect(text()).not.toContain("Друзья");
 
     await act(async () => resolveInvite(inviteAnswer("INVITED")));
@@ -990,10 +1320,11 @@ describe("профиль: приглашение в друзья (Story 4.1.3)",
 
     expect(text()).toContain("Приглашение отправлено");
     expect(text()).toContain("Ожидает ответа");
-    expect(button("Добавить в друзья")).toBeUndefined();
-    expect(button("Подписаться")).toBeDefined();
-    expect(button("Отписаться")).toBeUndefined();
-    expectNoForeignActions();
+    const settled = await menuLabels();
+    expect(hasMenuLabel(settled, "Добавить в друзья")).toBe(false);
+    expect(hasMenuLabel(settled, "Подписаться")).toBe(true);
+    expect(hasMenuLabel(settled, "Отписаться")).toBe(false);
+    await expectNoForeignActions();
   });
 
   it("исходящий pending: только «Ожидает ответа», без второй отправки и отмены", async () => {
@@ -1001,11 +1332,12 @@ describe("профиль: приглашение в друзья (Story 4.1.3)",
     await mount();
 
     expect(text()).toContain("Ожидает ответа");
-    expect(button("Добавить в друзья")).toBeUndefined();
-    expect(button("Принять приглашение")).toBeUndefined();
-    expect(button("Подписаться")).toBeDefined();
-    expect(button("Отписаться")).toBeUndefined();
-    expectNoForeignActions();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(false);
+    expect(hasMenuLabel(items, "Принять приглашение")).toBe(false);
+    expect(hasMenuLabel(items, "Подписаться")).toBe(true);
+    expect(hasMenuLabel(items, "Отписаться")).toBe(false);
+    await expectNoForeignActions();
   });
 
   it("входящий pending: «Принять приглашение» идёт в accept, даёт дружбу и перечитывает желания", async () => {
@@ -1028,24 +1360,26 @@ describe("профиль: приглашение в друзья (Story 4.1.3)",
     });
     await mount();
 
-    expect(text()).toContain("Зовёт в друзья");
-    expect(button("Принять приглашение")).toBeDefined();
-    expect(button("Отклонить")).toBeDefined();
-    expect(button("Добавить в друзья")).toBeUndefined();
+    expect(text()).not.toContain("Зовёт в друзья");
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Принять приглашение")).toBe(true);
+    expect(hasMenuLabel(items, "Отклонить")).toBe(true);
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(false);
 
-    await press("Принять приглашение");
+    await pressInDialog("Принять приглашение");
 
     expect(actionCalls("accept")).toBe(1);
     expect(inviteCalls()).toBe(0);
     expect(text()).toContain("Борис теперь в друзьях");
     expect(text()).toContain("Друзья");
     expect(text()).toContain("Свитер");
-    expect(button("Добавить в друзья")).toBeUndefined();
-    expect(button("Принять приглашение")).toBeUndefined();
-    expect(button("Отклонить")).toBeUndefined();
-    expect(button("Подписаться")).toBeUndefined();
-    expect(button("Отписаться")).toBeUndefined();
-    expectNoForeignActions();
+    const settled = await menuLabels();
+    expect(hasMenuLabel(settled, "Добавить в друзья")).toBe(false);
+    expect(hasMenuLabel(settled, "Принять приглашение")).toBe(false);
+    expect(hasMenuLabel(settled, "Отклонить")).toBe(false);
+    expect(hasMenuLabel(settled, "Подписаться")).toBe(false);
+    expect(hasMenuLabel(settled, "Отписаться")).toBe(false);
+    await expectNoForeignActions();
   });
 
   it("уже друзья: chip «Друзья», «Удалить из друзей» и «Заблокировать», без прочих действий", async () => {
@@ -1053,41 +1387,44 @@ describe("профиль: приглашение в друзья (Story 4.1.3)",
     await mount();
 
     expect(text()).toContain("Друзья");
-    expect(button("Добавить в друзья")).toBeUndefined();
-    expect(button("Принять приглашение")).toBeUndefined();
-    expect(button("Подписаться")).toBeUndefined();
-    expect(button("Отписаться")).toBeUndefined();
-    expect(button("Удалить из друзей")).toBeDefined();
-    expect(button("Заблокировать")).toBeDefined();
-    expectNoForeignActions();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(false);
+    expect(hasMenuLabel(items, "Принять приглашение")).toBe(false);
+    expect(hasMenuLabel(items, "Подписаться")).toBe(false);
+    expect(hasMenuLabel(items, "Отписаться")).toBe(false);
+    expect(hasMenuLabel(items, "Удалить из друзей")).toBe(true);
+    expect(hasMenuLabel(items, "Заблокировать")).toBe(true);
+    await expectNoForeignActions();
   });
 
-  it("свой профиль: chip «Это вы» и никаких действий", async () => {
+  it("свой профиль: меню без чужих действий, чипа «Это вы» нет", async () => {
     search.params = { nick: "anya" };
-    respond(giftsAnswer([], { displayName: "Аня", nick: "anya" }, "NONE"));
+    respondOwn(
+      giftsAnswer([], { displayName: "Аня", nick: "anya" }, "NONE"),
+      ownListAnswer([]),
+    );
     await mount();
 
-    expect(text()).toContain("Это вы");
-    expect(button("Добавить в друзья")).toBeUndefined();
-    expect(button("Принять приглашение")).toBeUndefined();
-    expect(button("Подписаться")).toBeUndefined();
-    expect(button("Отписаться")).toBeUndefined();
-    expect(button("Удалить из друзей")).toBeUndefined();
-    expect(button("Заблокировать")).toBeUndefined();
-    expectNoForeignActions();
+    expect(text()).not.toContain("Это вы");
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(false);
+    expect(hasMenuLabel(items, "Принять приглашение")).toBe(false);
+    expect(hasMenuLabel(items, "Подписаться")).toBe(false);
+    expect(hasMenuLabel(items, "Отписаться")).toBe(false);
+    expect(hasMenuLabel(items, "Удалить из друзей")).toBe(false);
+    expect(hasMenuLabel(items, "Заблокировать")).toBe(false);
+    await expectNoForeignActions();
   });
 
-  it("not_found: «Пользователь не найден.» без кнопки", async () => {
+  it("not_found: «Пользователь не найден.» без меню", async () => {
     respond(notFoundAnswer());
     await mount();
 
     expect(text()).toContain("Пользователь не найден.");
-    expect(button("Добавить в друзья")).toBeUndefined();
-    expect(button("Заблокировать")).toBeUndefined();
-    expect(button("Принять приглашение")).toBeUndefined();
+    expect(actionsTrigger()).toBeNull();
   });
 
-  it("сеть: оптимистичный chip откатывается, кнопка возвращается, тост остаётся", async () => {
+  it("сеть: оптимистичный chip откатывается, пункт возвращается, тост остаётся", async () => {
     let rejectInvite: (value: unknown) => void = () => {};
     const invite = new Promise((resolve) => {
       rejectInvite = resolve;
@@ -1099,21 +1436,23 @@ describe("профиль: приглашение в друзья (Story 4.1.3)",
     });
     await mount();
 
-    await press("Добавить в друзья");
+    await pressMenu("Добавить в друзья");
 
     expect(text()).toContain("Ожидает ответа");
-    expect(button("Добавить в друзья")).toBeUndefined();
+    const optimistic = await menuLabels();
+    expect(hasMenuLabel(optimistic, "Добавить в друзья")).toBe(false);
 
     await act(async () => rejectInvite({ ok: false, network: true }));
     await settle(10);
 
     expect(text()).toContain("Нет сети. Попробуйте ещё раз.");
     expect(text()).not.toContain("Ожидает ответа");
-    expect(button("Добавить в друзья")).toBeDefined();
+    const restored = await menuLabels();
+    expect(hasMenuLabel(restored, "Добавить в друзья")).toBe(true);
     expect(inviteCalls()).toBe(1);
   });
 
-  it("413 на приглашении: причина локализуется, кнопка возвращается", async () => {
+  it("413 на приглашении: причина локализуется, пункт возвращается", async () => {
     api.apiRequest.mockImplementation((path: string) => {
       if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
       if (path === "/api/v1/u/boris/invite") {
@@ -1128,12 +1467,13 @@ describe("профиль: приглашение в друзья (Story 4.1.3)",
     });
     await mount();
 
-    await press("Добавить в друзья");
+    await pressMenu("Добавить в друзья");
 
     expect(text()).toContain("Слишком большой запрос. Сократите текст и попробуйте ещё раз.");
     expect(text()).not.toContain("Payload too large");
     expect(text()).not.toContain("Ожидает ответа");
-    expect(button("Добавить в друзья")).toBeDefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(true);
     expect(inviteCalls()).toBe(1);
   });
 
@@ -1149,7 +1489,7 @@ describe("профиль: приглашение в друзья (Story 4.1.3)",
     });
     await mount();
 
-    const add = button("Добавить в друзья");
+    const add = await openMenuItem("Добавить в друзья");
     await act(async () => {
       add?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       add?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -1179,21 +1519,23 @@ describe("профиль: приглашение в друзья (Story 4.1.3)",
     });
     await mount();
 
-    await press("Добавить в друзья");
+    await pressMenu("Добавить в друзья");
     expect(text()).toContain("Ожидает ответа");
 
     await rerenderWithNick("masha");
 
     expect(text()).toContain("Маша");
     expect(text()).not.toContain("Ожидает ответа");
-    expect(button("Добавить в друзья")).toBeDefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(true);
 
     await act(async () => resolveInvite(inviteAnswer("FRIENDS_CREATED")));
     await settle(10);
 
     expect(text()).not.toContain("Борис теперь в друзьях");
     expect(text()).not.toContain("Друзья");
-    expect(button("Добавить в друзья")).toBeDefined();
+    const settled = await menuLabels();
+    expect(hasMenuLabel(settled, "Добавить в друзья")).toBe(true);
   });
 
   it("401 при отправке уводит на вход с прежним безопасным next", async () => {
@@ -1209,7 +1551,7 @@ describe("профиль: приглашение в друзья (Story 4.1.3)",
     });
     await mount();
 
-    await press("Добавить в друзья");
+    await pressMenu("Добавить в друзья");
 
     expect(navigation.replace).toHaveBeenCalledWith({
       pathname: "/login",
@@ -1233,9 +1575,10 @@ describe("профиль: удаление из друзей (Story 4.4)", () =>
     await mount();
 
     expect(text()).toContain("Друзья");
-    expect(button("Удалить из друзей")).toBeDefined();
-    expect(button("Заблокировать")).toBeDefined();
-    expect(button("Подписаться")).toBeUndefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Удалить из друзей")).toBe(true);
+    expect(hasMenuLabel(items, "Заблокировать")).toBe(true);
+    expect(hasMenuLabel(items, "Подписаться")).toBe(false);
 
     await openRemoveConfirm();
     expect(dialogElement()?.textContent).toContain(
@@ -1247,7 +1590,8 @@ describe("профиль: удаление из друзей (Story 4.4)", () =>
 
     expect(friendRemoveCalls()).toBe(0);
     expect(text()).toContain("Друзья");
-    expect(button("Удалить из друзей")).toBeDefined();
+    const restored = await menuLabels();
+    expect(hasMenuLabel(restored, "Удалить из друзей")).toBe(true);
     expect(text()).not.toContain("удалён из друзей");
   });
 
@@ -1290,8 +1634,6 @@ describe("профиль: удаление из друзей (Story 4.4)", () =>
     expect(text()).not.toContain("Свитер");
     expect(text()).not.toContain("Люблю горы");
     expect(text()).not.toContain("Друзья");
-    expect(button("Добавить в друзья")).toBeDefined();
-    expect(button("Удалить из друзей")).toBeUndefined();
 
     await act(async () => resolveRemove({ ok: true, data: { outcome: "REMOVED" } }));
     await settle(10);
@@ -1302,10 +1644,11 @@ describe("профиль: удаление из друзей (Story 4.4)", () =>
     expect(text()).toContain("Наушники");
     expect(text()).not.toContain("Свитер");
     expect(text()).not.toContain("Друзья");
-    expect(button("Добавить в друзья")).toBeDefined();
-    expect(button("Удалить из друзей")).toBeUndefined();
-    expect(button("Подписаться")).toBeDefined();
-    expect(button("Заблокировать")).toBeDefined();
+    const settled = await menuLabels();
+    expect(hasMenuLabel(settled, "Добавить в друзья")).toBe(true);
+    expect(hasMenuLabel(settled, "Удалить из друзей")).toBe(false);
+    expect(hasMenuLabel(settled, "Подписаться")).toBe(true);
+    expect(hasMenuLabel(settled, "Заблокировать")).toBe(true);
     // The profile is reread so the list and the relation come from the server.
     expect(profileReads()).toBe(2);
   });
@@ -1366,8 +1709,9 @@ describe("профиль: удаление из друзей (Story 4.4)", () =>
     expect(text()).toContain("Друзья");
     expect(text()).toContain("Свитер");
     expect(text()).toContain("Люблю горы");
-    expect(button("Удалить из друзей")).toBeDefined();
-    expect(button("Добавить в друзья")).toBeUndefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Удалить из друзей")).toBe(true);
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(false);
     expect(profileReads()).toBe(1);
   });
 
@@ -1391,7 +1735,8 @@ describe("профиль: удаление из друзей (Story 4.4)", () =>
     expect(text()).toContain("Свитер");
     expect(text()).toContain("Друзья");
     expect(text()).not.toContain("удалён из друзей");
-    expect(button("Удалить из друзей")).toBeDefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Удалить из друзей")).toBe(true);
   });
 
   it("401 при удалении уводит на вход с прежним безопасным next", async () => {
@@ -1431,7 +1776,7 @@ describe("профиль: блокировка (Story 4.5)", () => {
   }
 
   async function openBlockConfirm() {
-    await press("Заблокировать");
+    await pressMenu("Заблокировать");
     await settle(60);
     expect(dialogElement()?.textContent).toContain("Заблокировать Борис?");
   }
@@ -1454,7 +1799,8 @@ describe("профиль: блокировка (Story 4.5)", () => {
 
     expect(blockCalls()).toBe(0);
     expect(text()).not.toContain("заблокирован");
-    expect(button("Заблокировать")).toBeDefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Заблокировать")).toBe(true);
   });
 
   it("успех: toast, затем уход назад с тем же toast", async () => {
@@ -1474,7 +1820,7 @@ describe("профиль: блокировка (Story 4.5)", () => {
 
     expect(blockCalls()).toBe(1);
     expect(text()).toContain("Борис заблокирован");
-    expect(dialogElement()).toBeNull();
+    expect(document.querySelector('[role="alertdialog"][data-state="open"]')).toBeNull();
     // The toast is still on screen: the leaving waits for it.
     expect(navigation.back).not.toHaveBeenCalled();
 
@@ -1484,7 +1830,7 @@ describe("профиль: блокировка (Story 4.5)", () => {
     expect(navigation.replace).not.toHaveBeenCalled();
   });
 
-  it("прямая ссылка без истории уходит на /friends", async () => {
+  it("прямая ссылка без истории уходит на /community/friends", async () => {
     api.apiRequest.mockImplementation((path: string) => {
       if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
       if (path === "/api/v1/u/boris/block") {
@@ -1500,7 +1846,7 @@ describe("профиль: блокировка (Story 4.5)", () => {
     await settle(10);
     await closeToast();
 
-    expect(navigation.replace).toHaveBeenCalledWith("/friends");
+    expect(navigation.replace).toHaveBeenCalledWith("/community/friends");
     expect(navigation.back).not.toHaveBeenCalled();
   });
 
@@ -1522,7 +1868,8 @@ describe("профиль: блокировка (Story 4.5)", () => {
     expect(text()).toContain("Нет сети. Попробуйте ещё раз.");
     expect(text()).not.toContain("заблокирован");
     expect(container.querySelector('[data-testid="profile-owner"]')).not.toBeNull();
-    expect(button("Заблокировать")).toBeDefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Заблокировать")).toBe(true);
     expect(navigation.back).not.toHaveBeenCalled();
   });
 
@@ -1580,22 +1927,23 @@ describe("профиль: устаревший cooldown сервера (Story 4.
     });
     await mount();
 
-    expect(button("Добавить в друзья")).toBeDefined();
+    expect(hasMenuLabel(await menuLabels(), "Добавить в друзья")).toBe(true);
     expect(text()).not.toContain("Отклонено");
 
-    await press("Добавить в друзья");
+    await pressMenu("Добавить в друзья");
 
     expect(inviteCalls()).toBe(1);
     expect(profileReads()).toBe(2);
     expect(text()).toContain("Можно снова через 7 ч");
     expect(text()).toContain("Отклонено");
     expect(text()).not.toContain("Слишком много попыток");
-    expect(button("Добавить в друзья")).toBeUndefined();
+    const items = await menuLabels();
+    expect(hasMenuLabel(items, "Добавить в друзья")).toBe(false);
     const toast = container.querySelector('[data-testid="toast-host"]');
     expect(toast?.textContent).toContain("Можно снова через 7 ч");
   });
 
-  it("устаревшее «нет связи» у отклонившего: кнопка выключена, часы без «Отклонено»", async () => {
+  it("устаревшее «нет связи» у отклонившего: пункт выключен, часы без «Отклонено»", async () => {
     let coolingDown = false;
     api.apiRequest.mockImplementation((path: string) => {
       if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
@@ -1614,7 +1962,7 @@ describe("профиль: устаревший cooldown сервера (Story 4.
     });
     await mount();
 
-    await press("Добавить в друзья");
+    await pressMenu("Добавить в друзья");
 
     expect(inviteCalls()).toBe(1);
     expect(profileReads()).toBe(2);
@@ -1623,8 +1971,9 @@ describe("профиль: устаревший cooldown сервера (Story 4.
     expect(text()).not.toContain("Слишком много попыток");
     const toast = container.querySelector('[data-testid="toast-host"]');
     expect(toast?.textContent).toContain("Можно снова через 24 ч");
-    const add = button("Добавить в друзья");
-    expect(add).toBeDefined();
+    await menuLabels();
+    const add = disabledMenuRow();
+    expect(add?.textContent).toContain("Добавить в друзья");
     expect(add?.getAttribute("aria-disabled")).toBe("true");
   });
 
@@ -1643,13 +1992,13 @@ describe("профиль: устаревший cooldown сервера (Story 4.
     });
     await mount();
 
-    await press("Добавить в друзья");
+    await pressMenu("Добавить в друзья");
 
     expect(inviteCalls()).toBe(1);
     expect(profileReads()).toBe(1);
     expect(text()).toContain("Слишком много попыток");
     expect(text()).not.toContain("Можно снова через");
-    expect(button("Добавить в друзья")).toBeDefined();
+    expect(hasMenuLabel(await menuLabels(), "Добавить в друзья")).toBe(true);
   });
 
   it.each([undefined, 0, 2.5, "7"])(
@@ -1664,13 +2013,13 @@ describe("профиль: устаревший cooldown сервера (Story 4.
       });
       await mount();
 
-      await press("Добавить в друзья");
+      await pressMenu("Добавить в друзья");
 
       expect(inviteCalls()).toBe(1);
       expect(profileReads()).toBe(2);
       expect(text()).toContain("Слишком много попыток");
       expect(text()).not.toContain("Можно снова через");
-      expect(button("Добавить в друзья")).toBeDefined();
+      expect(hasMenuLabel(await menuLabels(), "Добавить в друзья")).toBe(true);
     },
   );
 });
@@ -1694,14 +2043,14 @@ describe("профиль: подписка (Story 4.6)", () => {
     });
     await mount();
 
-    expect(button("Подписаться")).toBeDefined();
-    expect(button("Отписаться")).toBeUndefined();
+    expect(hasMenuLabel(await menuLabels(), "Подписаться")).toBe(true);
+    expect(hasMenuLabel(await menuLabels(), "Отписаться")).toBe(false);
 
-    await press("Подписаться");
+    await pressMenu("Подписаться");
 
     expect(subscriptionCalls("POST")).toBe(1);
-    expect(button("Отписаться")).toBeDefined();
-    expect(button("Подписаться")).toBeUndefined();
+    expect(hasMenuLabel(await menuLabels(), "Отписаться")).toBe(true);
+    expect(hasMenuLabel(await menuLabels(), "Подписаться")).toBe(false);
     expect(profileReads()).toBe(1);
     expect(text()).not.toContain("Наушники");
 
@@ -1711,7 +2060,7 @@ describe("профиль: подписка (Story 4.6)", () => {
 
     expect(text()).toContain("Вы подписались");
     expect(text()).toContain("Наушники");
-    expect(button("Отписаться")).toBeDefined();
+    expect(hasMenuLabel(await menuLabels(), "Отписаться")).toBe(true);
     expect(profileReads()).toBe(2);
   });
 
@@ -1727,18 +2076,18 @@ describe("профиль: подписка (Story 4.6)", () => {
     });
     await mount();
 
-    expect(button("Отписаться")).toBeDefined();
-    expect(button("Подписаться")).toBeUndefined();
+    expect(hasMenuLabel(await menuLabels(), "Отписаться")).toBe(true);
+    expect(hasMenuLabel(await menuLabels(), "Подписаться")).toBe(false);
     expect(text()).toContain("Наушники");
 
-    await press("Отписаться");
+    await pressMenu("Отписаться");
 
     expect(subscriptionCalls("DELETE")).toBe(1);
     expect(subscriptionCalls("POST")).toBe(0);
     expect(text()).toContain("Вы отписались");
     expect(text()).not.toContain("Наушники");
-    expect(button("Подписаться")).toBeDefined();
-    expect(button("Отписаться")).toBeUndefined();
+    expect(hasMenuLabel(await menuLabels(), "Подписаться")).toBe(true);
+    expect(hasMenuLabel(await menuLabels(), "Отписаться")).toBe(false);
     expect(profileReads()).toBe(2);
   });
 
@@ -1754,12 +2103,12 @@ describe("профиль: подписка (Story 4.6)", () => {
     });
     await mount();
 
-    await press("Подписаться");
+    await pressMenu("Подписаться");
 
     expect(text()).toContain("Вы подписались");
     expect(text()).not.toContain("Нет доступа");
     expect(text()).not.toContain("Не получилось");
-    expect(button("Отписаться")).toBeDefined();
+    expect(hasMenuLabel(await menuLabels(), "Отписаться")).toBe(true);
   });
 
   it("повторная отписка — успешный no-op, без ошибки", async () => {
@@ -1774,11 +2123,11 @@ describe("профиль: подписка (Story 4.6)", () => {
     });
     await mount();
 
-    await press("Отписаться");
+    await pressMenu("Отписаться");
 
     expect(text()).toContain("Вы отписались");
     expect(text()).not.toContain("Нет доступа");
-    expect(button("Подписаться")).toBeDefined();
+    expect(hasMenuLabel(await menuLabels(), "Подписаться")).toBe(true);
   });
 
   it("FORBIDDEN: тост «Нет доступа», подписка откатывается", async () => {
@@ -1791,15 +2140,15 @@ describe("профиль: подписка (Story 4.6)", () => {
     });
     await mount();
 
-    await press("Подписаться");
+    await pressMenu("Подписаться");
 
     expect(text()).toContain("Нет доступа.");
     expect(text()).not.toContain("Вы подписались");
-    expect(button("Подписаться")).toBeDefined();
-    expect(button("Отписаться")).toBeUndefined();
+    expect(hasMenuLabel(await menuLabels(), "Подписаться")).toBe(true);
+    expect(hasMenuLabel(await menuLabels(), "Отписаться")).toBe(false);
   });
 
-  it("сеть: подписка откатывается, кнопка возвращается, тост остаётся", async () => {
+  it("сеть: подписка откатывается, пункт возвращается, тост остаётся", async () => {
     api.apiRequest.mockImplementation((path: string) => {
       if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
       if (path === "/api/v1/u/boris/subscription") {
@@ -1809,12 +2158,12 @@ describe("профиль: подписка (Story 4.6)", () => {
     });
     await mount();
 
-    await press("Подписаться");
+    await pressMenu("Подписаться");
 
     expect(text()).toContain("Нет сети. Попробуйте ещё раз.");
     expect(text()).not.toContain("Вы подписались");
-    expect(button("Подписаться")).toBeDefined();
-    expect(button("Отписаться")).toBeUndefined();
+    expect(hasMenuLabel(await menuLabels(), "Подписаться")).toBe(true);
+    expect(hasMenuLabel(await menuLabels(), "Отписаться")).toBe(false);
   });
 
   it("401 при подписке уводит на вход с прежним безопасным next", async () => {
@@ -1830,7 +2179,7 @@ describe("профиль: подписка (Story 4.6)", () => {
     });
     await mount();
 
-    await press("Подписаться");
+    await pressMenu("Подписаться");
 
     expect(navigation.replace).toHaveBeenCalledWith({
       pathname: "/login",
@@ -1858,10 +2207,10 @@ describe("профиль: подписка (Story 4.6)", () => {
     });
     await mount();
 
-    await press("Добавить в друзья");
+    await pressMenu("Добавить в друзья");
     expect(text()).toContain("Ожидает ответа");
 
-    await press("Подписаться");
+    await pressMenu("Подписаться");
     expect(text()).toContain("Вы подписались");
     expect(text()).toContain("Ожидает ответа");
     expect(profileReads()).toBe(1);
@@ -1873,7 +2222,7 @@ describe("профиль: подписка (Story 4.6)", () => {
     expect(text()).toContain("Приглашение отправлено");
     expect(text()).toContain("Ожидает ответа");
     expect(text()).toContain("Наушники");
-    expect(button("Отписаться")).toBeDefined();
+    expect(hasMenuLabel(await menuLabels(), "Отписаться")).toBe(true);
     expect(profileReads()).toBe(2);
   });
 
@@ -1893,10 +2242,10 @@ describe("профиль: подписка (Story 4.6)", () => {
       return subscribed ? refresh : Promise.resolve(giftsAnswer([]));
     });
     await mount();
-    await press("Подписаться");
+    await pressMenu("Подписаться");
     expect(profileReads()).toBe(2);
 
-    await press("Добавить в друзья");
+    await pressMenu("Добавить в друзья");
     await act(async () => resolveRead(giftsAnswer([gift()], owner, "NONE", undefined, true)));
     await settle(10);
 
@@ -2156,7 +2505,7 @@ describe("D-84 п. 18: экран профиля на медиа-пропсах"
       // D-78: the card names the owner, so the wish page can go back to this list.
       params: { id: "g1", ownerNick: "boris", title: "Наушники" },
     });
-    expect(dialogElement()).toBeNull();
+    expect(dialogElement()?.textContent ?? "").not.toContain("Наушники");
   });
 
 });

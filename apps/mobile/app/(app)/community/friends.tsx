@@ -114,10 +114,11 @@ type FailedRequest =
   | Exclude<ClientResult<unknown>, { ok: true }>;
 
 /**
- * «Друзья» (Story 4.3, EXPERIENCE «Друзья»): the session gate is the same as on
- * search and settings. An anonymous visitor leaves for login with a return here;
- * the lists start only after `/me` answers, so the screen never reads as a
- * stranger.
+ * «Друзья» `/community/friends` (Story 4.3, EXPERIENCE «Друзья»; the address is
+ * Story 6.9 / CLE-152/П4.6): the session gate is the same as on search and
+ * settings. An anonymous visitor leaves for login with a return here; the lists
+ * start only after `/me` answers, so the screen never reads as a stranger. The
+ * old `/friends` tab now redirects here.
  */
 export default function FriendsScreen() {
   const auth = useAuth();
@@ -130,8 +131,8 @@ export default function FriendsScreen() {
         router.replace({
           pathname: "/login",
           params: sessionExpired
-            ? { next: "/friends", reason: "session_expired" }
-            : { next: "/friends" },
+            ? { next: "/community/friends", reason: "session_expired" }
+            : { next: "/community/friends" },
         });
       }
     },
@@ -983,10 +984,10 @@ function FriendsContent({
 
   function openSearch(query?: string) {
     if (query === undefined || query === "") {
-      router.push("/search");
+      router.push("/community/search");
       return;
     }
-    router.push({ pathname: "/search", params: { q: query } });
+    router.push({ pathname: "/community/search", params: { q: query } });
   }
 
   function openFindContacts() {

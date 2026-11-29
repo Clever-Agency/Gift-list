@@ -17,7 +17,8 @@ import { useAuth } from "@/session/auth-context";
 import { isNotificationsPath, useActiveSection } from "@/navigation/active-section";
 import { pressLink } from "@/navigation/link-press";
 import { useNotificationBadge } from "@/navigation/notification-badge";
-import { TAB_ITEMS } from "@/navigation/tab-items";
+import { useOwnNick } from "@/navigation/own-nick";
+import { NAV_SECTIONS, navHref } from "@/navigation/tab-items";
 
 type SidebarUserCardProps = {
   name: string;
@@ -43,20 +44,22 @@ const USER_CARD_FRAME = {
 
 /**
  * `DESIGN.md` → Навигация приложения: the user card at the bottom of the side
- * menu — the avatar, the full name and `@ник`. It is a link to «Профиль», where
- * the same actions (profile, settings, author, sign out) live as rows
- * (spec 6.2 → Open Question 4); the full popover menu is Story 6.3.
+ * menu — the avatar, the full name and `@ник`. It is a link to «Личные данные»
+ * `/settings/personal`, where the same actions (name, nick, email, «О себе»,
+ * deletion) live as a page (spec 6.2 → Open Question 4). Story 6.9 (CLE-152/П4.6)
+ * moved that screen from the old `/profile` tab and left `/profile` as a
+ * redirect, so the card points at the real address and makes no extra hop.
  *
  * The web half is a real `<a href>`; a plain left click goes through the router
  * (`pressLink`) so the SPA is not reloaded, while a modified click still opens
- * «Профиль» in a new tab. The phone navigates from the press. The name is not
- * clamped, so a long one wraps instead of losing its tail.
+ * «Личные данные» in a new tab. The phone navigates from the press. The name is
+ * not clamped, so a long one wraps instead of losing its tail.
  */
 function SidebarUserCard({ name, nick, testID }: SidebarUserCardProps) {
   const transition = useHoverTransition();
 
   function openProfile() {
-    router.navigate("/profile");
+    router.navigate("/settings/personal");
   }
 
   const content = (
@@ -74,8 +77,8 @@ function SidebarUserCard({ name, nick, testID }: SidebarUserCardProps) {
   if (Platform.OS === "web") {
     const link = {
       render: "a" as const,
-      href: "/profile",
-      onPress: pressLink("/profile"),
+      href: "/settings/personal",
+      onPress: pressLink("/settings/personal"),
     };
 
     return (
@@ -96,36 +99,37 @@ SidebarUserCard.displayName = "SidebarUserCard";
 
 export type SidebarNavProps = {
   /**
-   * Incoming friend requests for the badge of «Друзья»; `null` and `0` draw no
-   * badge. The count comes from `useInviteBadge()` in the tabs layout (wave D).
+   * Incoming friend requests for the badge of «Сообщество»; `null` and `0` draw no
+   * badge. The count comes from `useInviteBadge()` in the tabs layout.
    */
-  friendsCount?: number | null;
+  requestsCount?: number | null;
   testID?: string;
 };
 
 /**
- * `DESIGN.md` → Навигация приложения: the side menu of expanded screens. It
- * repeats the five sections of the bottom tabs with the full names («Мой
- * вишлист», «Мои брони»), marks the current root with `aria-current`, carries
- * the friend-request count on «Друзья» and ends with the user card leading to
- * «Профиль».
+ * `DESIGN.md` → Навигация приложения (D-69): the side menu of expanded screens.
+ * It repeats the five sections of the bottom bar with **icons and labels**
+ * («Главная», «Мой вишлист», «Сообщество», «Брони», «Настройки»), marks the
+ * current root with `aria-current`, carries the friend-request count on
+ * «Сообщество» and ends with the user card leading to «Профиль».
  *
  * The component only draws the menu: `AppShell` decides when it is visible (from
  * `expanded`, 1024 px), and the screen itself stays a `NavItem` from
  * `packages/ui`. The badge count is a prop so this file does not fetch anything;
  * the tabs layout passes it from the badge provider.
  */
-export function SidebarNav({ friendsCount, testID }: SidebarNavProps) {
+export function SidebarNav({ requestsCount, testID }: SidebarNavProps) {
   const t = useTranslations("app.nav");
   const notices = useTranslations("notifications");
   const notificationCount = useNotificationBadge()?.count ?? 0;
   const pathname = usePathname();
   const auth = useAuth();
+  const nick = useOwnNick();
   const active = useActiveSection();
 
   const count =
-    typeof friendsCount === "number" && friendsCount > 0 ? friendsCount : undefined;
-  const friendsLabel = count === undefined ? undefined : t("friendsBadge", { count });
+    typeof requestsCount === "number" && requestsCount > 0 ? requestsCount : undefined;
+  const communityLabel = count === undefined ? undefined : t("communityBadge", { count });
 
   const footer =
     auth.state.status === "ready" ? (
@@ -142,26 +146,27 @@ export function SidebarNav({ friendsCount, testID }: SidebarNavProps) {
 
   return (
     <Sidebar brand={getBrandName()} label={t("sections")} footer={footer} testID={testID}>
-      {TAB_ITEMS.map(function renderSection(section) {
+      {NAV_SECTIONS.map(function renderSection(section) {
         // AD-30: a nested screen marks the section it was opened from; a cold
         // start on such a screen falls back to the route (`useActiveSection`).
         const current = active === section.key;
+        const href = navHref(section, nick);
 
         function openSection() {
-          router.navigate(section.href);
+          router.navigate(href);
         }
 
         return (
           <NavItem
             key={section.key}
-            label={t(section.menuLabel)}
-            secondary={section.key === "friends" ? friendsLabel : undefined}
+            label={t(section.label)}
+            secondary={section.badge ? communityLabel : undefined}
             icon={<section.Icon />}
-            badge={section.key === "friends" ? count : undefined}
+            badge={section.badge ? count : undefined}
             selected={current}
             variant="side"
-            href={section.href}
-            onPress={Platform.OS === "web" ? pressLink(section.href) : openSection}
+            href={href}
+            onPress={Platform.OS === "web" ? pressLink(href) : openSection}
             testID={testID ? `${testID}-${section.key}` : `sidebar-nav-${section.key}`}
           />
         );

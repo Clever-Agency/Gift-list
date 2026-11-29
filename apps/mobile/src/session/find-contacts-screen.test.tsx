@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/session/auth-context";
 import { controls, settle, typeInto } from "@/test/dom";
 
-let FindContactsScreen: typeof import("../../app/(app)/friends/contacts").default;
+let FindContactsScreen: typeof import("../../app/(app)/community/contacts").default;
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 const store = vi.hoisted(() => ({ clearSessionToken: vi.fn() }));
@@ -156,7 +156,7 @@ beforeEach(async () => {
   dimensions.width = null;
   window.localStorage.clear();
   navigation.canGoBack.mockReturnValue(false);
-  ({ default: FindContactsScreen } = await import("../../app/(app)/friends/contacts"));
+  ({ default: FindContactsScreen } = await import("../../app/(app)/community/contacts"));
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -175,7 +175,7 @@ describe("«Найти знакомых» в браузере", () => {
 
     expect(navigation.replace).toHaveBeenCalledWith({
       pathname: "/login",
-      params: { next: "/friends/contacts" },
+      params: { next: "/community/contacts" },
     });
   });
 
@@ -220,7 +220,7 @@ describe("«Найти знакомых» в браузере", () => {
     expect(container.querySelector('[data-testid="install-hint"]')).toBeNull();
   });
 
-  it("поиск по нику открывает существующий /search с запросом", async () => {
+  it("поиск по нику открывает существующий /community/search с запросом", async () => {
     signedIn();
     await mount();
 
@@ -230,16 +230,16 @@ describe("«Найти знакомых» в браузере", () => {
     await press("Искать");
 
     expect(navigation.push).toHaveBeenCalledWith({
-      pathname: "/search",
+      pathname: "/community/search",
       params: { q: "аня" },
     });
   });
 
-  it("пустой запрос открывает /search без параметра", async () => {
+  it("пустой запрос открывает /community/search без параметра", async () => {
     signedIn();
     await mount();
 
     await press("Искать");
-    expect(navigation.push).toHaveBeenCalledWith("/search");
+    expect(navigation.push).toHaveBeenCalledWith("/community/search");
   });
 });

@@ -1,61 +1,48 @@
 // @vitest-environment happy-dom
-import type { Me, NotificationPreferences } from "@gift-list/contracts";
-import { breakpoints, ringInset, spacing } from "@gift-list/ui";
+import { authorMailto, type Me } from "@gift-list/contracts";
+import { breakpoints, spacing } from "@gift-list/ui";
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "@/session/auth-context";
-import { controls, dialogElement, settle, typeInto } from "@/test/dom";
+import { controls, settle } from "@/test/dom";
 import { declarationsFor, findByPaint, paintedSpace, paintedValue } from "@/test/tamagui-css";
 import { pageGutter } from "@/ui/card-grid";
 import SettingsScreen from "../../app/(app)/settings";
 
 /**
- * W12.16: the settings screen lays itself out with the Tamagui media clause
+ * «Настройки» — хаб из пяти пунктов (CLE-152/П4.5, D-72). The page owns no
+ * data and no form any more: three links to `/settings/*`, the support `mailto:`
+ * and the destructive sign-out. The application switches and the account
+ * deletion are tested on their own pages.
+ *
+ * W12.16: the page lays itself out with the Tamagui media clause
  * `$page-gutter medium:$page-gutter-lg` instead of `useWindowDimensions` +
- * `pageGutter(width)`. There is no card grid here, so the window width is never
- * read in JS. Widths are checked against the CSS Tamagui actually generated (see
- * `@/test/tamagui-css`), not against a browser layout.
+ * `pageGutter(width)`. Widths are checked against the CSS Tamagui actually
+ * generated (see `@/test/tamagui-css`), not against a browser layout.
  */
 
 /** The counter proves the screen never asks React Native for the window width. */
 const dimensions = vi.hoisted(() => ({ calls: 0 }));
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
-const me = vi.hoisted(() => ({
-  updateHideFromSearch: vi.fn(),
-  deleteAccount: vi.fn(),
-  changeTimeZone: vi.fn(),
-}));
-const blocks = vi.hoisted(() => ({ listBlocked: vi.fn(), unblockUser: vi.fn() }));
-const notifications = vi.hoisted(() => ({
-  fetchNotificationPreferences: vi.fn(),
-  saveNotificationPreferences: vi.fn(),
-}));
 const store = vi.hoisted(() => ({ clearSessionToken: vi.fn() }));
-const zone = vi.hoisted(() => ({ deviceTimeZone: vi.fn() }));
+const linking = vi.hoisted(() => ({ openURL: vi.fn(() => Promise.resolve()) }));
+const version = vi.hoisted(() => ({ currentAppVersion: vi.fn((): string | null => "0.1.0") }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   back: vi.fn(),
   canGoBack: vi.fn(),
+  navigate: vi.fn(),
+  push: vi.fn(),
 }));
+const deviceZone = vi.hoisted(() => ({ deviceTimeZone: vi.fn(() => "Europe/Minsk") }));
 
 vi.mock("@/api/client", () => api);
-vi.mock("@/api/me", () => me);
-vi.mock("@/api/block", () => blocks);
-vi.mock("@/api/notifications", () => notifications);
 vi.mock("@/platform/session-token", () => store);
-vi.mock("@/session/device-time-zone", () => zone);
-// The confirm dialog draws its close cross with `expo-symbols`, which loads a
-// symbol font at runtime; the icon is decorative here.
-vi.mock("expo-symbols", async () => {
-  const React = await import("react");
-  return {
-    SymbolView: function SymbolView() {
-      return React.createElement("span", { "aria-hidden": true });
-    },
-  };
-});
+vi.mock("@/session/device-time-zone", () => deviceZone);
+vi.mock("expo-linking", () => linking);
+vi.mock("@/app-version/current-version", () => version);
 vi.mock("react-native", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-native")>();
   function useWindowDimensions() {
@@ -74,11 +61,7 @@ vi.mock("use-intl", async () => {
       readFileSync(join(root, `packages/contracts/src/i18n/ru/${name}.json`), "utf8"),
     ) as Record<string, unknown>;
   }
-  const catalogs = {
-    app: read("app"),
-    common: read("common"),
-    notifications: read("notifications"),
-  };
+  const catalogs = { app: read("app"), common: read("common") };
 
   function lookup(catalog: unknown, key: string, values?: Record<string, unknown>): string {
     let node = catalog;
@@ -92,12 +75,7 @@ vi.mock("use-intl", async () => {
 
   function catalogFor(namespace: string): unknown {
     const [head, ...rest] = namespace.split(".");
-    const base =
-      head === "common"
-        ? catalogs.common
-        : head === "notifications"
-          ? catalogs.notifications
-          : catalogs.app;
+    const base = head === "common" ? catalogs.common : catalogs.app;
     return rest.reduce<unknown>(
       (node, part) =>
         typeof node === "object" && node !== null
@@ -123,16 +101,11 @@ vi.mock("react-native-safe-area-context", async () => {
   return {
     SafeAreaView: ({ children }: { children?: React.ReactNode }) =>
       React.createElement("div", null, children),
-    // D-84 п. 18: the wide skeleton is a CSS grid on the web; the insets stay mocked
-    // for the phone's card width.
     useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
   };
 });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-/** Story 7.2: a short IANA list keeps the picker test fast and the order fixed. */
-const ZONES = ["Europe/Minsk", "Asia/Tokyo", "UTC"];
 
 const user: Me = {
   id: "u1",
@@ -141,16 +114,6 @@ const user: Me = {
   nick: "anya",
   timeZone: "Europe/Minsk",
   hideFromSearch: false,
-};
-
-/** Story 7.2: both reminder types on, as the server defaults them. */
-const preferences: NotificationPreferences = {
-  datesInApp: true,
-  datesEmail: false,
-  wishExpiryInApp: false,
-  wishExpiryEmail: true,
-  remindFriendDates: true,
-  remindOwnList: true,
 };
 
 type Auth = ReturnType<typeof useAuth>;
@@ -181,7 +144,7 @@ function text(): string {
 }
 
 function button(label: string): HTMLElement | undefined {
-  return controls(container).find((node) => (node.textContent ?? "").includes(label));
+  return controls(container).find((node) => (node.textContent ?? "").trim() === label);
 }
 
 async function press(label: string) {
@@ -192,48 +155,23 @@ async function press(label: string) {
   });
 }
 
-/** Story 4.5: a press by the accessible name, e.g. «Разблокировать: Аня». */
-async function pressLabel(label: string) {
-  const target = controls(container).find((node) => node.getAttribute("aria-label") === label);
-  expect(target, `кнопка «${label}»`).toBeDefined();
+function row(key: string): HTMLElement | null {
+  return container.querySelector<HTMLElement>(`[data-testid="settings-menu-${key}"]`);
+}
+
+/** A row press by its test id: link rows are `role="link"` and not in `controls`. */
+async function pressRow(key: string) {
+  const target = row(key);
+  expect(target, `строка «${key}»`).not.toBeNull();
   await act(async () => {
     target?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
 }
 
-/**
- * The dialog is portalled to `document.body`, outside the test container, and
- * exact labels keep «Удалить» apart from the «Удалить аккаунт» row.
- */
-function pageButton(label: string): HTMLElement | undefined {
-  return controls(document).find((node) => (node.textContent ?? "").trim() === label);
-}
-
-async function pressPage(label: string) {
-  const target = pageButton(label);
-  expect(target, `кнопка «${label}»`).toBeDefined();
-  await act(async () => {
-    target?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
-}
-
-/** The name and the @nick of a row, as the reader announces them together. */
-function blockedRow(nick: string): HTMLElement | null {
-  return container.querySelector<HTMLElement>(`[data-testid="blocked-row-${nick}"]`);
-}
-
-/** Story 3.5: the one switch of the screen (`role="switch"`). */
-function hideSwitch(): HTMLElement {
-  const node = container.querySelector<HTMLElement>('[role="switch"]');
-  expect(node, "переключатель «Не показывать в поиске»").not.toBeNull();
-  return node as HTMLElement;
-}
-
-async function flipSwitch() {
-  const node = hideSwitch();
-  await act(async () => {
-    node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
+function rowLabels(): string[] {
+  return Array.from(container.querySelectorAll<HTMLElement>('[data-testid^="settings-menu-"]'))
+    .filter((node) => node.getAttribute("data-testid") !== "settings-menu")
+    .map((node) => (node.textContent ?? "").trim());
 }
 
 async function mount() {
@@ -255,19 +193,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   dimensions.calls = 0;
   delete probe.auth;
-  vi.spyOn(Intl as unknown as { supportedValuesOf: (key: string) => string[] }, "supportedValuesOf")
-    .mockReturnValue([...ZONES]);
-  zone.deviceTimeZone.mockReturnValue("Europe/Minsk");
+  version.currentAppVersion.mockReturnValue("0.1.0");
+  linking.openURL.mockResolvedValue(undefined);
   navigation.canGoBack.mockReturnValue(false);
-  blocks.listBlocked.mockResolvedValue({
-    ok: true,
-    page: { items: [], nextCursor: null, total: 0 },
-  });
-  notifications.fetchNotificationPreferences.mockResolvedValue(preferences);
-  notifications.saveNotificationPreferences.mockResolvedValue({
-    success: true,
-    data: preferences,
-  });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -315,58 +243,84 @@ describe("настройки: гейт сессии", () => {
     signedIn();
     await press("Повторить");
     expect(api.apiRequest.mock.calls.filter(([path]) => path === "/api/v1/me").length).toBe(2);
-    expect(hideSwitch()).not.toBeNull();
+    expect(row("personal")).not.toBeNull();
   });
 });
 
-describe("настройки: только настройки", () => {
-  it("ника и кнопки сохранения имени здесь больше нет (D-59)", async () => {
+describe("настройки: хаб из пяти пунктов (D-72)", () => {
+  it("порядок и подписи: личные данные, даты, параметры, поддержка, выход", async () => {
     signedIn();
     await mount();
 
-    expect(text()).not.toContain("Ник");
+    expect(rowLabels()).toEqual([
+      "Личные данные",
+      "Мои даты",
+      "Параметры приложения",
+      "Написать в техподдержку",
+      "Выйти",
+    ]);
     expect(container.querySelectorAll("input")).toHaveLength(0);
-    expect(button("Сохранить")).toBeUndefined();
-    // The real settings stay: the search switch and the blocked section.
-    expect(hideSwitch()).not.toBeNull();
-    expect(text()).toContain("Заблокированные");
+  });
+
+  it("внутренние пункты — настоящие ссылки со своим адресом", async () => {
+    signedIn();
+    await mount();
+
+    expect(container.querySelector<HTMLAnchorElement>('a[href="/settings/personal"]')).not.toBeNull();
+    expect(container.querySelector<HTMLAnchorElement>('a[href="/settings/dates"]')).not.toBeNull();
+    expect(container.querySelector<HTMLAnchorElement>('a[href="/settings/app"]')).not.toBeNull();
+    // A plain left click stays in the SPA: the anchor carries the router press.
+    await pressRow("dates");
+    expect(navigation.navigate).toHaveBeenCalledWith("/settings/dates");
+    // The support and sign-out rows are not page addresses.
+    expect(row("support")?.tagName).not.toBe("A");
+    expect(row("sign-out")?.tagName).not.toBe("A");
+  });
+
+  it("шеврон у страниц, у destructive «Выйти» его нет (правило 3)", async () => {
+    signedIn();
+    await mount();
+
+    expect(row("personal")?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(row("support")?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(row("sign-out")?.querySelector("svg")).toBeNull();
+    // The dangerous row is last and separated by a line.
+    expect(getComputedStyle(row("sign-out") as HTMLElement).borderTopWidth).toBe("1px");
+  });
+
+  it("«Написать в техподдержку» открывает mailto с версией приложения в теме", async () => {
+    signedIn();
+    await mount();
+
+    await pressRow("support");
+
+    expect(linking.openURL).toHaveBeenCalledWith(authorMailto("Обращение из WishMoon 0.1.0"));
+  });
+
+  it("без версии сборки тема называет только продукт", async () => {
+    signedIn();
+    version.currentAppVersion.mockReturnValue(null);
+    await mount();
+
+    await pressRow("support");
+
+    expect(linking.openURL).toHaveBeenCalledWith(authorMailto("Обращение из WishMoon"));
+  });
+
+  it("отказ почтового клиента не ломает экран", async () => {
+    signedIn();
+    linking.openURL.mockRejectedValue(new Error("no mail app"));
+    await mount();
+
+    await pressRow("support");
+    await settle(10);
+
+    expect(row("support")).not.toBeNull();
   });
 });
 
-describe("настройки: аккаунт (Story 6.3, D-59)", () => {
-  it("внизу «Аккаунт»: «Выйти» и destructive «Удалить аккаунт»", async () => {
-    signedIn();
-    await mount();
-
-    const section = container.querySelector<HTMLElement>('[data-testid="account-section"]');
-    expect(section).not.toBeNull();
-    expect(section?.textContent).toContain("Аккаунт");
-    expect(
-      container.querySelector<HTMLElement>('[data-testid="settings-sign-out"]')?.textContent,
-    ).toBe("Выйти");
-    expect(
-      container.querySelector<HTMLElement>('[data-testid="settings-delete-account"]')
-        ?.textContent,
-    ).toBe("Удалить аккаунт");
-  });
-
-  it("скруглённая карточка аккаунта не режет кольцо фокуса строк (D-84)", async () => {
-    signedIn();
-    await mount();
-
-    const list = container.querySelector<HTMLElement>('[data-testid="account-list"]');
-    expect(list).not.toBeNull();
-    // The ring reaches 4 px outside a row (2 px + 2 px): the inset of the card
-    // keeps it whole, and the last row keeps no divider (`docs/ui-rules.md` §1).
-    expect(getComputedStyle(list as HTMLElement).paddingTop).toBe(`${ringInset}px`);
-    expect(
-      getComputedStyle(
-        container.querySelector<HTMLElement>('[data-testid="settings-delete-account"]') as HTMLElement,
-      ).borderBottomWidth,
-    ).toBe("0px");
-  });
-
-  it("«Выйти» завершает сессию и уводит на вход с возвратом в настройки", async () => {
+describe("настройки: «Выйти» (Story 6.3, D-72)", () => {
+  it("завершает сессию и уводит на вход с возвратом в настройки", async () => {
     signedIn();
     await mount();
 
@@ -381,524 +335,41 @@ describe("настройки: аккаунт (Story 6.3, D-59)", () => {
     });
   });
 
-  it("«Удалить аккаунт» спрашивает подтверждение с именем и предупреждает о потере", async () => {
+  it("во время запроса второй тап не шлёт второй запрос", async () => {
     signedIn();
-    await mount();
-
-    await press("Удалить аккаунт");
-    await settle();
-
-    const dialog = dialogElement();
-    expect(dialog).not.toBeNull();
-    expect(dialog?.textContent).toContain("Удалить аккаунт «Аня»?");
-    expect(dialog?.textContent).toContain(
-      "Вишлист, желания, друзья, брони и подписки удалятся навсегда. Отменить это нельзя.",
-    );
-    expect(pageButton("Отмена")).toBeDefined();
-    expect(pageButton("Удалить")).toBeDefined();
-    expect(me.deleteAccount).not.toHaveBeenCalled();
-  });
-
-  it("«Отмена» закрывает подтверждение и ничего не удаляет", async () => {
-    signedIn();
-    await mount();
-
-    await press("Удалить аккаунт");
-    await settle();
-    await pressPage("Отмена");
-    await settle(300);
-
-    expect(me.deleteAccount).not.toHaveBeenCalled();
-    expect(dialogElement()).toBeNull();
-    expect(probe.auth?.state).toEqual({ status: "ready", user });
-  });
-
-  it("успех: один запрос, локальная сессия погашена, вход с тостом «Аккаунт удалён»", async () => {
-    signedIn();
-    me.deleteAccount.mockResolvedValue({ ok: true });
-    await mount();
-
-    await press("Удалить аккаунт");
-    await settle();
-    await pressPage("Удалить");
-    await settle();
-
-    expect(me.deleteAccount).toHaveBeenCalledTimes(1);
-    expect(store.clearSessionToken).toHaveBeenCalled();
-    expect(probe.auth?.state).toEqual({ status: "anonymous" });
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { reason: "account_deleted" },
-    });
-  });
-
-  it("во время запроса «Удалить» занята и второй тап не шлёт второй запрос", async () => {
-    signedIn();
-    me.deleteAccount.mockReturnValue(new Promise(() => {}));
-    await mount();
-
-    await press("Удалить аккаунт");
-    await settle();
-    await pressPage("Удалить");
-
-    expect(me.deleteAccount).toHaveBeenCalledTimes(1);
-    expect(dialogElement()?.textContent).toContain("Удаляем…");
-    expect(pageButton("Удаляем…")?.getAttribute("aria-disabled")).toBe("true");
-
-    await pressPage("Удаляем…");
-    expect(me.deleteAccount).toHaveBeenCalledTimes(1);
-  });
-
-  it("сеть: тост, аккаунт и сессия на месте — можно повторить", async () => {
-    signedIn();
-    me.deleteAccount.mockResolvedValue({ ok: false, network: true });
-    await mount();
-
-    await press("Удалить аккаунт");
-    await settle();
-    await pressPage("Удалить");
-    await settle();
-
-    expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
-    expect(probe.auth?.state).toEqual({ status: "ready", user });
-    expect(store.clearSessionToken).not.toHaveBeenCalled();
-    expect(navigation.replace).not.toHaveBeenCalled();
-  });
-
-  it("409 (удаление идёт) — понятный тост ошибки, ничего не потеряно", async () => {
-    signedIn();
-    me.deleteAccount.mockResolvedValue({
-      ok: false,
-      code: "CONFLICT",
-      message: "Account deletion is in progress, retry",
+    api.apiRequest.mockImplementation((path: string, init?: { method?: string }) => {
+      if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (init?.method === "DELETE") return new Promise(() => {});
+      return Promise.resolve({ ok: true, data: { signedOut: true } });
     });
     await mount();
 
-    await press("Удалить аккаунт");
-    await settle();
-    await pressPage("Удалить");
-    await settle();
+    await press("Выйти");
+    await press("Выйти");
 
-    expect(text()).toContain("Не получилось удалить аккаунт. Попробуйте ещё раз.");
-    expect(probe.auth?.state).toEqual({ status: "ready", user });
-    expect(store.clearSessionToken).not.toHaveBeenCalled();
-  });
-
-  it("401 при удалении: сессия закончилась, вход с возвратом в настройки", async () => {
-    signedIn();
-    me.deleteAccount.mockResolvedValue({
-      ok: false,
-      code: "UNAUTHENTICATED",
-      message: "Authentication required",
-    });
-    await mount();
-
-    await press("Удалить аккаунт");
-    await settle();
-    await pressPage("Удалить");
-    await settle();
-
-    expect(store.clearSessionToken).toHaveBeenCalled();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/settings", reason: "session_expired" },
-    });
-  });
-});
-
-describe("настройки: скрыть из поиска", () => {
-  it("выключен по умолчанию; включение сразу шлёт PATCH и обновляет контекст", async () => {
-    signedIn();
-    const hidden = { ...user, hideFromSearch: true };
-    me.updateHideFromSearch.mockResolvedValue({ ok: true, data: hidden });
-    await mount();
-
-    const node = hideSwitch();
-    expect(node.getAttribute("aria-checked")).toBe("false");
-    expect(text()).toContain("Не показывать в поиске");
-    expect(text()).toContain("Прямые ссылки на профиль и вишлист по-прежнему работают.");
-
-    await flipSwitch();
-
-    expect(me.updateHideFromSearch).toHaveBeenCalledWith(true);
-    expect(hideSwitch().getAttribute("aria-checked")).toBe("true");
-    expect(probe.auth?.state).toEqual({ status: "ready", user: hidden });
-  });
-
-  it("исходное true приходит с /me; выключение шлёт false", async () => {
-    signedIn({ ...user, hideFromSearch: true });
-    const visible = { ...user, hideFromSearch: false };
-    me.updateHideFromSearch.mockResolvedValue({ ok: true, data: visible });
-    await mount();
-
-    expect(hideSwitch().getAttribute("aria-checked")).toBe("true");
-
-    await flipSwitch();
-
-    expect(me.updateHideFromSearch).toHaveBeenCalledWith(false);
-    expect(hideSwitch().getAttribute("aria-checked")).toBe("false");
-    expect(probe.auth?.state).toEqual({ status: "ready", user: visible });
-  });
-
-  it("пока PATCH идёт, переключатель недоступен и второй тап не шлёт второй запрос", async () => {
-    signedIn();
-    me.updateHideFromSearch.mockReturnValue(new Promise(() => {}));
-    await mount();
-
-    await flipSwitch();
-
-    expect(me.updateHideFromSearch).toHaveBeenCalledTimes(1);
-    expect(hideSwitch().getAttribute("aria-disabled")).toBe("true");
-
-    await act(async () => {
-      hideSwitch().dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(me.updateHideFromSearch).toHaveBeenCalledTimes(1);
-  });
-
-  it("обрыв сети: флаг откатывается и показан тост", async () => {
-    signedIn();
-    me.updateHideFromSearch.mockResolvedValue({ ok: false, network: true });
-    await mount();
-
-    await flipSwitch();
-
-    expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
-    expect(hideSwitch().getAttribute("aria-checked")).toBe("false");
-    expect(probe.auth?.state).toEqual({ status: "ready", user });
-  });
-
-  it("401: сессия закончилась, вход с возвратом в настройки", async () => {
-    signedIn();
-    me.updateHideFromSearch.mockResolvedValue({
-      ok: false,
-      code: "UNAUTHENTICATED",
-      message: "Authentication required",
-    });
-    await mount();
-
-    await flipSwitch();
-
-    expect(store.clearSessionToken).toHaveBeenCalled();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/settings", reason: "session_expired" },
-    });
-  });
-});
-
-describe("настройки: напоминания (Story 7.2)", () => {
-  /** A switch of the reminders block, found by its visible (accessible) label. */
-  function switchNode(label: string): HTMLElement | null {
-    return container.querySelector<HTMLElement>(`[role="switch"][aria-label="${label}"]`);
-  }
-
-  async function flipSwitch(label: string) {
-    const node = switchNode(label);
-    expect(node, `переключатель «${label}»`).not.toBeNull();
-    await act(async () => {
-      node?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await settle(10);
-  }
-
-  it("блок «Напоминания»: оба переключателя включены по умолчанию", async () => {
-    signedIn();
-    await mount();
-    await settle(10);
-
-    expect(text()).toContain("Напоминания");
-    expect(switchNode("Дни рождения и даты друзей")?.getAttribute("aria-checked")).toBe("true");
-    expect(switchNode("Напомнить обновить мой список")?.getAttribute("aria-checked")).toBe("true");
-  });
-
-  it("выключение сразу шлёт PATCH только своего ключа и берёт ответ сервера", async () => {
-    signedIn();
-    const saved = { ...preferences, remindFriendDates: false };
-    notifications.saveNotificationPreferences.mockResolvedValue({ ok: true, data: saved });
-    await mount();
-    await settle(10);
-
-    await flipSwitch("Дни рождения и даты друзей");
-
-    expect(notifications.saveNotificationPreferences).toHaveBeenCalledWith({
-      remindFriendDates: false,
-    });
-    expect(switchNode("Дни рождения и даты друзей")?.getAttribute("aria-checked")).toBe("false");
-    expect(switchNode("Напомнить обновить мой список")?.getAttribute("aria-checked")).toBe("true");
-  });
-
-  it("ошибка: переключатель откатывается и приходит тост", async () => {
-    signedIn();
-    notifications.saveNotificationPreferences.mockResolvedValue({ ok: false, network: false });
-    await mount();
-    await settle(10);
-
-    await flipSwitch("Напомнить обновить мой список");
-
-    expect(notifications.saveNotificationPreferences).toHaveBeenCalledWith({
-      remindOwnList: false,
-    });
-    expect(switchNode("Напомнить обновить мой список")?.getAttribute("aria-checked")).toBe("true");
-    expect(text()).toContain("Не удалось сохранить настройки уведомлений");
-  });
-
-  it("без сети переключатель откатывается и тост говорит о потере сети", async () => {
-    signedIn();
-    notifications.saveNotificationPreferences.mockResolvedValue({ ok: false, network: true });
-    await mount();
-    await settle(10);
-
-    await flipSwitch("Дни рождения и даты друзей");
-
-    expect(switchNode("Дни рождения и даты друзей")?.getAttribute("aria-checked")).toBe("true");
-    expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
-    expect(text()).not.toContain("Не удалось сохранить настройки уведомлений");
-  });
-
-  it("пока PATCH идёт, второй тап не шлёт второй запрос", async () => {
-    signedIn();
-    notifications.saveNotificationPreferences.mockReturnValue(new Promise(() => {}));
-    await mount();
-    await settle(10);
-
-    await flipSwitch("Дни рождения и даты друзей");
-    await flipSwitch("Напомнить обновить мой список");
-
-    expect(notifications.saveNotificationPreferences).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("настройки: часовой пояс (Story 7.2)", () => {
-  /** The opener of the zone picker: «Часовой пояс: Europe/Minsk (UTC+3)». */
-  function zoneButton(): HTMLElement | undefined {
-    return controls(container).find((node) =>
-      (node.getAttribute("aria-label") ?? "").startsWith("Часовой пояс:"),
-    );
-  }
-
-  async function openZonePicker(): Promise<HTMLElement> {
-    const opener = zoneButton();
-    expect(opener, "поле «Часовой пояс»").toBeDefined();
-    await act(async () => {
-      opener?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await settle(10);
-    const layer = dialogElement();
-    expect(layer, "слой выбора пояса").not.toBeNull();
-    return layer as HTMLElement;
-  }
-
-  it("строка показывает сохранённый пояс и смещение UTC", async () => {
-    signedIn();
-    await mount();
-
-    expect(container.querySelector('[data-testid="time-zone-section"]')).not.toBeNull();
-    expect(zoneButton()?.getAttribute("aria-label")).toBe(
-      "Часовой пояс: Europe/Minsk (UTC+3)",
-    );
-  });
-
-  it("выбор из списка с поиском сохраняет пояс, обновляет сессию и показывает тост", async () => {
-    signedIn();
-    me.changeTimeZone.mockResolvedValue({ ok: true, timeZone: "Asia/Tokyo" });
-    await mount();
-
-    const layer = await openZonePicker();
-    const search = layer.querySelector<HTMLInputElement>("input");
-    expect(search, "поле поиска пояса").not.toBeNull();
-    await typeInto(search as HTMLInputElement, "Tokyo");
-
-    const option = Array.from(layer.querySelectorAll<HTMLElement>('[role="radio"]')).find(
-      (node) => (node.textContent ?? "").trim() === "Asia/Tokyo (UTC+9)",
-    );
-    expect(option, "вариант «Asia/Tokyo»").toBeDefined();
-    await act(async () => {
-      option?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await settle(10);
-
-    expect(me.changeTimeZone).toHaveBeenCalledWith("Asia/Tokyo");
-    expect(probe.auth?.state).toEqual({
-      status: "ready",
-      user: { ...user, timeZone: "Asia/Tokyo" },
-    });
-    expect(zoneButton()?.getAttribute("aria-label")).toBe("Часовой пояс: Asia/Tokyo (UTC+9)");
-    expect(text()).toContain("Часовой пояс изменён.");
-  });
-
-  it("ошибка сети: пояс остаётся прежним и приходит тост", async () => {
-    signedIn();
-    me.changeTimeZone.mockResolvedValue({ ok: false, network: true });
-    await mount();
-
-    const layer = await openZonePicker();
-    const search = layer.querySelector<HTMLInputElement>("input");
-    expect(search, "поле поиска пояса").not.toBeNull();
-    await typeInto(search as HTMLInputElement, "Tokyo");
-    const option = Array.from(layer.querySelectorAll<HTMLElement>('[role="radio"]')).find(
-      (node) => (node.textContent ?? "").trim() === "Asia/Tokyo (UTC+9)",
-    );
-    await act(async () => {
-      option?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await settle(10);
-
-    expect(zoneButton()?.getAttribute("aria-label")).toBe(
-      "Часовой пояс: Europe/Minsk (UTC+3)",
-    );
-    expect(probe.auth?.state).toEqual({ status: "ready", user });
-    expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
-  });
-});
-
-describe("настройки: заблокированные", () => {
-  /** `/me/blocks` answers with these rows; `nextCursor` is the opaque page cursor. */
-  function blockedServer(
-    items: { displayName: string; nick: string }[],
-    nextCursor: string | null = null,
-  ) {
-    blocks.listBlocked.mockResolvedValue({
-      ok: true,
-      page: { items, nextCursor, total: items.length },
-    });
-  }
-
-  it("список: имя, @ник и «Разблокировать», без меню ⋮", async () => {
-    signedIn();
-    blockedServer([
-      { displayName: "Аня", nick: "anya" },
-      { displayName: "Борис", nick: "boris" },
-    ]);
-    await mount();
-
-    const headings = Array.from(container.querySelectorAll("[role='heading']"));
-    const section = headings.find((node) => node.getAttribute("aria-level") === "2");
-    expect(section?.textContent).toBe("Заблокированные");
-    expect(blockedRow("anya")?.textContent).toContain("Аня");
-    expect(blockedRow("anya")?.textContent).toContain("@anya");
-    expect(blockedRow("boris")?.textContent).toContain("@boris");
-    expect(container.querySelector('[aria-label^="Действия"]')).toBeNull();
     expect(
-      controls(container).filter(
-        (node) => node.getAttribute("aria-label") === "Разблокировать: Аня",
+      api.apiRequest.mock.calls.filter(
+        ([path, init]) => path === "/api/v1/session" && init?.method === "DELETE",
       ),
     ).toHaveLength(1);
+    expect(row("sign-out")?.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("пусто: «Вы никого не блокировали»", async () => {
+  it("сеть: тост, сессия на месте — можно повторить", async () => {
     signedIn();
+    api.apiRequest.mockImplementation((path: string) =>
+      path === "/api/v1/me"
+        ? Promise.resolve({ ok: true, data: user })
+        : Promise.resolve({ ok: false, network: true }),
+    );
     await mount();
 
-    expect(text()).toContain("Вы никого не блокировали");
-    expect(container.querySelector('[data-testid="blocked-row-skeleton"]')).toBeNull();
-  });
+    await press("Выйти");
+    await settle(10);
 
-  it("разблокировать: строка исчезает сразу и приходит тост", async () => {
-    signedIn();
-    blockedServer([
-      { displayName: "Аня", nick: "anya" },
-      { displayName: "Борис", nick: "boris" },
-    ]);
-    blocks.unblockUser.mockResolvedValue({ ok: true, outcome: "UNBLOCKED" });
-    await mount();
-
-    await pressLabel("Разблокировать: Аня");
-
-    expect(blocks.unblockUser).toHaveBeenCalledWith("anya");
-    expect(blockedRow("anya")).toBeNull();
-    expect(blockedRow("boris")).not.toBeNull();
-    expect(text()).toContain("Аня разблокирован");
-  });
-
-  it("ошибка сети откатывает строку и показывает тост", async () => {
-    signedIn();
-    blockedServer([{ displayName: "Аня", nick: "anya" }]);
-    blocks.unblockUser.mockResolvedValue({ ok: false, network: true });
-    await mount();
-
-    await pressLabel("Разблокировать: Аня");
-
-    expect(blocks.unblockUser).toHaveBeenCalledTimes(1);
-    expect(blockedRow("anya")).not.toBeNull();
-    expect(text()).toContain("Нет сети. Попробуйте ещё раз.");
-  });
-
-  it("повторная загрузка берёт список с сервера и не возвращает разблокированного", async () => {
-    signedIn();
-    blockedServer([
-      { displayName: "Аня", nick: "anya" },
-      { displayName: "Борис", nick: "boris" },
-    ]);
-    blocks.unblockUser.mockResolvedValue({ ok: true, outcome: "UNBLOCKED" });
-    await mount();
-
-    await pressLabel("Разблокировать: Аня");
-    expect(blockedRow("anya")).toBeNull();
-
-    // The server no longer lists Аня; a fresh screen reads the list again.
-    blockedServer([{ displayName: "Борис", nick: "boris" }]);
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    await mount();
-
-    expect(blocks.listBlocked).toHaveBeenCalledTimes(2);
-    expect(blockedRow("anya")).toBeNull();
-    expect(text()).not.toContain("Аня");
-    expect(blockedRow("boris")).not.toBeNull();
-  });
-
-  it("ошибка загрузки: текст и «Повторить» перезагружают список", async () => {
-    signedIn();
-    blocks.listBlocked.mockResolvedValue({ ok: false, network: true });
-    await mount();
-
-    expect(text()).toContain("Не получилось загрузить. Проверьте сеть.");
-
-    blockedServer([{ displayName: "Аня", nick: "anya" }]);
-    await press("Повторить");
-
-    expect(blocks.listBlocked).toHaveBeenCalledTimes(2);
-    expect(blockedRow("anya")).not.toBeNull();
-  });
-
-  it("«Показать ещё» добавляет следующую страницу по курсору", async () => {
-    signedIn();
-    blocks.listBlocked.mockResolvedValueOnce({
-      ok: true,
-      page: { items: [{ displayName: "Аня", nick: "anya" }], nextCursor: "c1", total: 2 },
-    });
-    blocks.listBlocked.mockResolvedValueOnce({
-      ok: true,
-      page: { items: [{ displayName: "Борис", nick: "boris" }], nextCursor: null, total: 2 },
-    });
-    await mount();
-
-    await press("Показать ещё");
-
-    expect(blocks.listBlocked).toHaveBeenLastCalledWith("c1");
-    expect(blockedRow("anya")).not.toBeNull();
-    expect(blockedRow("boris")).not.toBeNull();
-    expect(button("Показать ещё")).toBeUndefined();
-  });
-
-  it("401 при разблокировке: сессия закончилась, вход с возвратом в настройки", async () => {
-    signedIn();
-    blockedServer([{ displayName: "Аня", nick: "anya" }]);
-    blocks.unblockUser.mockResolvedValue({
-      ok: false,
-      code: "UNAUTHENTICATED",
-      message: "Authentication required",
-    });
-    await mount();
-
-    await pressLabel("Разблокировать: Аня");
-
-    expect(store.clearSessionToken).toHaveBeenCalled();
-    expect(navigation.replace).toHaveBeenCalledWith({
-      pathname: "/login",
-      params: { next: "/settings", reason: "session_expired" },
-    });
+    expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
+    expect(probe.auth?.state).toEqual({ status: "ready", user });
+    expect(navigation.replace).not.toHaveBeenCalled();
   });
 });
 
@@ -914,7 +385,7 @@ describe("настройки: назад", () => {
     expect(navigation.replace).not.toHaveBeenCalled();
   });
 
-  it("без истории заменяет экран вишлистом", async () => {
+  it("без истории заменяет экран главной", async () => {
     signedIn();
     navigation.canGoBack.mockReturnValue(false);
     await mount();
@@ -1007,7 +478,7 @@ describe("W12.16: настройки на медиа-пропсах", () => {
     expect(conditions).toContain(breakpoints.medium);
   });
 
-  it("экран настроек отрисован: заголовок и переключатель на месте", async () => {
+  it("экран настроек отрисован: заголовок и меню на месте", async () => {
     signedIn();
     await mountReady();
 
@@ -1015,7 +486,7 @@ describe("W12.16: настройки на медиа-пропсах", () => {
     const heading = container.querySelector("[role='heading']");
     expect(heading?.getAttribute("aria-level")).toBe("1");
     expect(heading?.textContent).toBe("Настройки");
-    expect(hideSwitch()).not.toBeNull();
+    expect(container.querySelector('[data-testid="settings-menu"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="page-footer"]')).not.toBeNull();
   });
 

@@ -3,7 +3,7 @@ import { XStack, YStack } from "@tamagui/stacks";
 import { propDoc } from "../../../.storybook/argTypes";
 import { Avatar } from "./avatar";
 import { AppShell } from "./app-shell";
-import { CalendarCheck, Heart, Search, User, Users } from "./icons";
+import { CalendarCheck, Heart, Home, Settings, Users } from "./icons";
 import { NavItem } from "./nav-item";
 import { Sidebar } from "./sidebar";
 import { TabBar } from "./tab-bar";
@@ -50,7 +50,7 @@ function Shell({
   skipLabel?: string;
   testID?: string;
 }) {
-  const friendsLabel = long ? "Друзья и запросы" : "Друзья";
+  const communityLabel = long ? "Сообщество и запросы" : "Сообщество";
   const reservationsLabel = long ? "Мои бронирования" : "Брони";
   return (
     <YStack flex={1} backgroundColor="$background">
@@ -63,41 +63,41 @@ function Shell({
             label="Разделы"
             footer={<UserCard name="Алёна Ковалёва" nick="alena" />}
           >
-            <NavItem variant="side" label="Мой вишлист" icon={<Heart />} selected href="/" />
-            <NavItem variant="side" label="Поиск" icon={<Search />} selected={false} href="/search" />
+            <NavItem variant="side" label="Главная" icon={<Home />} selected href="/" />
+            <NavItem variant="side" label="Мой вишлист" icon={<Heart />} selected={false} href="/u/alena" />
             <NavItem
               variant="side"
-              label={friendsLabel}
-              secondary="Друзья, 2 запроса"
+              label={communityLabel}
+              secondary={`${communityLabel}, 2 запроса`}
               icon={<Users />}
               badge={2}
               selected={false}
-              href="/friends"
+              href="/community/friends"
             />
             <NavItem
               variant="side"
-              label={long ? "Мои бронирования" : "Мои брони"}
+              label={reservationsLabel}
               icon={<CalendarCheck />}
               selected={false}
               href="/reservations"
             />
-            <NavItem variant="side" label="Профиль" icon={<User />} selected={false} href="/profile" />
+            <NavItem variant="side" label="Настройки" icon={<Settings />} selected={false} href="/settings" />
           </Sidebar>
         }
         tabBar={
           <TabBar label="Разделы">
-            <NavItem label="Вишлист" icon={<Heart />} selected href="/" />
-            <NavItem label="Поиск" icon={<Search />} selected={false} href="/search" />
+            <NavItem label="Главная" icon={<Home />} selected href="/" />
+            <NavItem label="Мой вишлист" icon={<Heart />} selected={false} href="/u/alena" />
             <NavItem
-              label={friendsLabel}
-              secondary="Друзья, 2 запроса"
+              label={communityLabel}
+              secondary={`${communityLabel}, 2 запроса`}
               icon={<Users />}
               badge={2}
               selected={false}
-              href="/friends"
+              href="/community/friends"
             />
             <NavItem label={reservationsLabel} icon={<CalendarCheck />} selected={false} href="/reservations" />
-            <NavItem label="Профиль" icon={<User />} selected={false} href="/profile" />
+            <NavItem label="Настройки" icon={<Settings />} selected={false} href="/settings" />
           </TabBar>
         }
       >

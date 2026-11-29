@@ -13,10 +13,12 @@ function tintIcon(icon: ReactNode, color: string): ReactNode {
 }
 
 /**
- * The phone half of `NavItem` (`DESIGN.md` → Навигация приложения): the same
- * tab and side layouts as `nav-item.tsx`, drawn with a `Pressable` because a
- * phone has no anchor. A tab is announced as `role="tab"` with `selected`; the
- * badge count is part of the accessible label («Друзья, 2 запроса»).
+ * The phone half of `NavItem` (`DESIGN.md` → Навигация приложения, D-69): the
+ * same tab and side layouts as `nav-item.tsx`, drawn with a `Pressable` because a
+ * phone has no anchor. A tab is icon only and announced as `role="tab"` with
+ * `selected`; its name and the badge count are the accessible label
+ * («Сообщество, 2 запроса»). There is no 3 px strip in either variant: the
+ * current section is a `muted` fill.
  */
 export function NavItem({
   label,
@@ -44,36 +46,22 @@ export function NavItem({
       accessibilityLabel={accessibleName}
       onPress={onPress}
       testID={testID}
-      flexDirection={tab ? "column" : "row"}
+      flexDirection="row"
       alignItems="center"
-      justifyContent={tab ? "center" : undefined}
+      justifyContent="center"
       gap={tab ? "$1" : "$3"}
       minHeight={tab ? "$tab-bar" : "$touch-target"}
       flex={tab ? 1 : undefined}
       paddingHorizontal={tab ? "$1" : 12}
       paddingVertical={tab ? undefined : 10}
       borderRadius={tab ? undefined : "$md"}
-      borderTopWidth={tab ? 3 : undefined}
-      borderLeftWidth={tab ? undefined : 3}
-      borderColor={active ? "$primary" : "transparent"}
-      backgroundColor={!tab && active ? "$muted" : "transparent hover:$muted"}
+      backgroundColor={active ? "$muted" : "transparent hover:$muted"}
     >
       {tab ? (
-        <>
-          <XStack alignItems="center" gap="$1">
-            {tinted}
-            {badgeNode}
-          </XStack>
-          <Text
-            kind="caption"
-            tone={active ? "primary" : "muted"}
-            fontWeight={active ? "600" : undefined}
-            numberOfLines={1}
-            maxWidth="100%"
-          >
-            {label}
-          </Text>
-        </>
+        <XStack alignItems="center" justifyContent="center" gap="$1">
+          {tinted}
+          {badgeNode}
+        </XStack>
       ) : (
         <>
           {tinted}

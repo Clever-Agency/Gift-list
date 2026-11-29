@@ -41,6 +41,12 @@ export const colors = {
   "destructive-hover": "#B1352D",
   "destructive-foreground": "#FFFFFF",
   scrim: "#1C1A2E",
+  // Звёздный фон (D-87): на бумаге звёзды синие, второй тон светлее.
+  star: "#3D5BC7",
+  "star-warm": "#6D86DC",
+  "star-glow": "rgba(61,91,199,0.35)",
+  // Подложка звёздного фона: в светлой теме это та же бумага, отдельного «неба» нет.
+  "background-space": "#F3F1EC",
 } as const;
 
 export type ColorToken = keyof typeof colors;
@@ -79,6 +85,11 @@ export const colorsDark: ThemeColors = {
   "destructive-hover": "#FC9C91",
   "destructive-foreground": "#0E0E20",
   scrim: "#06041A",
+  // Ночное небо (D-87): белые и бежевые звёзды, подложка темнее обычного фона.
+  star: "#F3F1F8",
+  "star-warm": "#E6D3B3",
+  "star-glow": "rgba(243,241,248,0.45)",
+  "background-space": "#070913",
 };
 
 /**

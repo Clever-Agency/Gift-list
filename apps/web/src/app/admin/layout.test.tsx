@@ -61,6 +61,19 @@ describe("app/admin/layout.tsx", () => {
     expect(html).toContain("Содержимое");
   });
 
+  /**
+   * The admin is the internal section: it keeps the same page frame but turns the
+   * decorative field off (`Screen starfield={false}`), so a CRUD table is not
+   * animated at all (`DESIGN.md` → Звёздный фон, П10.4).
+   */
+  it("не рисует звёздный фон в админке", async () => {
+    requireAdmin.mockResolvedValue({ ok: true, userId: "admin1" });
+
+    const html = await renderLayout();
+
+    expect(html).not.toContain('data-testid="starfield-background"');
+  });
+
   it("marks «Теги» as the current section on /admin/tags", async () => {
     requireAdmin.mockResolvedValue({ ok: true, userId: "admin1" });
     usePathname.mockReturnValue("/admin/tags");

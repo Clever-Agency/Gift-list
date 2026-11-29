@@ -54,6 +54,11 @@ const TEXT_PAIRS: readonly Pair[] = [
   ["warning", "surface"],
   ["warning", "background"],
   ["success", "surface"],
+  // The starfield backdrop (D-87): the field may sit behind text on screens whose
+  // frame is transparent, so ink has to stay readable on `background-space` too. In
+  // the light theme it is the paper itself, in the dark one a darker night sky.
+  ["foreground", "background-space"],
+  ["muted-foreground", "background-space"],
 ];
 
 /** Borders and focus rings: information needed to identify a control (1.4.11). */

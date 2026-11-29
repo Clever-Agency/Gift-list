@@ -10,6 +10,10 @@ import { PasswordField, TextField } from "./text-field";
  * around whatever the screen passes. The brand comes from `PRODUCT_NAME`
  * in `packages/contracts` (AD-24); the catalog mocks the app config module and
  * shows «WishMoon».
+ *
+ * CLE-158 (П10.4): the frame passes `starfieldIntensity="subtle"` to `Screen`,
+ * so the decorative field behind the form is dimmer than on other pages and the
+ * fields read first. The fields themselves stay on the opaque `$surface`.
  */
 const meta = {
   title: "App/AnonymousScreen",

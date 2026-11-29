@@ -116,6 +116,7 @@ What is not a prop:
 - Wishes, email, id and the hidden flag are never part of a list answer, so they cannot appear here (NFR-3, AD-13).
 - \`photoUrl\` is a URL; an empty value falls back to the initials of the name. The avatar is decorative — the name next to it carries the meaning.
 - \`chip\`, \`action\` and \`actions\` are slots: the «есть чип» handle stands a relation chip in, «есть действие» the answer to a request, «есть меню» a real \`OverflowMenu\`. The state action and the menu are siblings of the profile link, never its children, so a press on them cannot open the profile.
+- Below 600 px the state action moves to its own line under the link, indented to the name and the nick: the answer pair and the ⋮ would otherwise squeeze the name into a couple of letters. The ⋮ stays on the first line on the right. From 600 px the action, the chip and the ⋮ stand in one line with the link.
 - All actions except the one visible state action live in the ⋮ menu; the menu has no «Открыть профиль» item, the row itself is the link.
 - With \`href\` the row is a real \`<a href>\` on the web, so «открыть в новой вкладке» and the context menu work without the router; without it the row is plain list content.
 - \`variant="row"\` is the v8 mobile list: no card chrome, the list divides the rows with a hairline.
@@ -162,7 +163,7 @@ What is not a prop:
     }),
     action: propDoc({
       description:
-        "The visible state action of the row — one slot, e.g. the answer pair «Принять» / «Отклонить» of an incoming request. It is a sibling of the profile link; the rest of the actions go to the ⋮ menu. A slot: «есть действие» stands a ready-made answer in.",
+        "The visible state action of the row — one slot, e.g. the answer pair «Принять» / «Отклонить» of an incoming request. It is a sibling of the profile link; the rest of the actions go to the ⋮ menu. Below 600 px it takes its own line under the link, indented to the text, so the name keeps its width; the ⋮ stays on the first line. A slot: «есть действие» stands a ready-made answer in.",
       type: "ReactNode",
       control: false,
     }),
@@ -437,6 +438,32 @@ export const RequestRow: Story = {
   },
 };
 
+/**
+ * The incoming request with a long name at 360 px: the answer pair leaves the
+ * link's line and stands under it, indented to the text, so the name keeps its
+ * width; the ⋮ stays on the first line on the right. Both are still siblings of
+ * the link.
+ */
+export const RequestLongNameNarrow: Story = {
+  args: {
+    displayName: "Александра-Екатерина Преображенская",
+    nick: "alexandra_ekaterina",
+    pressLabel: "Открыть профиль @alexandra_ekaterina",
+    action: <ReadyAnswerActions />,
+    actions: (
+      <OverflowMenu
+        label="Действия: Александра-Екатерина"
+        title="Александра-Екатерина"
+        items={[{ key: "block", label: "Заблокировать", destructive: true, onPress: noop }]}
+      />
+    ),
+  },
+  render: function RequestLongNameNarrowStory(args) {
+    return <PersonRowPreview {...args} />;
+  },
+  globals: { viewport: { value: "w360" } },
+};
+
 /** The outgoing invite: the «Ожидает ответа» chip, all actions in ⋮. */
 export const AwaitingRow: Story = {
   tags: ["!dev"],
@@ -444,7 +471,7 @@ export const AwaitingRow: Story = {
     displayName: "Олег",
     nick: "oleg",
     pressLabel: "Открыть профиль: Олег, @oleg, Ожидает ответа",
-    chip: <RelationshipChip label="Ожидает ответа" />,
+    chip: <RelationshipChip label="Ожидает ответа" size="control" />,
     actions: (
       <OverflowMenu
         label="Действия: Олег"

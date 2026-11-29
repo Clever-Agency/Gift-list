@@ -1,4 +1,4 @@
-import type { CircleCard } from "@gift-list/contracts";
+import type { CircleCard, CircleInvitesData } from "@gift-list/contracts";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   fetchFriends,
@@ -21,8 +21,9 @@ import { appendCirclePage } from "@/friends/circle-list";
  * and an action that changes a list either patches it in place or asks for the
  * first page again after the server has answered.
  *
- * «Запросы» keeps only `incomingCount`: its page is still the old circle screen
- * until CLE-153/П5.5 and needs no rows here.
+ * «Запросы» reads both halves at once: the page shows the incoming and the
+ * outgoing rows, and the section row counts the incoming ones from the same
+ * answer.
  */
 export type SectionListKey = "friends" | "following" | "followers";
 
@@ -38,17 +39,29 @@ export type SectionListState =
       loadingMore: boolean;
     };
 
-/** The one number «Запросы» contributes to the section row. */
-export type SectionInvitesState =
+/**
+ * Both halves of «Запросы» and the incoming count of the badge (AD-10). The page
+ * shows these rows and the section row counts the incoming ones from the same
+ * answer, so no list is read twice (CLE-153/П5.5).
+ */
+export type SectionRequestsState =
   | { status: "loading" }
   | { status: "error"; kind: "network" | "generic" }
-  | { status: "ready"; incomingCount: number };
+  | {
+      status: "ready";
+      incoming: CircleCard[];
+      outgoing: CircleCard[];
+      incomingCount: number;
+      incomingCursor: string | null;
+      outgoingCursor: string | null;
+      loadingMore: boolean;
+    };
 
 export type SectionPages = {
   friends: SectionListState | null;
   following: SectionListState | null;
   followers: SectionListState | null;
-  requests: SectionInvitesState | null;
+  requests: SectionRequestsState | null;
 };
 
 export type SectionSnapshot = {
@@ -109,7 +122,7 @@ function setList(key: SectionListKey, value: SectionListState | null): void {
   replaceSnapshot({ pages, expired: snapshot.expired });
 }
 
-function setInvites(value: SectionInvitesState | null): void {
+function setRequests(value: SectionRequestsState | null): void {
   replaceSnapshot({
     pages: { ...snapshot.pages, requests: value },
     expired: snapshot.expired,
@@ -136,6 +149,19 @@ function readyPage(page: { items: CircleCard[]; total: number; nextCursor: strin
     items: page.items,
     total: page.total,
     nextCursor: page.nextCursor,
+    loadingMore: false,
+  };
+}
+
+/** The ready answer of «Запросы»: both halves, their cursors and the incoming count. */
+function readyInvites(invites: CircleInvitesData): SectionRequestsState {
+  return {
+    status: "ready",
+    incoming: invites.incoming.items,
+    outgoing: invites.outgoing.items,
+    incomingCount: invites.incomingCount,
+    incomingCursor: invites.incoming.nextCursor,
+    outgoingCursor: invites.outgoing.nextCursor,
     loadingMore: false,
   };
 }
@@ -173,24 +199,28 @@ function readPage(key: SectionListKey, sessionOwner: string, quiet: boolean): vo
   })();
 }
 
-/** `GET /me/invites` without cursors: the incoming count, never the rows. */
-function readInvites(sessionOwner: string, quiet: boolean): void {
+/**
+ * `GET /me/invites` without cursors: both halves and the incoming count. The page
+ * «Запросы» shows these rows, and the section row counts the incoming ones from
+ * the same answer (CLE-153/П5.5).
+ */
+function readRequests(sessionOwner: string): void {
   if (reads.has("requests")) return;
   const token = {};
   reads.set("requests", token);
-  if (!quiet || snapshot.pages.requests === null) setInvites({ status: "loading" });
+  setRequests({ status: "loading" });
 
-  void (async function loadIncomingCount() {
+  void (async function loadFirstInvitesPage() {
     const result = await fetchInvites();
     if (reads.get("requests") !== token) return;
     reads.delete("requests");
     if (!isCurrentOwner(sessionOwner)) return;
 
     if (result.ok) {
-      setInvites({ status: "ready", incomingCount: result.invites.incomingCount });
+      setRequests(readyInvites(result.invites));
       return;
     }
-    setInvites({ status: "error", kind: failedKind(result) });
+    setRequests({ status: "error", kind: failedKind(result) });
     if (isExpired(result)) notifyExpired();
   })();
 }
@@ -211,7 +241,7 @@ export function ensureSectionPages(nick: string): void {
   if (snapshot.pages.friends === null) readPage("friends", nick, false);
   if (snapshot.pages.following === null) readPage("following", nick, false);
   if (snapshot.pages.followers === null) readPage("followers", nick, false);
-  if (snapshot.pages.requests === null) readInvites(nick, false);
+  if (snapshot.pages.requests === null) readRequests(nick);
 }
 
 /**
@@ -263,14 +293,10 @@ export function reloadSectionList(key: SectionListKey): void {
   readPage(key, owner, true);
 }
 
-export function retrySectionInvites(): void {
+/** A failed first page of «Запросы» asks for another attempt; «Повторить» of the page. */
+export function retrySectionRequests(): void {
   if (owner === null) return;
-  readInvites(owner, false);
-}
-
-export function reloadSectionInvites(): void {
-  if (owner === null) return;
-  readInvites(owner, true);
+  readRequests(owner);
 }
 
 /**
@@ -321,6 +347,56 @@ export async function loadMoreSectionList(key: SectionListKey): Promise<SectionM
   return { status: "failed", kind: failedKind(result) };
 }
 
+/**
+ * The next pages of both halves of «Запросы»; the server owns the order and both
+ * cursors. A failure keeps the loaded rows and answers so the page can report it.
+ */
+export async function loadMoreSectionRequests(): Promise<SectionMoreOutcome> {
+  const sessionOwner = owner;
+  const page = snapshot.pages.requests;
+  if (sessionOwner === null || page?.status !== "ready") return { status: "ignored" };
+  if (
+    (page.incomingCursor === null && page.outgoingCursor === null) ||
+    page.loadingMore ||
+    reads.has("requests")
+  ) {
+    return { status: "ignored" };
+  }
+
+  const token = {};
+  reads.set("requests", token);
+  const incomingCursor = page.incomingCursor ?? undefined;
+  const outgoingCursor = page.outgoingCursor ?? undefined;
+  setRequests({ ...page, loadingMore: true });
+
+  const result = await fetchInvites(incomingCursor, outgoingCursor);
+  if (reads.get("requests") !== token) return { status: "ignored" };
+  reads.delete("requests");
+  if (!isCurrentOwner(sessionOwner)) return { status: "ignored" };
+
+  const current = snapshot.pages.requests;
+  if (result.ok) {
+    if (current?.status === "ready") {
+      setRequests({
+        ...current,
+        incoming: appendCirclePage(current.incoming, result.invites.incoming.items),
+        outgoing: appendCirclePage(current.outgoing, result.invites.outgoing.items),
+        incomingCount: result.invites.incomingCount,
+        incomingCursor: result.invites.incoming.nextCursor,
+        outgoingCursor: result.invites.outgoing.nextCursor,
+        loadingMore: false,
+      });
+    }
+    return { status: "ok" };
+  }
+  if (current?.status === "ready") setRequests({ ...current, loadingMore: false });
+  if (isExpired(result)) {
+    notifyExpired();
+    return { status: "ignored" };
+  }
+  return { status: "failed", kind: failedKind(result) };
+}
+
 /** Optimistic «Отписаться», «Убрать подписчика» and a block: the row is gone. */
 export function takeSectionRow(key: SectionListKey, nick: string): void {
   const page = snapshot.pages[key];
@@ -356,15 +432,57 @@ export function restoreSectionList(key: SectionListKey, page: SectionListState |
 }
 
 /**
- * Story 4.5: a block cuts the friendship, both subscriptions and the pending
- * invites of the pair, so the person leaves all three lists at once; the count
- * of «Запросы» is read again, quietly.
+ * An answered or cancelled invite: the row leaves both halves at once, and the
+ * incoming count goes down only for an incoming one. The count is what the section
+ * row and the badge show, so it follows the row, not a second read.
+ */
+export function takeSectionRequest(nick: string): void {
+  const page = snapshot.pages.requests;
+  if (page?.status !== "ready") return;
+  const incoming = page.incoming.filter(function otherPerson(item) {
+    return item.nick !== nick;
+  });
+  setRequests({
+    ...page,
+    incoming,
+    outgoing: page.outgoing.filter(function otherPerson(item) {
+      return item.nick !== nick;
+    }),
+    incomingCount: Math.max(0, page.incomingCount - (page.incoming.length - incoming.length)),
+  });
+}
+
+/** A subscription of a pending invite: the row and its «Ожидает ответа» chip stay. */
+export function patchSectionRequest(nick: string, patch: Partial<CircleCard>): void {
+  const page = snapshot.pages.requests;
+  if (page?.status !== "ready") return;
+  setRequests({
+    ...page,
+    incoming: page.incoming.map(function patchPerson(item) {
+      return item.nick === nick ? { ...item, ...patch } : item;
+    }),
+    outgoing: page.outgoing.map(function patchPerson(item) {
+      return item.nick === nick ? { ...item, ...patch } : item;
+    }),
+  });
+}
+
+/** A failed request action puts back the answer it started from. */
+export function restoreSectionRequests(page: SectionRequestsState | null): void {
+  setRequests(page);
+}
+
+/**
+ * Story 4.5: a block cuts the friendship, both subscriptions, the pending invites
+ * and the request rows of the pair, so the person leaves every list at once. The
+ * rows are dropped here, from the one answer the page and the counter share, so
+ * the count stays in step without a second read.
  */
 export function removeSectionPerson(nick: string): void {
   takeSectionRow("friends", nick);
   takeSectionRow("following", nick);
   takeSectionRow("followers", nick);
-  reloadSectionInvites();
+  takeSectionRequest(nick);
 }
 
 /**

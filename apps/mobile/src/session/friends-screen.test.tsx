@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSectionPages } from "@/community/section-pages";
 import { InviteBadgeProvider } from "@/navigation/invite-badge";
 import { AuthProvider } from "@/session/auth-context";
+import { paintedValue } from "@/test/tamagui-css";
 import FollowersScreen from "../../app/(app)/community/followers";
 import FollowingScreen from "../../app/(app)/community/following";
 import FriendsScreen from "../../app/(app)/community/friends";
@@ -736,6 +737,24 @@ describe("подписки и подписчики: свои страницы (�
 });
 
 describe("запросы: страница «Запросы»", () => {
+  it("строка запроса — ссылка на профиль, ответ — сосед ссылки, чипа «Зовёт в друзья» нет", async () => {
+    circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], [ivan]));
+    signedIn();
+    await mountScreen(RequestsScreen);
+
+    const link = testId("friends-row-gleb");
+    expect(link?.tagName).toBe("A");
+    expect(link?.getAttribute("href")).toBe("/u/gleb");
+    // The answer pair is beside the link, never inside it, and ⋮ follows it.
+    const accept = control("Принять: Глеб");
+    expect(link?.contains(accept)).toBe(false);
+    expect(control("Отклонить: Глеб")).not.toBeNull();
+    expect(link?.textContent).not.toContain("Зовёт в друзья");
+    const menu = testId("friends-menu-gleb");
+    expect(menu).not.toBeNull();
+    expect(link?.contains(menu as Node)).toBe(false);
+  });
+
   it("«Принять» принимает приглашение и показывает toast", async () => {
     circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], []));
     signedIn();
@@ -771,18 +790,68 @@ describe("запросы: страница «Запросы»", () => {
     expect(text()).not.toContain("Отклонено");
   });
 
-  it("«Отменить» убирает исходящее и показывает «Приглашение отменено»", async () => {
+  it("«Отменить» живёт в ⋮ исходящей строки и убирает приглашение", async () => {
     circle.fetchInvites.mockResolvedValue(invitesAnswer([], [ivan]));
     signedIn();
     await mountScreen(RequestsScreen);
 
-    await press(control("Отменить: Иван"));
+    // No button under the row: the cancel is one of the ⋮ items.
+    expect(container.querySelector('[aria-label="Отменить: Иван"]')).toBeNull();
+    await openMenu("Иван");
+    await press(controlByText("Отменить"));
     await settle(0);
 
     expect(circle.cancelFriendInvite).toHaveBeenCalledWith("ivan");
     expect(testId("friends-row-ivan")).toBeNull();
     expect(text()).toContain("Приглашение отменено");
     expect(text()).not.toContain("Отклонено");
+  });
+
+  it("«Заблокировать» входящего — в ⋮, строка и счётчик уходят после подтверждения", async () => {
+    circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], [], 1));
+    signedIn();
+    await mountScreen(RequestsScreen);
+
+    await openMenu("Глеб");
+    expect(document.body.textContent).not.toContain("Принять приглашение");
+    await press(controlByText("Заблокировать"));
+    await settle(300);
+
+    const dialog = document.querySelector('[role="alertdialog"]');
+    expect(dialog?.textContent).toContain("Заблокировать Глеб?");
+    const confirm = Array.from(
+      dialog?.querySelectorAll<HTMLElement>('button, [role="button"]') ?? [],
+    ).find(function blockButton(node) {
+      return (node.textContent ?? "").trim() === "Заблокировать";
+    });
+    expect(confirm, "кнопка «Заблокировать» в confirm").not.toBeUndefined();
+    await press(confirm as HTMLElement);
+    await settle(0);
+
+    expect(block.blockUser).toHaveBeenCalledWith("gleb");
+    expect(testId("friends-row-gleb")).toBeNull();
+    expect(text()).toContain("Глеб заблокирован");
+  });
+
+  it("«Ожидает ответа» — чип высотой как кнопка", async () => {
+    circle.fetchInvites.mockResolvedValue(invitesAnswer([], [ivan]));
+    signedIn();
+    await mountScreen(RequestsScreen);
+
+    const chip = container.querySelector<HTMLElement>('[name="GLRelationshipChip"]');
+    expect(chip?.textContent).toBe("Ожидает ответа");
+    expect(paintedValue(chip as Element, "min-height", 360)).toBe(
+      "var(--t-size-control-height)",
+    );
+  });
+
+  it("строки и счётчик запросов — один ответ сервера", async () => {
+    circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], [ivan], 3));
+    signedIn();
+    await mountScreen(RequestsScreen);
+
+    expect(circle.fetchInvites).toHaveBeenCalledTimes(1);
+    expect(testId("community-nav")?.textContent).toContain("Запросы(3)");
   });
 
   it("пустая страница — EmptyState «Запросов нет»", async () => {
@@ -1123,12 +1192,14 @@ describe("друзья: блокировка (Story 4.5)", () => {
     expect(text()).toContain("Алёна заблокирован");
   });
 
-  it("в запросах «Заблокировать» стоит рядом с принять/отклонить и убирает строку", async () => {
+  it("в запросах «Заблокировать» — в ⋮ входящей строки, а не рядом с ответом", async () => {
     circle.fetchInvites.mockResolvedValue(invitesAnswer([gleb], []));
     signedIn();
     await mountScreen(RequestsScreen);
 
-    await press(control("Заблокировать: Глеб"));
+    expect(container.querySelector('[aria-label="Заблокировать: Глеб"]')).toBeNull();
+    await openMenu("Глеб");
+    await press(menuItem("Заблокировать"));
     await settle(300);
 
     const dialog = document.querySelector('[role="alertdialog"]');

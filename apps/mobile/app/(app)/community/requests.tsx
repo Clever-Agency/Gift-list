@@ -1,13 +1,13 @@
-import { CircleScreen } from "@/community/circle-screen";
+import { RequestsPage } from "@/community/requests-page";
 
 /**
- * «Запросы» `/community/requests` (CLE-153/П5.1, D-68, D-81): its own address of
- * «Сообщества»; the section row marks «Запросы (N)». Until П5.5 moves the
- * requests halves to this page, the page shows the requests list of the old
- * screen; the address, the title and the counter are already this page's.
+ * «Запросы» `/community/requests` (CLE-153/П5.5, D-68, D-81): its own address of
+ * «Сообщества»; the section row marks «Запросы (N)». Incoming friend requests and
+ * the outgoing pending ones are two blocks of one page, and every row is a link to
+ * the profile.
  */
 export default function CommunityRequestsScreen() {
-  return <CircleScreen section="requests" />;
+  return <RequestsPage />;
 }
 
 CommunityRequestsScreen.displayName = "CommunityRequestsScreen";

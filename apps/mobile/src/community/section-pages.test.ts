@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ensureSectionPages,
   loadMoreSectionList,
+  loadMoreSectionRequests,
   readSectionPages,
   removeSectionPerson,
   resetSectionPages,
+  takeSectionRequest,
   takeSectionRow,
 } from "@/community/section-pages";
 
@@ -50,6 +52,34 @@ function invitesAnswer(incomingCount: number) {
       incoming: { items: [], nextCursor: null, total: incomingCount },
       outgoing: { items: [], nextCursor: null, total: 0 },
       incomingCount,
+    },
+  };
+}
+
+/** Both halves of «Запросы» with their rows and their own cursors. */
+function invitesPage(
+  incoming: CircleCard[],
+  outgoing: CircleCard[],
+  options: {
+    incomingCount?: number;
+    incomingCursor?: string | null;
+    outgoingCursor?: string | null;
+  } = {},
+) {
+  return {
+    ok: true,
+    invites: {
+      incoming: {
+        items: incoming,
+        nextCursor: options.incomingCursor ?? null,
+        total: options.incomingCount ?? incoming.length,
+      },
+      outgoing: {
+        items: outgoing,
+        nextCursor: options.outgoingCursor ?? null,
+        total: outgoing.length,
+      },
+      incomingCount: options.incomingCount ?? incoming.length,
     },
   };
 }
@@ -118,7 +148,7 @@ describe("первые страницы раздела (CLE-153/П5.4)", () => {
     expect(following.total).toBe(1);
   });
 
-  it("блок снимает человека со всех трёх списков", async () => {
+  it("блок снимает человека со всех трёх списков, не читая запросы заново", async () => {
     circle.fetchFriends.mockResolvedValue(page([alena, card("fedor", "Фёдор")]));
     circle.fetchSubscriptions.mockResolvedValue(page([alena]));
     circle.fetchSubscribers.mockResolvedValue(page([oleg]));
@@ -127,8 +157,8 @@ describe("первые страницы раздела (CLE-153/П5.4)", () => {
 
     removeSectionPerson("alena");
 
-    // A quiet read of «Запросы» is the only request a block adds.
-    expect(circle.fetchInvites).toHaveBeenCalledTimes(2);
+    // The rows leave the shared answer; the count follows them, no second read.
+    expect(circle.fetchInvites).toHaveBeenCalledTimes(1);
   });
 
   it("следующая страница добавляет строки и сохраняет счётчик всего списка", async () => {
@@ -143,5 +173,64 @@ describe("первые страницы раздела (CLE-153/П5.4)", () => {
 
     expect(outcome).toEqual({ status: "ok" });
     expect(circle.fetchSubscriptions).toHaveBeenLastCalledWith("cursor-1");
+  });
+});
+
+describe("«Запросы» в общем месте раздела (CLE-153/П5.5)", () => {
+  it("строки обеих половин и счётчик — один ответ сервера", async () => {
+    circle.fetchInvites.mockResolvedValue(invitesPage([alena], [oleg], { incomingCount: 2 }));
+    ensureSectionPages("anya");
+    await flush();
+
+    const requests = readSectionPages().requests;
+    expect(circle.fetchInvites).toHaveBeenCalledTimes(1);
+    expect(requests?.status).toBe("ready");
+    if (requests?.status !== "ready") throw new Error("запросы не готовы");
+    expect(requests.incoming.map((item) => item.nick)).toEqual(["alena"]);
+    expect(requests.outgoing.map((item) => item.nick)).toEqual(["oleg"]);
+    expect(requests.incomingCount).toBe(2);
+  });
+
+  it("принятое или отменённое приглашение уходит из обеих половин и уменьшает счётчик", async () => {
+    circle.fetchInvites.mockResolvedValue(
+      invitesPage([alena], [oleg], { incomingCount: 1 }),
+    );
+    ensureSectionPages("anya");
+    await flush();
+
+    takeSectionRequest("alena");
+
+    const requests = readSectionPages().requests;
+    if (requests?.status !== "ready") throw new Error("запросы не готовы");
+    expect(requests.incoming).toHaveLength(0);
+    expect(requests.incomingCount).toBe(0);
+
+    takeSectionRequest("oleg");
+    const afterCancel = readSectionPages().requests;
+    if (afterCancel?.status !== "ready") throw new Error("запросы не готовы");
+    expect(afterCancel.outgoing).toHaveLength(0);
+    // An outgoing cancel does not change the incoming count.
+    expect(afterCancel.incomingCount).toBe(0);
+  });
+
+  it("следующая страница запросов передаёт оба курсора и добавляет строки", async () => {
+    circle.fetchInvites.mockResolvedValue(
+      invitesPage([alena], [oleg], {
+        incomingCount: 2,
+        incomingCursor: "incoming-1",
+        outgoingCursor: "outgoing-1",
+      }),
+    );
+    ensureSectionPages("anya");
+    await flush();
+
+    circle.fetchInvites.mockResolvedValue(invitesPage([card("fedor", "Фёдор")], []));
+    const outcome = await loadMoreSectionRequests();
+
+    expect(outcome).toEqual({ status: "ok" });
+    expect(circle.fetchInvites).toHaveBeenLastCalledWith("incoming-1", "outgoing-1");
+    const requests = readSectionPages().requests;
+    if (requests?.status !== "ready") throw new Error("запросы не готовы");
+    expect(requests.incoming.map((item) => item.nick)).toEqual(["alena", "fedor"]);
   });
 });

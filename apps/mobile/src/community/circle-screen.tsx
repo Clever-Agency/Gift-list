@@ -108,11 +108,12 @@ type FailedRequest =
   | Exclude<ClientResult<unknown>, { ok: true }>;
 
 /**
- * The temporary circle screen of «Сообщество» (Story 4.3, `EXPERIENCE.md` →
- * «Сообщество») with one session gate and the old segment row. Since CLE-153/П5.4
- * it answers only `/community/requests`: «Друзья», «Я подписан» and «Мои
- * подписчики» have pages of their own, and CLE-153/П5.5 gives «Запросам» its own
- * page while П5.7 removes this file.
+ * The old circle screen of «Сообщество» (Story 4.3, `EXPERIENCE.md` →
+ * «Сообщество») with one session gate and the old segment row. Since CLE-153/П5.5
+ * every page of the section — «Друзья», «Я подписан», «Мои подписчики» and
+ * «Запросы» — has a page of its own, so nothing mounts this screen any more;
+ * CLE-153/П5.7 removes the file together with the old segments. It is kept for one
+ * step so the removal is its own change.
  */
 export type CircleScreenProps = {
   /** The page of the section this address shows. */

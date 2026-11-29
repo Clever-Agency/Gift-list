@@ -9,8 +9,10 @@ import {
   YStack,
   type FocusTarget,
   type OverflowMenuItem,
+  type RelationshipChipSize,
 } from "@gift-list/ui";
 import { Link } from "expo-router";
+import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { profileRoute } from "@/profile/profile-route";
 
@@ -101,6 +103,13 @@ type PersonItemProps = {
   card: CircleCard;
   /** The relation or subscription chip, already translated; `undefined` hides it. */
   chip?: string;
+  /**
+   * `control` makes the chip as tall as a button: the «Ожидает ответа» chip of an
+   * outgoing request stands in the row's button slot (`DESIGN.md` → PersonRow).
+   */
+  chipSize?: RelationshipChipSize;
+  /** The visible state action of the row, e.g. the answer pair of a request. */
+  action?: ReactNode;
   /** The ⋮ actions of the row; `undefined` renders the row without a menu. */
   menu?: OverflowMenuItem[];
   /** Stores the ⋮ trigger of this row, so an action can put focus back on it. */
@@ -111,11 +120,12 @@ type PersonItemProps = {
 
 /**
  * `DESIGN.md` → PersonRow in a circle list: the avatar, the name, `@ник`, one
- * optional chip and the ⋮ menu beside the profile link. The chip is part of the
- * paragraph the reader announces (`EXPERIENCE.md` → подпись строки); ⋮ is a sibling
- * of the link, never its child. v8 draws the row as plain list content with dividers.
+ * optional chip, one visible state action and the ⋮ menu beside the profile link.
+ * The chip is part of the paragraph the reader announces (`EXPERIENCE.md` → подпись
+ * строки); the action and ⋮ are siblings of the link, never its children. v8 draws
+ * the row as plain list content with dividers.
  */
-export function PersonItem({ card, chip, menu, onMenuNode, divider = false }: PersonItemProps) {
+export function PersonItem({ card, chip, chipSize, action, menu, onMenuNode, divider = false }: PersonItemProps) {
   const friends = useTranslations("app.friends");
   const route = profileRoute(card.nick);
   const pressLabel =
@@ -129,7 +139,8 @@ export function PersonItem({ card, chip, menu, onMenuNode, divider = false }: Pe
       nick={card.nick}
       variant="row"
       pressLabel={pressLabel}
-      chip={chip === undefined ? undefined : <RelationshipChip label={chip} />}
+      chip={chip === undefined ? undefined : <RelationshipChip label={chip} size={chipSize} />}
+      action={action}
       actions={
         menu === undefined ? undefined : (
           <OverflowMenu

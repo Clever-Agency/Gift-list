@@ -1,12 +1,75 @@
 // @vitest-environment happy-dom
 import { act, createRef, type ComponentRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PersonRow } from "./person-row";
-import { createMount, declarationsFor, stateValues } from "./test-utils";
+import { createMount, declarationsFor, settle, stateValues } from "./test-utils";
+
+/**
+ * `@tamagui/web` captures `window.matchMedia` when it is first imported, so the
+ * controllable mock is installed before the imports (hence `vi.hoisted`). It answers
+ * the real breakpoint queries of the package config: `(min-width: 600px)` decides
+ * whether the row keeps its state action on the same line.
+ */
+const windowMedia = vi.hoisted(() => {
+  let width = 1024;
+  const listeners = new Set<() => void>();
+
+  function matches(query: string): boolean {
+    const found = /min-width:\s*(\d+)px/.exec(query);
+    if (!found) return false;
+    return width >= Number(found[1]);
+  }
+
+  function matchMedia(query: string) {
+    return {
+      media: query,
+      get matches() {
+        return matches(query);
+      },
+      addListener(listener: () => void) {
+        listeners.add(listener);
+      },
+      removeListener(listener: () => void) {
+        listeners.delete(listener);
+      },
+      addEventListener(_: string, listener: () => void) {
+        listeners.add(listener);
+      },
+      removeEventListener(_: string, listener: () => void) {
+        listeners.delete(listener);
+      },
+      dispatchEvent() {
+        return false;
+      },
+      onchange: null,
+    };
+  }
+
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: matchMedia,
+  });
+
+  return {
+    setWidth(value: number) {
+      width = value;
+      for (const listener of [...listeners]) listener();
+    },
+  };
+});
 
 const mounted = createMount();
 
+// The same-line layout is the default of the other tests; a narrow test sets its
+// own width before mounting.
+function wide() {
+  windowMedia.setWidth(1024);
+}
+
 describe("PersonRow", () => {
+  beforeEach(wide);
+
   it("показывает имя и @ник и ничего больше", async () => {
     const { container, render } = mounted();
     await render(<PersonRow displayName="Алёна" nick="alena" />);
@@ -159,6 +222,84 @@ describe("PersonRow", () => {
       "Принять",
       "⋮",
     ]);
+  });
+
+  /**
+   * On 360 px (`DESIGN.md` → PersonRow) the answer pair moves to its own line under
+   * the link, indented to the text: the name never squeezes into a couple of
+   * letters. The ⋮ stays on the first line on the right, and the action is still a
+   * sibling of the link, never its child.
+   */
+  it("на узкой ширине действие уходит под ссылку, а ⋮ остаётся в первом ряду", async () => {
+    const { container, render } = mounted();
+    const row = (
+      <PersonRow
+        displayName="Александра-Екатерина Преображенская"
+        nick="alexandra_ekaterina"
+        href="/u/alexandra_ekaterina"
+        pressLabel="Открыть профиль @alexandra_ekaterina"
+        action={<button type="button">Принять</button>}
+        actions={<button type="button">⋮</button>}
+      />
+    );
+    // `useMedia` follows the real media query: the phone width is set after the
+    // first render, like a resize or a phone that opens the page.
+    await render(row);
+    windowMedia.setWidth(360);
+    await settle(20);
+    await render(row);
+
+    const link = container.querySelector("a") as HTMLAnchorElement;
+    const action = Array.from(container.querySelectorAll<HTMLElement>("button")).find(
+      function acceptButton(node) {
+        return node.textContent === "Принять";
+      },
+    ) as HTMLElement;
+    const menu = Array.from(container.querySelectorAll<HTMLElement>("button")).find(
+      function menuButton(node) {
+        return node.textContent === "⋮";
+      },
+    ) as HTMLElement;
+
+    // The action is visible, is not inside the link and is not on the link's line.
+    expect(link).not.toBeNull();
+    expect(action).not.toBeNull();
+    expect(container.querySelectorAll("a button")).toHaveLength(0);
+    const firstLine = link.parentElement as HTMLElement;
+    expect(firstLine.contains(menu)).toBe(true);
+    expect(firstLine.contains(action)).toBe(false);
+    // The action stands under the link, indented to the text: avatar 40 + gap 8.
+    const actionLine = action.parentElement as HTMLElement;
+    expect(actionLine.parentElement).toBe(firstLine.parentElement);
+    expect(declarationsFor(actionLine, "padding-left").map((one) => one.value)).toContain("48px");
+  });
+
+  it("от 600 px действие и ⋮ снова стоят в одной строке со ссылкой", async () => {
+    const { container, render } = mounted();
+    const row = (
+      <PersonRow
+        displayName="Глеб"
+        nick="gleb"
+        href="/u/gleb"
+        pressLabel="Открыть профиль @gleb"
+        action={<button type="button">Принять</button>}
+        actions={<button type="button">⋮</button>}
+      />
+    );
+    await render(row);
+    windowMedia.setWidth(1024);
+    await settle(20);
+    await render(row);
+
+    const link = container.querySelector("a") as HTMLAnchorElement;
+    const action = Array.from(container.querySelectorAll<HTMLElement>("button")).find(
+      function acceptButton(node) {
+        return node.textContent === "Принять";
+      },
+    ) as HTMLElement;
+    // One line again: the action sits in the link's row, beside the ⋮.
+    expect((link.parentElement as HTMLElement).contains(action)).toBe(true);
+    expect(container.querySelectorAll("a button")).toHaveLength(0);
   });
 
   it("без actions ведёт себя как раньше: одна ссылка и никаких кнопок", async () => {

@@ -514,7 +514,12 @@ function ReservationsContent({
   function openGift(card: ReservationCard) {
     // The server decides `canOpenGift`; a card without it never becomes a link.
     if (!card.canOpenGift) return;
-    router.push({ pathname: "/gifts/[id]", params: { id: card.giftId } });
+    // D-78 / правило 13: «Назад» со страницы желания возвращает в «Мои брони», а не
+    // в вишлист владельца: отсюда пришли.
+    router.push({
+      pathname: "/gifts/[id]",
+      params: { id: card.giftId, from: "reservations" },
+    });
   }
 
   function dismissToast() {

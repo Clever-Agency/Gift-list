@@ -444,8 +444,8 @@ describe("профиль: карточка и желания", () => {
     expect(text()).toContain("Наушники");
     expect(text()).toContain("Свитер");
     // The profile has no visibility chip and no hidden count.
-    expect(text()).not.toContain("Всем");
-    expect(text()).not.toContain("Друзьям");
+    expect(text()).not.toContain("Все");
+    expect(text()).not.toContain("Друзья");
     expect(text()).not.toContain("Секрет");
   });
 
@@ -2122,7 +2122,8 @@ describe("D-84 п. 18: экран профиля на медиа-пропсах"
 
     expect(navigation.push).toHaveBeenCalledWith({
       pathname: "/gifts/[id]",
-      params: { id: "g1", title: "Наушники" },
+      // D-78: the card names the owner, so the wish page can go back to this list.
+      params: { id: "g1", ownerNick: "boris", title: "Наушники" },
     });
     expect(dialogElement()).toBeNull();
   });

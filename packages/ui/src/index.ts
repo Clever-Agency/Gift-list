@@ -80,6 +80,7 @@ export { Photo, type PhotoProps } from "./photo";
 // the «Подборки» screen of Story 10.1 and is exported here now.
 export { PhotoPlaceholder, type PhotoPlaceholderProps } from "./photo-placeholder";
 export { PhotoOverlay, type PhotoOverlayProps } from "./photo-overlay";
+export { WishPhoto, type WishPhotoProps } from "./wish-photo";
 export { HeartButton, type HeartButtonProps } from "./heart-button";
 export { AddCard, type AddCardProps } from "./add-card";
 export { CollectionCard, type CollectionCardProps } from "./collection-card";

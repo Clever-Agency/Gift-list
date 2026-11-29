@@ -12,14 +12,19 @@ import { PublicGiftCard } from "./public-gift-card";
  * for this viewer, so the card never inspects `visibility`.
  *
  * The press zone is named by the full `DESIGN.md` → Доступность phrase — title,
- * price, the status pill the visitor sees and all tags (CLE-135); the holder line
- * is not part of the name.
+ * price, the status the visitor sees and all tags (CLE-135); the holder line is not
+ * part of the name. D-77: an open wish has no status word, a reserved one is marked
+ * by the lock over the photo and named «Забронировано».
+ *
+ * `ownerNick` is not a look of the card: it rides along to the wish page, so its
+ * «Назад» leads to the owner's list the card belongs to (D-78). A public link list
+ * sends `listToken` instead, and the page returns to `/wishlist/{token}`.
  */
 const meta = {
   title: "App/PublicGiftCard",
   component: PublicGiftCard,
   tags: ["autodocs"],
-  args: { gift: publicGift(), width: 328 },
+  args: { gift: publicGift(), width: 328, ownerNick: "anya" },
 } satisfies Meta<typeof PublicGiftCard>;
 
 export default meta;
@@ -61,7 +66,7 @@ function PublicList({ children }: { children: ReactNode }) {
 
 PublicList.displayName = "PublicList";
 
-/** An open wish: title, price, status and tags, nothing to press. */
+/** An open wish: title, description, price and tags — no status word (D-77). */
 export const Open: Story = {
   render: function OpenStory(args) {
     return (
@@ -72,7 +77,7 @@ export const Open: Story = {
   },
 };
 
-/** A reserved wish: the visitor sees the holder's shared name. */
+/** A reserved wish: the lock over the photo and the holder's shared name. */
 export const Reserved: Story = {
   args: {
     gift: publicGift({
@@ -136,7 +141,7 @@ export const Received: Story = {
   },
 };
 
-/** The server hid the holder's name: only the status pill labels the wish. */
+/** The server hid the holder's name: the lock still marks the wish (D-77). */
 export const ReservedNameHidden: Story = {
   tags: ["!dev"],
   args: { gift: publicGift({ status: "RESERVED", reservedBy: null }) },
@@ -172,7 +177,7 @@ export const ReservedLongNameNarrow: Story = {
   globals: { viewport: { value: "w360" } },
 };
 
-/** More than three tags collapse into «+N», like on the owner's card. */
+/** Two tag places over the photo: four tags read as the first tag and «+3», like on the owner's card. */
 export const ManyTags: Story = {
   tags: ["!dev"],
   args: {
@@ -194,15 +199,17 @@ export const ManyTags: Story = {
   },
 };
 
-/** A long title and long tags at 360 px: the visitor's card wraps like the owner's. */
+/** A long title, a long description and a long first tag at 360 px: both texts stop at two lines. */
 export const LongCopyNarrow: Story = {
   tags: ["!dev"],
   args: {
     gift: publicGift({
       title: "Плед из шерсти мериноса с длинной бахромой и подогревом для холодных вечеров",
+      description:
+        "Очень длинное описание подарка на несколько строк: чем он хорош, почему именно этот цвет и размер и как его будут беречь долгие годы после праздника",
       tags: [
-        { catalogId: "tag-home", label: "Дом" },
         { catalogId: null, label: "Для уютных вечеров вдвоём" },
+        { catalogId: "tag-home", label: "Дом" },
       ],
     }),
   },

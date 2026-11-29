@@ -42,8 +42,20 @@ export type TagCatalog = z.infer<typeof tagCatalogSchema>;
  * belongs here: AD-22 keeps the moderator away from the people who wrote tags.
  */
 export const TAG_SLUG_MAX = 40;
-/** A caption of one catalog tag, per language (AD-27). Same cap as custom text. */
-export const TAG_LABEL_MAX = 40;
+/**
+ * D-66: a caption of a **new** catalog tag is at most 20 characters, like a
+ * custom tag text (FR-44). This is a write limit only: the catalog read
+ * (`tagCatalogItemSchema.label`) and the moderation queue show texts written
+ * before the limit, which may be up to 30 characters, as they are.
+ */
+export const TAG_LABEL_MAX = 20;
+/**
+ * The read cap of a custom tag text stored before D-66: PostgreSQL keeps it in
+ * `VARCHAR(30)` and the queue shows it as typed, so reading must not apply the
+ * new 20-character limit. It also caps the `normalizedText` of a decision about
+ * such a legacy line, which is why it is wider than the column.
+ */
+const TAG_TEXT_READ_MAX = 40;
 
 /** `EXPERIENCE.md`: `slug` is Latin letters, digits and hyphens, 1–40, never changes. */
 export const tagSlugSchema = z
@@ -85,8 +97,8 @@ export const tagLabelsSchema = z.strictObject(tagLabelsShape) as unknown as z.Zo
  * wishes with that text; `sampleText` is the most frequent spelling as typed.
  */
 export const customTagQueueItemSchema = z.strictObject({
-  normalizedText: z.string().trim().min(1).max(TAG_LABEL_MAX),
-  sampleText: z.string().trim().min(1).max(TAG_LABEL_MAX),
+  normalizedText: z.string().trim().min(1).max(TAG_TEXT_READ_MAX),
+  sampleText: z.string().trim().min(1).max(TAG_TEXT_READ_MAX),
   usageCount: z.number().int().positive(),
 });
 
@@ -96,7 +108,7 @@ const normalizedTextSchema = z
   .string()
   .trim()
   .min(1)
-  .max(TAG_LABEL_MAX)
+  .max(TAG_TEXT_READ_MAX)
   .refine(function hasNoNul(value) {
     return !value.includes("\u0000");
   }, { message: "A tag text cannot contain NUL" });

@@ -13,7 +13,13 @@ import { addCalendarDays, todayInZone } from "@/ui/reservation-extend-dialog";
 import GiftDetailScreen from "../../app/(app)/gifts/[id]/index";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
-const navigation = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
+const navigation = vi.hoisted(() => ({
+  replace: vi.fn(),
+  push: vi.fn(),
+  navigate: vi.fn(),
+  back: vi.fn(),
+  canGoBack: vi.fn(),
+}));
 const search = vi.hoisted(() => ({ params: { id: "g1" } as Record<string, string | undefined> }));
 
 vi.mock("@/api/client", () => api);
@@ -71,10 +77,23 @@ vi.mock("expo-router", async () => {
   const React = await import("react");
   return {
     router: navigation,
-    // The real `Link asChild` hands its `href` to the child; the stub keeps the
-    // target visible as `data-href` so a test can assert where a link leads.
-    Link: ({ href, children }: { href?: string; children?: React.ReactNode }) =>
-      React.createElement("span", { "data-href": String(href) }, children),
+    // The real `Link asChild` hands its `href` and `onPress` to the child; the stub
+    // keeps the target visible as `data-href` and forwards a click to the handler,
+    // so a test can assert both where a link leads and what a press does.
+    Link: ({
+      href,
+      onPress,
+      children,
+    }: {
+      href?: string;
+      onPress?: (event?: unknown) => void;
+      children?: React.ReactNode;
+    }) =>
+      React.createElement(
+        "span",
+        { "data-href": String(href), onClick: onPress },
+        children,
+      ),
     Stack: { Screen: () => null },
     useLocalSearchParams: () => search.params,
   };
@@ -270,7 +289,9 @@ describe("деталь желания: снятие своей брони", () =
 
     expect(control("Снять бронь")).toBeDefined();
     expect(text()).not.toContain("Уже забронирован");
-    expect(text()).toContain("Забронирован");
+    // D-77: the page never spells the status out — the lock on the photo does.
+    expect(document.querySelector('[data-testid="gift-photo-reserved"]')).not.toBeNull();
+    expect(text()).not.toContain("Забронирован");
 
     await act(async () => root.unmount());
     root = createRoot(container);
@@ -297,7 +318,7 @@ describe("деталь желания: снятие своей брони", () =
     expect(releaseCalls()).toHaveLength(1);
     expect(releaseCalls()[0]![1]).toEqual({ method: "DELETE" });
     expect(dialogElement()).toBeNull();
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
     expect(text()).toContain("Куплю сам");
     expect(text()).not.toContain("Забронирован");
   });
@@ -312,7 +333,7 @@ describe("деталь желания: снятие своей брони", () =
     await settle();
 
     expect(releaseCalls()).toHaveLength(0);
-    expect(text()).toContain("Забронирован");
+    expect(document.querySelector('[data-testid="gift-photo-reserved"]')).not.toBeNull();
   });
 
   it("сеть на подтверждении: общая фраза формы, карточка не меняется", async () => {
@@ -326,7 +347,7 @@ describe("деталь желания: снятие своей брони", () =
 
     expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
     expect(dialogElement()).toBeNull();
-    expect(text()).toContain("Забронирован");
+    expect(document.querySelector('[data-testid="gift-photo-reserved"]')).not.toBeNull();
     expect(giftReads()).toBe(1);
   });
 
@@ -796,7 +817,7 @@ describe("страница владельца: своё желание", () => {
     expect(text()).toContain("Наушники");
     expect(text()).toContain("https://shop.example/pled");
     expect(text()).toContain("Кто видит");
-    expect(text()).toContain("Друзьям");
+    expect(text()).toContain("Друзья");
     expect(control("Изменить")).toBeDefined();
     expect(control("Куплю сам")).toBeUndefined();
     expect(control("Снять бронь")).toBeUndefined();
@@ -940,7 +961,7 @@ describe("страница владельца: своё желание", () => {
     );
     await mount();
 
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
     expect(text()).not.toContain("Забронирован");
     expect(text()).not.toContain("Дарья");
     expect(text()).not.toContain("Берёт");
@@ -1012,5 +1033,142 @@ describe("фокус после закрытия слоёв", () => {
 
     expect(dialogElement()).toBeNull();
     expect(document.activeElement).toBe(cta);
+  });
+});
+
+/**
+ * D-78 / правило 13 `docs/ui-rules.md`: «Назад» со страницы желания называет и
+ * открывает экран-источник. Чужой профиль и ссылка-вишлист приходят параметрами
+ * карточки, брони — отметкой `from=reservations`; без них остаётся свой вишлист.
+ */
+describe("страница желания: «назад» к списку-источнику", () => {
+  function backLink(): HTMLElement | null {
+    return (
+      Array.from(document.querySelectorAll<HTMLElement>("[data-href]")).find(function isBack(node) {
+        const label = node.textContent ?? "";
+        return label === "Назад к списку желаний" || label === "К броням";
+      }) ?? null
+    );
+  }
+
+  it("из чужого профиля — «Назад к списку желаний» на /u/{ник владельца}", async () => {
+    search.params = { id: "g1", ownerNick: "anya" };
+    respond(gift());
+    await mount();
+
+    const link = backLink();
+    expect(link?.getAttribute("data-href")).toBe("/u/anya");
+    expect(link?.textContent).toBe("Назад к списку желаний");
+  });
+
+  it("из списка по ссылке — на /wishlist/{token}", async () => {
+    search.params = { id: "g1", listToken: "tok_1" };
+    api.apiRequest.mockImplementation(function answer(path: string) {
+      if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts/g1") {
+        return Promise.resolve({ ok: false, code: "NOT_FOUND", message: "Not found" });
+      }
+      if (path.startsWith("/api/v1/gifts/g1")) {
+        return Promise.resolve({ ok: true, data: gift() });
+      }
+      return Promise.resolve({ ok: false, code: "NOT_FOUND", message: "Not found" });
+    });
+    await mount();
+
+    expect(backLink()?.getAttribute("data-href")).toBe("/wishlist/tok_1");
+    expect(backLink()?.textContent).toBe("Назад к списку желаний");
+  });
+
+  it("из «Моих броней» — «К броням» и /reservations", async () => {
+    search.params = { id: "g1", from: "reservations" };
+    respond(gift());
+    await mount();
+
+    expect(backLink()?.getAttribute("data-href")).toBe("/reservations");
+    expect(backLink()?.textContent).toBe("К броням");
+  });
+
+  it("у владельца без источника — свой вишлист", async () => {
+    api.apiRequest.mockImplementation(function answer(path: string) {
+      if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts/g1") {
+        return Promise.resolve({ ok: true, data: gift({ reservation: undefined }) });
+      }
+      return Promise.resolve({ ok: false, code: "NOT_FOUND", message: "Not found" });
+    });
+    await mount();
+
+    expect(backLink()?.getAttribute("data-href")).toBe("/");
+    expect(backLink()?.textContent).toBe("Назад к списку желаний");
+  });
+
+  /** A click on the back link, with browser modifiers when the case needs them. */
+  async function pressBack(overrides: MouseEventInit = {}) {
+    const link = backLink();
+    expect(link).not.toBeNull();
+    await act(async () => {
+      link?.dispatchEvent(new MouseEvent("click", { bubbles: true, ...overrides }));
+    });
+  }
+
+  /**
+   * CLE-150 (п. 22 ревью): чужое желание из уведомления или вставленной ссылки не
+   * имеет списка-источника, поэтому «/» — не тот список. Обычный левый клик идёт по
+   * истории, а без неё — на главную; `href` остаётся `/` для Ctrl/Cmd и новой вкладки.
+   */
+  it("чужое желание без источника: левый клик возвращает по истории", async () => {
+    respond(gift());
+    navigation.canGoBack.mockReturnValue(true);
+    await mount();
+
+    expect(backLink()?.getAttribute("data-href")).toBe("/");
+    await pressBack();
+
+    expect(navigation.back).toHaveBeenCalledTimes(1);
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it("чужое желание без источника и без истории — на главную", async () => {
+    respond(gift());
+    navigation.canGoBack.mockReturnValue(false);
+    await mount();
+
+    await pressBack();
+
+    expect(navigation.navigate).toHaveBeenCalledWith("/");
+    expect(navigation.back).not.toHaveBeenCalled();
+  });
+
+  it("чужое желание без источника: Ctrl/Cmd-клик остаётся браузеру", async () => {
+    respond(gift());
+    navigation.canGoBack.mockReturnValue(true);
+    await mount();
+
+    await pressBack({ ctrlKey: true });
+
+    expect(navigation.back).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+  });
+
+  it("у владельца без источника клик не подменяет ссылку историей", async () => {
+    api.apiRequest.mockImplementation(function answer(path: string) {
+      if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts/g1") {
+        return Promise.resolve({
+          ok: true,
+          data: gift({ status: "OPEN", reservation: undefined, reservedBy: null }),
+        });
+      }
+      return Promise.resolve({ ok: false, code: "NOT_FOUND", message: "Not found" });
+    });
+    navigation.canGoBack.mockReturnValue(true);
+    await mount();
+
+    await pressBack();
+
+    expect(backLink()?.getAttribute("data-href")).toBe("/");
+    expect(navigation.back).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
   });
 });

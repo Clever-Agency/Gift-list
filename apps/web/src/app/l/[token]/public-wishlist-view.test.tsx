@@ -85,7 +85,8 @@ describe("PublicWishlistView: link page HTML", () => {
     expect(html).toContain('role="contentinfo"');
     expect(html).toContain("Плед");
     expect(html).toContain("мечта");
-    expect(html).toContain("Открыт");
+    // D-77: an open wish is never labelled.
+    expect(html).not.toContain("Открыт");
     // The shared shell: the skip link first, the one main landmark with its id.
     expect(html.indexOf('href="#main-content"')).toBeLessThan(html.indexOf("<main"));
     expect(html).toContain('href="#main-content"');
@@ -144,10 +145,42 @@ describe("PublicWishlistView: link page HTML", () => {
 
     expect(html).toContain('href="/l/tok-1/g-open"');
     expect(html).toContain('href="/l/tok-1/g-two"');
-    expect(html).toContain('aria-label="Плед, Открыт"');
+    expect(html).toContain('aria-label="Плед"');
     // T4.5 / D-63: no detail dialog button stays on the link page.
     expect(html).not.toContain('role="button"');
     expect(html).not.toContain("public-wish-detail");
+  });
+
+  /**
+   * CLE-150: the link page uses the same card, so the photo carries two tag places:
+   * five tags read as the first tag and «+4», while the full list stays in the card
+   * name for a screen reader.
+   */
+  it("на карточке ссылки теги свёрнуты в два «места» и «+4» (CLE-150)", () => {
+    const html = render({
+      kind: "gifts",
+      owner,
+      gifts: [
+        card({
+          id: "g-open",
+          title: "Плед",
+          tags: [
+            { catalogId: "t1", label: "мечта" },
+            { catalogId: "t2", label: "нужно сейчас" },
+            { catalogId: "t3", label: "для дома" },
+            { catalogId: "t4", label: "когда-нибудь" },
+            { catalogId: "t5", label: "на праздник" },
+          ],
+        }),
+      ],
+    });
+
+    expect(html).toContain(">мечта<");
+    expect(html).toContain(">+4<");
+    expect(html).not.toContain(">нужно сейчас<");
+    expect(html).not.toContain(">для дома<");
+    // The hidden tags stay in the accessible name of the card.
+    expect(html).toContain("мечта, нужно сейчас, для дома, когда-нибудь, на праздник");
   });
 
   it("называет карточку полной фразой: название, цена, статус и все теги (CLE-135)", () => {
@@ -170,9 +203,35 @@ describe("PublicWishlistView: link page HTML", () => {
     });
 
     expect(html).toContain(
-      `aria-label="Плед, ${formatPrice(250000, "RUB", "ru")}, Открыт, мечта, для дома"`,
+      `aria-label="Плед, ${formatPrice(250000, "RUB", "ru")}, мечта, для дома"`,
     );
-    expect(html).toContain('aria-label="Свитер, Забронирован"');
+    // D-77: a reserved wish is marked by the lock, and its word — «Забронировано» —
+    // joins the card phrase and names the overlay for the screen reader.
+    expect(html).toContain('aria-label="Свитер, Забронировано"');
+    expect(html).toContain('aria-label="Забронировано"');
+    // The old text pill of the status is not on the card any more.
+    expect(html).not.toContain(">Забронирован<");
+  });
+
+  /**
+   * D-76: the card carries the two-line description; the full note and the link wait
+   * on the wish page. The clamp itself is a CSS style of the shared card.
+   */
+  it("показывает описание карточки, обрезанное двумя строками (D-76)", () => {
+    const html = render({
+      kind: "gifts",
+      owner,
+      gifts: [
+        card({
+          id: "g-open",
+          title: "Плед",
+          description:
+            "Очень длинное описание подарка на несколько строк: чем он хорош и как его будут беречь",
+        }),
+      ],
+    });
+
+    expect(html).toContain("Очень длинное описание подарка");
   });
 
   it("не показывает имени дарителя, когда сервер его не прислал", () => {

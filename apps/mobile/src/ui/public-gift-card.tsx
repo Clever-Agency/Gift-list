@@ -28,12 +28,20 @@ export function PublicGiftCard({
   gift,
   width,
   listToken,
+  ownerNick,
 }: {
   gift: GiftCardData;
   /** Pixels on the phone, the grid cell on the web (`useCardGrid`). */
   width: number | string;
   /** When set, the page and «Куплю сам» return here with `?reserve=` after auth. */
   listToken?: string;
+  /**
+   * The nick of the list owner. The wish page uses it for «Назад к списку желаний»
+   * (D-78): a guest opened the wish from somebody's profile and goes back there, not
+   * to their own wishlist. A public link list sends `listToken` instead — the page
+   * then returns to `/wishlist/{token}`.
+   */
+  ownerNick?: string;
 }) {
   const t = useTranslations("app.myWishlist");
   const tGift = useTranslations("app.gift");
@@ -74,14 +82,22 @@ export function PublicGiftCard({
   const tagLabels = gift.tags.map(function labelOfTag(tag) {
     return tag.label;
   });
+  // D-77: an open wish is never labelled; a reserved one is marked by the lock over
+  // the photo, and the screen reader hears the same word the mark stands for.
+  const reserved = gift.status === "RESERVED";
+  const statusLabel = reserved
+    ? tGift("reservedOverlay")
+    : gift.status === "CLOSED"
+      ? tGift("status.CLOSED")
+      : null;
   // `DESIGN.md` → Доступность: the pressable zone reads as one phrase — title,
-  // price, status and all tags. The guest sees exactly this status pill on the
-  // card, and the reservation line stays out of the name (CLE-135): the phrase
-  // adds nothing that the eyes do not already show.
+  // price, status and all tags. The guest sees exactly this status on the card, and
+  // the reservation line stays out of the name (CLE-135): the phrase adds nothing
+  // that the eyes do not already show.
   const pressLabel = joinCardName([
     gift.title,
     price,
-    tGift(`status.${gift.status}` as "status.OPEN"),
+    statusLabel,
     tagLabels.length > 0 ? tagLabels.join(", ") : null,
   ]);
 
@@ -103,6 +119,7 @@ export function PublicGiftCard({
     return {
       id: gift.id,
       ...(listToken ? { listToken } : {}),
+      ...(ownerNick ? { ownerNick } : {}),
       title: gift.title,
       ...(openReserve ? { openReserve: "1" } : {}),
     };
@@ -122,9 +139,12 @@ export function PublicGiftCard({
       <Link href={{ pathname: "/gifts/[id]", params: detailParams(false) }} asChild>
         <UiWishCard
           title={gift.title}
+          description={gift.description}
           closed={gift.status === "CLOSED"}
           price={price}
-          status={<StatusPill status={gift.status} />}
+          status={gift.status === "CLOSED" ? <StatusPill status="CLOSED" /> : undefined}
+          reserved={reserved}
+          reservedLabel={reserved ? tGift("reservedOverlay") : undefined}
           tags={
             tagLabels.length > 0 ? (
               <TagChipList

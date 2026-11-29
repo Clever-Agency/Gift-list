@@ -272,6 +272,21 @@ describe("navigation copy", () => {
   });
 });
 
+/**
+ * CLE-150/P2.7 и `docs/ui-rules.md` → правило 9: уровни видимости желания — короткие
+ * существительные в именительном падеже, одни и те же слова в форме и на странице
+ * желания, как у «Моих дат» («Все / Друзья / Только я»).
+ */
+describe("wish visibility copy", () => {
+  it("names the three levels «Все», «Друзья», «Секрет»", () => {
+    expect(getMessages("ru").app.gift.visibility).toEqual({
+      PUBLIC: "Все",
+      FRIENDS: "Друзья",
+      SECRET: "Секрет",
+    });
+  });
+});
+
 describe("invite confirmation copy", () => {
   /**
    * CLE-73 followup: the name is not declined (AD-24), so the sentence names

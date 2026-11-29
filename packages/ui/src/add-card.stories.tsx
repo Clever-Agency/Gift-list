@@ -3,7 +3,6 @@ import { XStack, YStack } from "@tamagui/stacks";
 import type { ComponentType } from "react";
 import { propDoc } from "../../../.storybook/argTypes";
 import { AddCard, type AddCardProps } from "./add-card";
-import { StatusPill } from "./status-pill";
 import { Text } from "./text";
 import { WishCard } from "./wish-card";
 
@@ -32,6 +31,7 @@ The «+» placeholder of the wish grid: the same cell as \`WishCard\` — a 4:5 
 
 What is not a prop:
 
+- The real screen is «Мой вишлист» (\`apps/mobile/app/(app)/(tabs)/index.tsx\`): it puts the card in the first cell of \`CardGridList\`, passes the translated caption and opens \`/gifts/new\`; there is no other composer button on the screen.
 - The grid passes the width, as it does for every card of a row; without it the card fills its parent.
 - The whole card is one control: hover darkens the dashed frame to \`foreground\`, press dims it to 90 %, focus draws the \`$ring\` ring outside the plate.
 - \`href\` makes the card a real \`<a href>\` on the web; the phone takes \`onPress\` from the router.
@@ -125,7 +125,6 @@ export const InGrid: Story = {
               key={item.title}
               title={item.title}
               price={item.price}
-              status={<StatusPill status="open" label="Открыт" />}
               width={272}
               onPress={noop}
               pressLabel={`${item.title}, ${item.price}`}
@@ -157,7 +156,6 @@ export const Narrow: Story = {
         <WishCard
           title="Плед из овечьей шерсти"
           price="2 500 ₽"
-          status={<StatusPill status="open" label="Открыт" />}
           width={156}
         />
       </XStack>

@@ -20,6 +20,7 @@ import {
 } from "@gift-list/ui";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
 import {
   markReservationGiven,
@@ -29,6 +30,7 @@ import {
 import { fetchViewerGift, releaseMyReservation, reserveGift } from "@/api/viewer-gift";
 import { getBrandName } from "@/config/env";
 import { needsSurpriseWarning } from "@/domain/surprise-warning";
+import { shouldNavigateInApp, type LinkPressEvent } from "@/navigation/link-press";
 import { useAuth } from "@/session/auth-context";
 import { paramValue } from "@/session/return-path";
 import { mutationErrorMessage } from "@/session/form-issue";
@@ -69,10 +71,16 @@ export default function GiftDetailScreen() {
     openReserve?: string;
     listToken?: string;
     title?: string;
+    /** Ник владельца, если желание открыли из его списка `/u/{ник}` (D-78). */
+    ownerNick?: string;
+    /** Откуда пришли: из «Моих броней» — «Назад» ведёт обратно туда (`/reservations`). */
+    from?: string;
   }>();
   const id = paramValue(params.id);
   const listToken = paramValue(params.listToken);
   const wishTitle = paramValue(params.title);
+  const ownerNick = paramValue(params.ownerNick);
+  const fromReservations = paramValue(params.from) === "reservations";
   const openReserve = paramValue(params.openReserve) === "1";
   const [state, setState] = useState<ScreenState>(
     id ? { status: "loading" } : { status: "missing" },
@@ -196,6 +204,39 @@ export default function GiftDetailScreen() {
   // The owner never gets a reserve button, a hint or a release: the page is the
   // wish as an open card, plus «Изменить» (D-49, AD-15 (14)).
   const isGuest = viewer === "guest";
+  // D-78 / правило 13: «Назад» со страницы желания ведёт к списку, из которого её
+  // открыли, а не на «мой» экран. Приоритет — самый точный источник: брони, публичный
+  // список по ссылке, чужой профиль (ник приходит параметром от карточки), и лишь
+  // потом свой вишлист. Ошибка/пустой ответ сюда не доходят — ссылки нет в разметке.
+  const backFromSource = Boolean(fromReservations || listToken || ownerNick);
+  const backHref = fromReservations
+    ? "/reservations"
+    : listToken
+      ? `/wishlist/${encodeURIComponent(listToken)}`
+      : ownerNick
+        ? `/u/${encodeURIComponent(ownerNick)}`
+        : "/";
+  const backLabel = fromReservations ? tReservations("backToList") : undefined;
+  /**
+   * Чужое желание, открытое без списка-источника (уведомление, вставленная ссылка,
+   * прямая ссылка из браузера): «Назад» уводит по истории, если она есть, и только
+   * без неё — на главную. `href` остаётся `/`, чтобы Ctrl/Cmd и средняя кнопка
+   * открывали обычную ссылку; обычный левый клик решает `shouldNavigateInApp`, как
+   * у остальных ссылок приложения (CLE-150, правило 13).
+   */
+  function handleBackPress(event?: unknown) {
+    const click = event as LinkPressEvent | undefined;
+    if (Platform.OS === "web" && !shouldNavigateInApp(click)) return;
+    click?.preventDefault?.();
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.navigate("/");
+  }
+  // TODO(П4): у владельца «Назад» будет вести на `/u/<свой ник>`, пока — на свой
+  // вишлист на `/`; у владельца история не подменяет список (D-78, CLE-150).
+  const backOnPress = isGuest && !backFromSource ? handleBackPress : undefined;
   const showReserveCta =
     isGuest && current?.quantity === "SINGLE" && current?.status === "OPEN";
   // Story 5.2 (A-14): only the live holder gets `reservation` from the server, so
@@ -523,6 +564,9 @@ export default function GiftDetailScreen() {
                 <GiftDetail
                   gift={current}
                   viewer={viewer}
+                  backHref={backHref}
+                  backLabel={backLabel}
+                  backOnPress={backOnPress}
                   actions={
                     viewer === "owner" && current.status !== "CLOSED" ? (
                       <Button

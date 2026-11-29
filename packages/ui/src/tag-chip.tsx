@@ -1,4 +1,4 @@
-import { isWeb, useTheme } from "@tamagui/core";
+import { isWeb, useTheme, View, styled } from "@tamagui/core";
 import { XStack } from "@tamagui/stacks";
 import { forwardRef, type ComponentRef, type ReactNode } from "react";
 import { a11yHintProps } from "./a11y-hint";
@@ -68,6 +68,12 @@ export type TagChipProps = {
    * once by the caller. Ignored by a static card chip.
    */
   error?: TagChipError;
+  /**
+   * Card chip only: the chip stands in a one-line row (`TagChipList`) and may
+   * shrink, cutting a long label with an ellipsis instead of pushing the row to a
+   * second line. The «+N» chip never shrinks, so it is never passed here (CLE-150).
+   */
+  shrink?: boolean;
   testID?: string;
 };
 
@@ -88,6 +94,27 @@ function star(size: number, color: string | undefined, testID?: string): ReactNo
     />
   );
 }
+
+/**
+ * The backing of a card chip (CLE-150): tags now stand on the photo, so the chip
+ * needs a translucent plate under the text to stay readable on any picture in both
+ * themes (`DESIGN.md` → WishCard). It is a separate layer, because an opacity on the
+ * chip itself would wash the label out together with the plate — the same rule as
+ * the plate of `HeartButton`.
+ */
+const CardPlate = styled(View, {
+  name: "GLTagChipPlate",
+  position: "absolute",
+  top: 0,
+  right: 0,
+  bottom: 0,
+  left: 0,
+  borderRadius: "$md",
+  backgroundColor: "$surface",
+  opacity: 0.9,
+  pointerEvents: "none",
+  "aria-hidden": true,
+});
 
 /**
  * Tag picker chip (`DESIGN.md` → Tag picker, `components.tag-chip`). A fixed
@@ -113,6 +140,7 @@ export const TagChip = forwardRef<TagChipRef, TagChipProps>(function TagChip(
     editLabel,
     accessibilityLabel,
     error,
+    shrink = false,
     testID,
   },
   ref,
@@ -133,17 +161,25 @@ export const TagChip = forwardRef<TagChipRef, TagChipProps>(function TagChip(
         aria-label={accessibilityLabel}
         accessible={accessibilityLabel ? true : undefined}
         alignSelf="flex-start"
-        flexShrink={0}
+        flexShrink={shrink ? 1 : 0}
+        minWidth={shrink ? 0 : undefined}
         maxWidth="100%"
         alignItems="center"
         minHeight="$chip-height"
         borderWidth={1}
         borderColor="$border"
         borderRadius="$md"
-        backgroundColor="$background"
+        // The plate carries the fill, so a long label is clipped by the plate's
+        // rounded corners instead of running past them.
+        overflow="hidden"
         paddingHorizontal="$2"
       >
-        <Text kind="caption" tone="muted" flexShrink={1} minWidth={0}>
+        <CardPlate testID={testID ? `${testID}-plate` : undefined} />
+        {/*
+          One line with an ellipsis: a card has two tag places, so a long custom tag
+          is cut by the chip, never wraps the row (`DESIGN.md` → WishCard, CLE-150).
+        */}
+        <Text kind="caption" tone="muted" numberOfLines={1} flexShrink={1} minWidth={0}>
           {label}
         </Text>
       </XStack>
@@ -283,10 +319,13 @@ export type TagChipListProps = {
    */
   labels: readonly string[];
   /**
-   * Chips shown before the rest collapse into one «+N» (`DESIGN.md` → WishCard:
-   * three). The caller keeps the whole list in the accessible card name.
+   * How many places the row has (`DESIGN.md` → WishCard: two). A list that fits the
+   * places shows as is — one tag is one chip, two tags are two chips; a longer list
+   * shows the first tag and one «+N» chip for the rest, so three tags read as
+   * «тег +2» and five as «тег +4». `"all"` draws every tag without a «+N» — the wish
+   * page does that (`DESIGN.md` → деталь желания). Defaults to `2`.
    */
-  max?: number;
+  slots?: number | "all";
   /**
    * The visible text of the collapsed chip, e.g. «+2». Comes from the app: the
    * package keeps no interface copy.
@@ -300,23 +339,37 @@ export type TagChipListProps = {
   testID?: string;
 };
 
+/** The number of places from the prop: a broken value falls back to the card rule. */
+function placeCount(slots: number | "all", labelCount: number): number {
+  if (slots === "all") return labelCount;
+  if (!Number.isFinite(slots)) return 2;
+  return Math.max(1, Math.trunc(slots));
+}
+
 /**
- * The tag row of a gift card: up to `max` static chips and one «+N» chip for the
- * rest (`DESIGN.md` → WishCard). Wraps by the card width; a long custom label
- * wraps inside its chip instead of overflowing. Tags are not controls here.
+ * The tag row of a gift card: up to two places (`DESIGN.md` → WishCard). One tag and
+ * two tags show every chip; from the third on the row keeps the first tag and one
+ * «+N» chip for the rest. A numeric `slots` keeps the row on one line: the visible
+ * chips shrink and a long custom label is cut with an ellipsis inside its chip, while
+ * the «+N» chip keeps its size, so tags never spill onto a second line over the photo.
+ * `slots="all"` (the wish page) still wraps. Tags are not controls here.
  */
 export function TagChipList({
   labels,
-  max = 3,
+  slots = 2,
   moreLabel,
   moreAccessibilityLabel,
   testID,
 }: TagChipListProps) {
   if (labels.length === 0) return null;
 
-  const limit = Number.isFinite(max) ? Math.max(0, Math.trunc(max)) : 3;
-  const visible = labels.slice(0, limit);
-  const hiddenLabels = labels.slice(limit);
+  // The page shows every tag under the photo and may wrap; a card has one line only
+  // (CLE-150). `"all"` decides both the «+N» rule and the wrap, so they never disagree.
+  const wrap = slots === "all";
+  const places = placeCount(slots, labels.length);
+  const visibleCount = labels.length <= places ? labels.length : Math.max(0, places - 1);
+  const visible = labels.slice(0, visibleCount);
+  const hiddenLabels = labels.slice(visibleCount);
   const hidden = hiddenLabels.length;
 
   function chipTestID(index: number): string | undefined {
@@ -324,13 +377,14 @@ export function TagChipList({
   }
 
   return (
-    <XStack testID={testID} flexWrap="wrap" alignItems="center" gap="$1">
+    <XStack testID={testID} flexWrap={wrap ? "wrap" : "nowrap"} alignItems="center" gap="$1">
       {visible.map(function renderVisibleTag(label, index) {
         return (
           <TagChip
             key={`${index}:${label}`}
             variant="card"
             label={label}
+            shrink={!wrap}
             testID={chipTestID(index)}
           />
         );

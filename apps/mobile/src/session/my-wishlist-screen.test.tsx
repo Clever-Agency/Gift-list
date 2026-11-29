@@ -18,6 +18,7 @@ const copier = vi.hoisted(() => ({ copyMyInviteLink: vi.fn() }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
+  navigate: vi.fn(),
   setParams: vi.fn(),
 }));
 /**
@@ -264,6 +265,26 @@ function button(label: string): HTMLElement | undefined {
   );
 }
 
+/**
+ * The «+» card of D-84 п. 14: a real `<a href="/gifts/new">` inside the first
+ * `listitem`, named by its caption. It is a link, not a button, so `controls` above
+ * (buttons, radios) never finds it — the same as a wish card.
+ */
+function addCard(): HTMLAnchorElement | null {
+  return container.querySelector<HTMLAnchorElement>(
+    '[data-testid="wishlist-add-card"] a[role="link"]',
+  );
+}
+
+async function pressAddCard() {
+  const target = addCard();
+  expect(target, "карточка «+»").not.toBeNull();
+  await act(async () => {
+    target?.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+  });
+  await settle(10);
+}
+
 async function press(label: string) {
   const target = button(label);
   expect(target).toBeDefined();
@@ -492,6 +513,8 @@ describe("мой вишлист: каркас страницы", () => {
  * `wishlist-actions` stays on the actions group itself; the h1 is its sibling in the
  * row, not part of it. Nothing forces the width: the row wraps only when the title
  * and the buttons do not fit, so no control is clipped, hidden or shrunk.
+ * D-84 п. 14: «Добавить желание» is not one of those buttons — the «+» card of the
+ * grid opens the composer.
  */
 describe("мой вишлист: заголовок и действия в одной строке", () => {
   it("h1 и группа действий — соседи в строке wishlist-header, h1 вне wishlist-actions", async () => {
@@ -512,7 +535,8 @@ describe("мой вишлист: заголовок и действия в од�
     // The existing controls keep their testIDs and roles inside the actions group.
     expect(actions?.querySelector('[data-testid="wishlist-copy-link"]')).not.toBeNull();
     expect(actions?.querySelector('[data-testid="wishlist-copy-link-info"]')).not.toBeNull();
-    expect(actions?.textContent).toContain("Добавить желание");
+    // D-84 п. 14: the composer button left the header for the first grid card.
+    expect(actions?.textContent).not.toContain("Добавить желание");
   });
 
   it("пока список грузится, h1 остаётся в строке, а действий нет", async () => {
@@ -533,7 +557,7 @@ describe("мой вишлист: заголовок и действия в од�
     expect(actions).not.toBeNull();
     expect(getComputedStyle(actions as HTMLElement).width).not.toBe("100%");
     // Wrapping, not hiding: every control is still there and usable on a phone.
-    expect(button("Добавить желание")).toBeDefined();
+    expect(addCard()).not.toBeNull();
     expect(button("Скопировать ссылку")?.getAttribute("aria-disabled")).toBe("false");
     expect(infoTrigger()).not.toBeNull();
 
@@ -574,6 +598,7 @@ describe("мой вишлист: список", () => {
     expect(container.querySelectorAll('[data-testid="wish-card-skeleton"]')).toHaveLength(3);
     expect(text()).not.toContain("Пока пусто");
     expect(button("Добавить желание")).toBeUndefined();
+    expect(addCard()).toBeNull();
   });
 
   /**
@@ -625,7 +650,7 @@ describe("мой вишлист: список", () => {
     expect(text()).toContain("Свитер");
     expect(text()).toContain(formatPrice(1050, "BYN", "ru"));
     expect(text()).toContain("Книга");
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
     expect(text()).toContain("Получен");
     expect(text()).not.toContain("Забронирован");
     expect(text()).not.toContain("Берёт Олег");
@@ -646,9 +671,43 @@ describe("мой вишлист: список", () => {
     const list = container.querySelector('[role="list"]');
     expect(list).not.toBeNull();
     const items = list?.querySelectorAll('[role="listitem"]') ?? [];
-    expect(items).toHaveLength(2);
-    expect(items[0]?.textContent).toContain("Наушники");
-    expect(items[1]?.textContent).toContain("Свитер");
+    // D-84 п. 14: the first cell of the grid is the «+» card, then the wishes in order.
+    expect(items).toHaveLength(3);
+    expect(items[0]?.textContent).toContain("Добавить желание");
+    expect(items[0]?.querySelector('a[href="/gifts/new"]')).not.toBeNull();
+    expect(items[1]?.textContent).toContain("Наушники");
+    expect(items[2]?.textContent).toContain("Свитер");
+  });
+
+  /**
+   * D-84 п. 14: the first cell is the «+» card, and it is the only way to start a
+   * new wish — neither the header nor the empty state has a composer button. The
+   * browser keeps a real `<a href>`: a plain left click goes through the router,
+   * Ctrl/Cmd/middle click stays with the browser (a new tab).
+   */
+  it("первая карточка сетки — «+»: ведёт на /gifts/new, Cmd-клик оставлен браузеру", async () => {
+    respond(giftsAnswer([gift()], "tok"));
+    await mount();
+
+    const card = addCard();
+    expect(card?.getAttribute("href")).toBe("/gifts/new");
+    const first = container.querySelector('[role="list"] [role="listitem"]');
+    expect(first?.contains(card ?? null)).toBe(true);
+    expect(text()).not.toContain("Посмотреть подборки");
+
+    navigation.navigate.mockClear();
+    await pressAddCard();
+    expect(navigation.navigate).toHaveBeenCalledWith("/gifts/new");
+
+    // Ctrl/Cmd/middle click is the browser's own: the SPA must not navigate.
+    navigation.navigate.mockClear();
+    await act(async () => {
+      card?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true }),
+      );
+    });
+    await settle(10);
+    expect(navigation.navigate).not.toHaveBeenCalled();
   });
 
   /**
@@ -662,18 +721,19 @@ describe("мой вишлист: список", () => {
     await mount();
 
     const items = container.querySelectorAll('[role="list"] [role="listitem"]');
-    expect(items).toHaveLength(2);
+    // D-84 п. 14: the «+» card takes the first cell; the wish cards follow it.
+    expect(items).toHaveLength(3);
 
     // The label is the `DESIGN.md` content phrase; the card itself is the link.
-    const card = items[0]?.querySelector('[role="link"]') as HTMLElement | null;
+    const card = items[1]?.querySelector('[role="link"]') as HTMLElement | null;
     expect(card?.getAttribute("aria-label")).toContain("Наушники");
     expect(card?.getAttribute("aria-label")).not.toContain("Изменить");
     // The link and its ⋯ menu: two controls, and no visibility chip next to them.
-    expect(items[0]?.querySelectorAll('[role="link"]')).toHaveLength(1);
-    expect(items[0]?.querySelectorAll('[role="button"]')).toHaveLength(1);
-    expect(items[0]?.querySelector("[aria-label^='Видимость:']")).toBeNull();
+    expect(items[1]?.querySelectorAll('[role="link"]')).toHaveLength(1);
+    expect(items[1]?.querySelectorAll('[role="button"]')).toHaveLength(1);
+    expect(items[1]?.querySelector("[aria-label^='Видимость:']")).toBeNull();
     // Story 6.4: the ⋯ is named after its wish, and the closed menu says so.
-    const menu = items[0]?.querySelector('[role="button"]') as HTMLElement | null;
+    const menu = items[1]?.querySelector('[role="button"]') as HTMLElement | null;
     expect(menu?.getAttribute("aria-label")).toBe("Меню: Наушники");
     expect(menu?.getAttribute("aria-expanded")).toBe("false");
 
@@ -701,12 +761,25 @@ describe("мой вишлист: список", () => {
     });
   });
 
-  it("пустой вишлист: «Пока пусто» и «Добавить желание» ведёт в форму", async () => {
+  /**
+   * D-84 п. 14 (`docs/ui-rules.md` §14, `EXPERIENCE.md` → «Мой вишлист / Пока
+   * пусто»): the empty wishlist has no composer button — the grid is one «+» card
+   * and the text above it. Story 10.1 keeps the ghost «Посмотреть подборки».
+   */
+  it("пустой вишлист: «Пока пусто», текст и одна карточка «+» в сетке вместо кнопки", async () => {
     respond(giftsAnswer([]));
     await mount();
 
     expect(text()).toContain("Пока пусто");
     expect(text()).toContain("Добавьте первое желание — название и, по желанию, цену-ориентир.");
+    // There is no separate «Добавить желание» button any more — only the card.
+    expect(button("Добавить желание")).toBeUndefined();
+    const grid = container.querySelector('[role="list"]');
+    expect(grid?.querySelectorAll('[role="listitem"]')).toHaveLength(1);
+    const card = addCard();
+    expect(card?.getAttribute("href")).toBe("/gifts/new");
+    expect(card?.getAttribute("aria-label")).toBe("Добавить желание");
+
     // Story 10.1: the empty wishlist offers the ghost «Посмотреть подборки» next to
     // the one primary CTA (`EXPERIENCE.md` → «Мой вишлист / Пока пусто»); the
     // earlier Review N4 note said the area was out of scope.
@@ -714,9 +787,9 @@ describe("мой вишлист: список", () => {
     await press("Посмотреть подборки");
     expect(navigation.push).toHaveBeenCalledWith("/collections");
 
-    navigation.push.mockClear();
-    await press("Добавить желание");
-    expect(navigation.push).toHaveBeenCalledWith("/gifts/new");
+    navigation.navigate.mockClear();
+    await pressAddCard();
+    expect(navigation.navigate).toHaveBeenCalledWith("/gifts/new");
   });
 
   /**
@@ -731,6 +804,7 @@ describe("мой вишлист: список", () => {
     expect(text()).not.toContain("Пока пусто");
     expect(text()).not.toContain("Добавьте первое желание");
     expect(button("Добавить желание")).toBeUndefined();
+    expect(addCard()).toBeNull();
     expect(button("Повторить")).toBeDefined();
   });
 
@@ -1440,7 +1514,7 @@ describe("мой вишлист: у владельца нет признаков
     }
   }
 
-  it("карточка из старого ответа: «Открыт», без имени, полосы и «Снять бронь»", async () => {
+  it("карточка из старого ответа: без статуса, имени, полосы и «Снять бронь»", async () => {
     respond(
       giftsAnswer([
         gift({
@@ -1452,7 +1526,8 @@ describe("мой вишлист: у владельца нет признаков
     );
     await mount();
 
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
+    expect(text()).not.toContain("Забронирован");
     await expectNoReservation(text());
     expect(text()).not.toContain("Снять бронь");
     expect(container.querySelector("[data-testid='owner-action-label']")).toBeNull();
@@ -1471,12 +1546,14 @@ describe("мой вишлист: у владельца нет признаков
     );
     await mount();
 
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
     await expectNoReservation(text());
     expect(text()).not.toContain("Снять бронь");
     // The card reads as open, and the page it links to has no reservation either:
     // that is `gift-detail-screen.test` (AD-15 (14)).
-    const card = container.querySelector('[role="listitem"] [role="link"]') as HTMLElement;
+    const card = container.querySelector(
+      '[role="listitem"]:not([data-testid="wishlist-add-card"]) [role="link"]',
+    ) as HTMLElement;
     expect(card.getAttribute("aria-label")).not.toContain("Забронирован");
   });
 });
@@ -1790,7 +1867,9 @@ describe("D-84 п. 18: главный экран на медиа-пропсах"
 
   /** The first wish card of the grid; it fills its cell (`width: 100%`). */
   function gridCard(): HTMLElement {
-    const node = container.querySelector<HTMLElement>('[role="list"] [role="listitem"]');
+    const node = container.querySelector<HTMLElement>(
+      '[role="list"] [role="listitem"]:not([data-testid="wishlist-add-card"])',
+    );
     expect(node, "карточка желания").not.toBeNull();
     return node as HTMLElement;
   }
@@ -1929,7 +2008,8 @@ describe("D-84 п. 18: главный экран на медиа-пропсах"
       "Мой вишлист",
     );
     // Story 5.3: the closed wish is not in the active grid until «Получено (1)» opens.
-    expect(container.querySelectorAll('[role="list"] [role="listitem"]')).toHaveLength(3);
+    // D-84 п. 14: the first cell is the «+» card, so three wishes make four cells.
+    expect(container.querySelectorAll('[role="list"] [role="listitem"]')).toHaveLength(4);
     expect(text()).toContain("Получено (1)");
     expect(text()).toContain("мечта");
     expect(container.querySelector('[data-testid="page-footer"]')).not.toBeNull();

@@ -40,9 +40,10 @@ export type ReservationsScreenProps = {
   busyIds: ReadonlySet<string>;
   onRetry: () => void;
   /**
-   * The «К моему вишлисту» link of a nested screen. «Брони» is a tab root now, so
-   * the route passes nothing and the footer link is not drawn (spec 6.2 →
-   * TAB_ROOT_NO_BACK); a standalone preview may still hand one in.
+   * The «К броням» link of a nested screen. «Брони» is a tab root now, so the route
+   * passes nothing and the footer link is not drawn (spec 6.2 → TAB_ROOT_NO_BACK); a
+   * standalone preview may still hand one in. D-78 / правило 13: the label names the
+   * screen it opens, not «К моему вишлисту».
    */
   onBack?: () => void;
   onOpenGift: (card: ReservationCardData) => void;
@@ -86,7 +87,6 @@ export function ReservationsScreen({
   menuOpenId,
 }: ReservationsScreenProps) {
   const t = useTranslations("app.reservations");
-  const tGift = useTranslations("app.gift");
   const common = useTranslations("common");
   const brand = getBrandName();
   // D-84 п. 18: the web grid is CSS grid, so a card fills its cell.
@@ -172,7 +172,7 @@ export function ReservationsScreen({
               {onBack ? (
                 <Pressable
                   role="button"
-                  aria-label={tGift("backToList")}
+                  aria-label={t("backToList")}
                   onPress={onBack}
                   alignSelf="flex-start"
                   justifyContent="center"
@@ -181,7 +181,7 @@ export function ReservationsScreen({
                   testID="reservations-back"
                 >
                   <Text kind="button" tone="primary">
-                    {tGift("backToList")}
+                    {t("backToList")}
                   </Text>
                 </Pressable>
               ) : null}

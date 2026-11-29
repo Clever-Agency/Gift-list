@@ -32,11 +32,12 @@ function cardLabel(card: GiftCardData): string {
       ? formatPrice(card.priceAmount, card.priceCurrency, "ru")
       : null;
   // D-49: the owner card reads a legacy `RESERVED` payload as an open wish.
-  const status = card.status === "RESERVED" ? "OPEN" : card.status;
+  // D-77: only a closed wish spells its status out; an open one has no word.
+  const status = card.status === "CLOSED" ? app.gift.status.CLOSED : null;
   return [
     card.title,
     price,
-    app.gift.status[status],
+    status,
     card.tags.length > 0
       ? card.tags
           .map(function labelOfTag(tag) {
@@ -46,7 +47,7 @@ function cardLabel(card: GiftCardData): string {
       : null,
   ]
     .filter(function hasText(part): part is string {
-      return part !== null && part.trim() !== "";
+      return part != null && part.trim() !== "";
     })
     .join(", ");
 }
@@ -158,14 +159,14 @@ describe("WishCard: статус", () => {
     expect(textOf()).not.toContain("Берёт");
   });
 
-  it("OPEN: pill «Открыт»", async () => {
+  it("OPEN: статусом не подписан (D-77)", async () => {
     await render(gift({ title: "Наушники", status: "OPEN" }));
 
     expect(textOf()).toContain("Наушники");
-    expect(textOf()).toContain("Открыт");
+    expect(textOf()).not.toContain("Открыт");
   });
 
-  it("RESERVED из старого ответа: pill «Открыт», без имени и меток брони", async () => {
+  it("RESERVED из старого ответа: без статуса, имени и меток брони", async () => {
     await render(
       gift({
         status: "RESERVED",
@@ -174,11 +175,23 @@ describe("WishCard: статус", () => {
       }),
     );
 
-    expect(textOf()).toContain("Открыт");
+    expect(textOf()).not.toContain("Открыт");
     expect(textOf()).not.toContain("Забронирован");
     expect(textOf()).not.toContain("Берёт");
     expect(textOf()).not.toContain("Ждёт вашего подтверждения");
     expect(textOf()).not.toContain("Срок брони истёк");
+  });
+
+  it("описание под названием обрезается двумя строками (D-76)", async () => {
+    await render(
+      gift({
+        title: "Свитер",
+        description:
+          "Очень длинное описание подарка на несколько строк: чем он хорош и как его будут беречь",
+      }),
+    );
+
+    expect(textOf()).toContain("Очень длинное описание подарка");
   });
 });
 
@@ -218,7 +231,7 @@ const CARD = '[role="listitem"] > [role="button"]';
 
 /** `DESIGN.md` → Доступность: one phrase for the pressable main zone. */
 describe("WishCard: доступное имя", () => {
-  it("название, цена, статус и все теги — в этом порядке", async () => {
+  it("название, цена и все теги — в этом порядке, без слова «Открыт»", async () => {
     const cardData = gift({
       title: "Наушники",
       priceAmount: 250000,
@@ -240,13 +253,12 @@ describe("WishCard: доступное имя", () => {
       [
         "Наушники",
         formatPrice(250000, "RUB", "ru"),
-        "Открыт",
         "мечта, нужно сейчас, когда-нибудь, своё, ещё одно",
       ].join(", "),
     );
   });
 
-  it("старый ответ с бронью: в имени нет ни статуса брони, ни имени держателя", async () => {
+  it("старый ответ с бронью: в имени нет ни статуса, ни имени держателя", async () => {
     const cardData = gift({
       status: "RESERVED",
       ownerAction: "EXPIRED_NO_REPLY",
@@ -255,9 +267,8 @@ describe("WishCard: доступное имя", () => {
     await render(cardData, vi.fn());
 
     const label = container.querySelector(CARD)?.getAttribute("aria-label") ?? "";
-    expect(label).toBe(
-      `Наушники, ${formatPrice(250000, "RUB", "ru")}, Открыт`,
-    );
+    expect(label).toBe(`Наушники, ${formatPrice(250000, "RUB", "ru")}`);
+    expect(label).not.toContain("Открыт");
     expect(label).not.toContain("Забронирован");
     expect(label).not.toContain("Берёт Олег");
     expect(label).not.toContain("Срок брони истёк");
@@ -275,9 +286,7 @@ describe("WishCard: доступное имя", () => {
     await render(cardData, vi.fn());
 
     const card = container.querySelector(CARD);
-    expect(card?.getAttribute("aria-label")).toBe(
-      "Наушники, Открыт",
-    );
+    expect(card?.getAttribute("aria-label")).toBe("Наушники");
   });
 
   it("имя обновляется вместе с данными карточки", async () => {
@@ -285,7 +294,7 @@ describe("WishCard: доступное имя", () => {
     const first = gift({ title: "Наушники", status: "OPEN", tags: [] });
     await render(first, onPress);
     expect(container.querySelector(CARD)?.getAttribute("aria-label")).toBe(
-      `Наушники, ${formatPrice(250000, "RUB", "ru")}, Открыт`,
+      `Наушники, ${formatPrice(250000, "RUB", "ru")}`,
     );
 
     const second = gift({
@@ -329,7 +338,7 @@ describe("WishCard: нажатие", () => {
     const card = item?.querySelector(CARD);
     expect(card).not.toBeNull();
     expect(card?.getAttribute("aria-label")).toBe(
-      `Наушники, ${formatPrice(250000, "RUB", "ru")}, Открыт`,
+      `Наушники, ${formatPrice(250000, "RUB", "ru")}`,
     );
     // The press zone is the whole card: the button is the first thing in the item.
     expect(item?.firstElementChild).toBe(card);
@@ -378,8 +387,8 @@ describe("WishCard: чипа видимости нет (D-54)", () => {
     expect(item?.querySelector('[aria-haspopup="dialog"]')).toBeNull();
     expect(item?.querySelector("[aria-label^='Видимость:']")).toBeNull();
     expect(textOf()).not.toContain("Видимость");
-    expect(textOf()).not.toContain("Всем");
-    expect(textOf()).not.toContain("Друзьям");
+    expect(textOf()).not.toContain("Все");
+    expect(textOf()).not.toContain("Друзья");
     expect(textOf()).not.toContain("Секрет");
 
     await click(buttons[0]);
@@ -400,15 +409,16 @@ describe("WishCard: чипа видимости нет (D-54)", () => {
       expect(container.querySelectorAll('[role="button"]')).toHaveLength(0);
       expect(container.querySelector("[aria-label^='Видимость:']")).toBeNull();
       expect(textOf()).not.toContain("Видимость");
-      expect(textOf()).not.toContain("Друзьям");
+      expect(textOf()).not.toContain("Друзья");
     },
   );
 });
 
 /**
- * Story 2.5.7 (`DESIGN.md` -> WishCard, `EXPERIENCE.md` -> Tags): up to three
- * chips and «+N»; labels come from the server DTO, so fixed tag captions are
- * never translated on the client and custom text stays as stored.
+ * `DESIGN.md` -> WishCard, `EXPERIENCE.md` -> Tags (CLE-150): two tag places — one or
+ * two tags show every chip, a longer list keeps the first tag and one «+N». Labels
+ * come from the server DTO, so fixed tag captions are never translated on the client
+ * and custom text stays as stored.
  */
 describe("WishCard: теги", () => {
   it("показывает серверные подписи фиксированного и своего тега без клиентских переводов", async () => {
@@ -429,7 +439,7 @@ describe("WishCard: теги", () => {
     expect(container.querySelectorAll('[role="button"]')).toHaveLength(0);
   });
 
-  it("показывает до трёх тегов и «+N» для остальных", async () => {
+  it("пять тегов: первый тег и «+4» — две «места» карточки", async () => {
     await render(
       gift({
         tags: [
@@ -443,58 +453,57 @@ describe("WishCard: теги", () => {
     );
 
     expect(textOf()).toContain("мечта");
-    expect(textOf()).toContain("нужно сейчас");
-    expect(textOf()).toContain("когда-нибудь");
-    expect(textOf()).toContain("+2");
+    expect(textOf()).toContain("+4");
+    expect(textOf()).not.toContain("нужно сейчас");
+    expect(textOf()).not.toContain("когда-нибудь");
     expect(textOf()).not.toContain("своё");
     expect(textOf()).not.toContain("ещё одно");
     expect(container.querySelector('[data-testid="gift-tags"]')).not.toBeNull();
   });
 
-  /** DESIGN.md -> WishCard: three chips fit, the fourth becomes «+1». */
-  it("граница карточки: три тега без «+N»", async () => {
+  /** DESIGN.md -> WishCard: two tags fit; the third becomes «+2». */
+  it("граница карточки: два тега без «+N»", async () => {
     await render(
       gift({
         tags: [
           { catalogId: "tag_dream", label: "мечта" },
           { catalogId: "tag_need_now", label: "нужно сейчас" },
-          { catalogId: "tag_someday", label: "когда-нибудь" },
         ],
       }),
     );
 
     const row = container.querySelector('[data-testid="gift-tags"]') as HTMLElement;
     expect(row).not.toBeNull();
-    expect(row.childElementCount).toBe(3);
+    expect(row.childElementCount).toBe(2);
     expect(textOf()).toContain("мечта");
     expect(textOf()).toContain("нужно сейчас");
-    expect(textOf()).toContain("когда-нибудь");
     expect(container.querySelector('[data-testid="gift-tags-more"]')).toBeNull();
   });
 
-  it("граница карточки: четвёртый тег даёт «+1» и скрыт из видимого ряда", async () => {
+  it("граница карточки: третий тег даёт «+2» и скрыт из видимого ряда", async () => {
     await render(
       gift({
         tags: [
           { catalogId: "tag_dream", label: "мечта" },
           { catalogId: "tag_need_now", label: "нужно сейчас" },
           { catalogId: "tag_someday", label: "когда-нибудь" },
-          { catalogId: null, label: "своё" },
         ],
       }),
     );
 
     const row = container.querySelector('[data-testid="gift-tags"]') as HTMLElement;
-    expect(row.childElementCount).toBe(4);
-    expect(container.querySelector('[data-testid="gift-tags-3"]')).toBeNull();
-    expect(textOf()).not.toContain("своё");
-    expect(container.querySelector('[data-testid="gift-tags-more"]')?.textContent).toBe("+1");
+    expect(row.childElementCount).toBe(2);
+    expect(container.querySelector('[data-testid="gift-tags-1"]')).toBeNull();
+    expect(textOf()).not.toContain("нужно сейчас");
+    expect(container.querySelector('[data-testid="gift-tags-more"]')?.textContent).toBe("+2");
   });
 
-  it("длинный свой тег виден целиком", async () => {
+  it("длинный свой тег остаётся в разметке целиком, но визуально обрезан", async () => {
     const longTag = "очень длинный собственный тег";
     await render(gift({ tags: [{ catalogId: null, label: longTag }] }));
 
+    // The full text stays in the DOM (the crop is visual only), so nothing is lost
+    // for the card name or for copy-paste.
     expect(textOf()).toContain(longTag);
   });
 
@@ -529,7 +538,7 @@ describe("WishCard: теги", () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it("визуальный порядок чипов не меняется: три подписи, затем «+N», без кнопок", async () => {
+  it("визуальный порядок чипов не меняется: первый тег, затем «+N», без кнопок", async () => {
     await render(
       gift({
         tags: [
@@ -547,7 +556,7 @@ describe("WishCard: теги", () => {
       Array.from(row.children).map(function chipText(chip) {
         return chip.textContent;
       }),
-    ).toEqual(["мечта", "нужно сейчас", "когда-нибудь", "+2"]);
+    ).toEqual(["мечта", "+4"]);
     // The row is not a control and has no presses of its own.
     expect(row.getAttribute("role")).toBeNull();
     expect(row.querySelectorAll('[role="button"]')).toHaveLength(0);
@@ -568,7 +577,7 @@ describe("WishCard: теги", () => {
 
     expect(textOf()).toContain("Получен");
     expect(textOf()).toContain("мечта");
-    expect(textOf()).toContain("+1");
+    expect(textOf()).toContain("+3");
     const more = container.querySelector('[data-testid="gift-tags-more"]') as HTMLElement;
     expect(more).not.toBeNull();
     expect(more.getAttribute("aria-label")).toContain("четвёртое");

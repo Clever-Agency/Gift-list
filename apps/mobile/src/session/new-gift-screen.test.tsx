@@ -516,7 +516,7 @@ describe("новое желание: форма", () => {
     await press("Добавить желание");
 
     expect(text()).toContain("Такого тега больше нет в списке. Уберите его и попробуйте снова.");
-    expect(text()).not.toContain("Проверьте теги: до 30 символов и без повторов.");
+    expect(text()).not.toContain("Проверьте теги: до 20 символов и без повторов.");
     expect(text()).not.toContain("A fixed tag id is not in the catalog");
     expect(
       container

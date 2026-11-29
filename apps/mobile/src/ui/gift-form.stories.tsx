@@ -212,6 +212,48 @@ function openCustomTag({ canvasElement }: { canvasElement: HTMLElement }) {
   trigger?.click();
 }
 
+/**
+ * A wish saved before the tag limits (D-66): six tags open exactly as stored,
+ * and the save asks to shorten the set to five before anything is sent.
+ */
+export const LegacyTagsOverLimit: Story = {
+  tags: ["!dev"],
+  play: pressSubmit,
+  args: {
+    initialValues: {
+      title: "Плед из шерсти мериноса",
+      tags: [
+        { catalogId: "tag-home", label: "Дом" },
+        { catalogId: "tag-cozy", label: "Уют" },
+        { catalogId: "tag-winter", label: "Зима" },
+        { catalogId: "tag-books", label: "Книги" },
+        { catalogId: "tag-travel", label: "Путешествия" },
+        { text: "на день рождения" },
+      ],
+    },
+  },
+  globals: { viewport: { value: "w360" } },
+};
+
+/**
+ * A stored custom tag longer than 20 characters (D-66): the chip is marked,
+ * its message names the 20-character limit, and the save waits for a fix.
+ */
+export const LegacyLongTag: Story = {
+  tags: ["!dev"],
+  play: pressSubmit,
+  args: {
+    initialValues: {
+      title: "Плед из шерсти мериноса",
+      tags: [
+        { text: "для уютных вечеров вдвоём" },
+        { catalogId: "tag-home", label: "Дом" },
+      ],
+    },
+  },
+  globals: { viewport: { value: "w360" } },
+};
+
 /** Long Cyrillic values everywhere at 360 px: labels, hints and chips wrap, not clip. */
 export const LongValuesNarrow: Story = {
   tags: ["!dev"],

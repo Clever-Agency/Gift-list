@@ -64,6 +64,10 @@ const navigation = vi.hoisted(() => {
     back() {
       if (stack.length > 1) commit(stack.slice(0, -1));
     },
+    /** The link of the «+» card (`pressLink`) navigates here, as expo-router does. */
+    navigate(target: Target) {
+      commit([...stack, normalize(target)]);
+    },
     canGoBack() {
       return stack.length > 1;
     },
@@ -309,6 +313,19 @@ async function press(label: string) {
   await settle(10);
 }
 
+/**
+ * The «+» card of the owner's grid (D-84 п. 14): a real `<a href="/gifts/new">`, not
+ * a button, so `press` above never finds it.
+ */
+async function pressAddCard() {
+  const target = container.querySelector<HTMLElement>('[data-testid="wishlist-add-card"] a');
+  expect(target, "карточка «+»").not.toBeNull();
+  await act(async () => {
+    target?.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+  });
+  await settle(10);
+}
+
 /** A press inside the open layer: the page's own «Изменить» stays behind it. */
 async function pressInDialog(label: string) {
   const dialog = dialogElement();
@@ -325,7 +342,10 @@ async function pressInDialog(label: string) {
 
 /** The wish card's main zone: a link whose accessible name is the content phrase. */
 async function pressCard(title: string) {
-  const target = container.querySelector('[role="listitem"] [role="link"]');
+  // The first listitem is the «+» card (D-84 п. 14): its link is not a wish.
+  const target = container.querySelector(
+    '[role="listitem"]:not([data-testid="wishlist-add-card"]) [role="link"]',
+  );
   expect(target?.getAttribute("aria-label")).toContain(title);
   await act(async () => {
     target?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -399,7 +419,7 @@ describe("поток: создание желания из списка", () => 
     expect(text()).toContain("Свитер");
     expect(gifts.fetchMyGifts).toHaveBeenCalledTimes(1);
 
-    await press("Добавить желание");
+    await pressAddCard();
     expect(navigation.pathname()).toBe("/gifts/new");
     expect(text()).toContain("Новое желание");
 
@@ -407,7 +427,7 @@ describe("поток: создание желания из списка", () => 
     await type("Ссылка (необязательно)", "https://example.com/wh-1000xm5");
     await type("Цена (необязательно)", "250,5");
     await press("RUB");
-    await press("Друзьям");
+    await press("Друзья");
     await press("Добавить желание");
     await flush();
 
@@ -450,7 +470,7 @@ describe("поток: сохранение из шага «Сохранить и
     gifts.createGift.mockResolvedValue({ ok: true, gift: created });
 
     await mount();
-    await press("Добавить желание");
+    await pressAddCard();
     await type("Название", "Наушники");
     await press("Отмена");
 
@@ -516,7 +536,7 @@ describe("поток: редактирование желания из спис�
     expect(field("Ссылка (необязательно)").value).toBe("https://example.com/sviter");
     expect(field("Цена (необязательно)").value).toBe("1050");
     expect(chosen("BYN")).toBe(true);
-    expect(chosen("Друзьям")).toBe(true);
+    expect(chosen("Друзья")).toBe(true);
 
     await type("Название", "Свитер мериносовый");
     await press("Сохранить");

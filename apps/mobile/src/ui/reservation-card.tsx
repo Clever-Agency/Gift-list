@@ -7,9 +7,12 @@ import {
   Button,
   HeartButton,
   joinCardName,
+  MoreVertical,
   Pressable,
+  spacing,
   TagChip,
   Text,
+  useThemeColor,
   WishCard,
   XStack,
   YStack,
@@ -93,6 +96,7 @@ export function ReservationCard({
   const tCollections = useTranslations("app.collections");
   const tPhase = useTranslations("app.gift.detail.phase");
   const locale = useLocale();
+  const menuIconColor = useThemeColor("muted-foreground");
   // D-84 п. 15: the deadline is a date chip over the photo, with the full year
   // («до 01.01.2027»); the locale decides the order through the shared formatter.
   const dueLabel = t("due", { date: formatDate(card.dueAt, locale) });
@@ -183,9 +187,11 @@ export function ReservationCard({
       height="$touch-target"
       alignItems="center"
       justifyContent="center"
+      borderRadius="$md"
       testID={testID ? `${testID}-menu` : undefined}
     >
-      <Text aria-hidden>⋯</Text>
+      {/* D-84 / `DESIGN.md` → OverflowMenu: иконка `MoreVertical` 16 px, не текстовый «⋯». */}
+      <MoreVertical size={spacing["icon-small"]} color={menuIconColor} />
     </Pressable>
   ) : undefined;
 

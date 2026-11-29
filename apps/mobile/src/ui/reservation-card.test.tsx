@@ -405,6 +405,9 @@ describe("ReservationCard", () => {
 
     const menu = byLabel("Меню: Плед из шерсти мериноса");
     expect(menu?.getAttribute("aria-haspopup")).toBe("dialog");
+    // D-84 / правило 3: триггер — иконка `MoreVertical`, а не текстовый «⋯».
+    expect(menu?.querySelector("svg")).not.toBeNull();
+    expect(menu?.textContent).toBe("");
     // The screen owns the menu state; the ⋮ reports it when the card is told.
     expect(menu?.getAttribute("aria-expanded")).toBeNull();
     await click(menu);

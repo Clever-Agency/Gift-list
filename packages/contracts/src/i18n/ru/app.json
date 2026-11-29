@@ -54,6 +54,15 @@
     "expired": "Сессия закончилась, войдите снова",
     "accountDeleted": "Аккаунт удалён"
   },
+  "community": {
+    "navLabel": "Разделы сообщества",
+    "pageTitle": "{title} — {brand}",
+    "friends": "Друзья",
+    "following": "Я подписан",
+    "followers": "Мои подписчики",
+    "requests": "Запросы",
+    "search": "Поиск"
+  },
   "nav": {
     "sections": "Разделы",
     "home": "Главная",
@@ -205,9 +214,6 @@
     "close": "Закрыть подсказку"
   },
   "search": {
-    "title": "Поиск",
-    "pageTitle": "Поиск — {brand}",
-    "back": "Назад",
     "fieldPlaceholder": "Имя или @ник",
     "clear": "Очистить",
     "beforeInput": "Найдите человека по нику или имени.",
@@ -216,23 +222,17 @@
     "loading": "Ищем людей",
     "loadError": "Не получилось загрузить. Проверьте сеть.",
     "loadErrorGeneric": "Не получилось загрузить. Попробуйте ещё раз.",
-    "retry": "Повторить",
-    "openProfile": "Открыть профиль @{nick}"
+    "menu": {
+      "invite": "Позвать в друзья"
+    }
   },
   "friends": {
     "pageTitle": "Друзья — {brand}",
     "title": "Друзья",
-    "back": "Назад",
     "findContacts": "Найти знакомых",
     "searchAll": "Искать среди всех пользователей",
     "openProfileLabel": "Открыть профиль: {name}, @{nick}",
     "openProfileChipLabel": "Открыть профиль: {name}, @{nick}, {chip}",
-    "tabs": {
-      "label": "Разделы друзей",
-      "friends": "Друзья",
-      "subscriptions": "Подписки",
-      "requests": "Запросы"
-    },
     "friendsSearch": {
       "label": "Искать среди друзей",
       "clear": "Очистить",
@@ -257,13 +257,6 @@
       "requestsTitle": "Запросов нет",
       "requestsBody": "Здесь появятся приглашения в друзья."
     },
-    "subscriptions": {
-      "label": "Подписки",
-      "subscribed": "Я подписан ({count})",
-      "subscribedPlain": "Я подписан",
-      "subscribers": "Мои подписчики ({count})",
-      "subscribersPlain": "Мои подписчики"
-    },
     "requests": {
       "incoming": "Входящие",
       "outgoing": "Исходящие"
@@ -275,7 +268,6 @@
     },
     "menu": {
       "actions": "Действия: {name}",
-      "openProfile": "Открыть профиль",
       "removeSubscriber": "Убрать подписчика",
       "removeFriend": "Удалить из друзей",
       "block": "Заблокировать"
@@ -571,10 +563,8 @@
       "cooldown": "Можно снова через {hours} ч",
       "chips": {
         "OUTGOING_PENDING": "Ожидает ответа",
-        "INCOMING_PENDING": "Зовёт в друзья",
         "FRIENDS": "Друзья",
         "REJECTED": "Отклонено",
-        "SELF": "Это вы",
         "FOLLOWS_YOU": "Подписан на вас",
         "MUTUAL": "Взаимная подписка"
       },

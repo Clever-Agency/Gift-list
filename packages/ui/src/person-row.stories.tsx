@@ -1,10 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { YStack } from "@tamagui/stacks";
+import { XStack, YStack } from "@tamagui/stacks";
 import type { ComponentType } from "react";
 import { formatUnionType, propDoc } from "../../../.storybook/argTypes";
+import { IconButton } from "./icon-button";
+import { Check, Close } from "./icons";
 import { OverflowMenu } from "./overflow-menu";
 import { PersonRow, type PersonRowProps, type PersonRowVariant } from "./person-row";
 import { RelationshipChip } from "./relationship-chip";
+import { useThemeColor } from "./theme-color";
 
 const PERSON_ROW_VARIANTS = ["card", "row"] as const satisfies readonly PersonRowVariant[];
 
@@ -21,6 +24,50 @@ const READY_CHIP = <RelationshipChip label="Зовёт в друзья" emphasis
 /** The catalog copy is a fixture, not a product string (`packages/ui` has no translations). */
 function noop() {}
 
+/** The ready-made state action of the «есть действие» handle: the answer to a request. */
+function ReadyAcceptAction() {
+  const ink = useThemeColor("primary-foreground");
+  return (
+    <IconButton
+      size="sm"
+      shape="round"
+      variant="primary"
+      label="Принять: Алёна"
+      icon={<Check size={16} color={ink} />}
+      onPress={noop}
+    />
+  );
+}
+
+ReadyAcceptAction.displayName = "ReadyAcceptAction";
+
+/** The answer pair of an incoming request: the decline circle and the filled accept. */
+function ReadyAnswerActions() {
+  const acceptInk = useThemeColor("primary-foreground");
+  const declineInk = useThemeColor("foreground");
+  return (
+    <XStack gap="$2" alignItems="center">
+      <IconButton
+        size="sm"
+        shape="round"
+        label="Отклонить: Глеб"
+        icon={<Close size={16} color={declineInk} />}
+        onPress={noop}
+      />
+      <IconButton
+        size="sm"
+        shape="round"
+        variant="primary"
+        label="Принять: Глеб"
+        icon={<Check size={16} color={acceptInk} />}
+        onPress={noop}
+      />
+    </XStack>
+  );
+}
+
+ReadyAnswerActions.displayName = "ReadyAnswerActions";
+
 /** The ready-made ⋮ menu of the «есть меню» handle: the person's own actions. */
 function readyMenu() {
   return (
@@ -28,31 +75,31 @@ function readyMenu() {
       label="Действия: Алёна"
       title="Алёна"
       items={[
-        { key: "profile", label: "Открыть профиль", onPress: noop },
-        { key: "accept", label: "Принять приглашение", onPress: noop },
-        { key: "reject", label: "Отклонить", onPress: noop },
+        { key: "friend", label: "Добавить в друзья", onPress: noop },
+        { key: "block", label: "Заблокировать", destructive: true, onPress: noop },
       ]}
     />
   );
 }
 
 /**
- * The person row props plus the «есть чип» and «есть меню» catalog handles. The
- * chip and the menu are node slots, so the catalog keeps a ready-made relation
- * chip and a real `OverflowMenu` behind switches instead of node knobs. The cast
- * on `component` is what lets the Docs controls see the handles; the component
- * stays unchanged.
+ * The person row props plus the «есть чип», «есть действие» and «есть меню»
+ * catalog handles. The chip, the state action and the menu are node slots, so the
+ * catalog keeps a ready-made relation chip, a request answer and a real
+ * `OverflowMenu` behind switches instead of node knobs. The cast on `component` is
+ * what lets the Docs controls see the handles; the component stays unchanged.
  */
 type PersonRowCatalogProps = PersonRowProps & {
   withChip: boolean;
+  withAction: boolean;
   withMenu: boolean;
 };
 
 /**
  * The person row of Search and Friends (`DESIGN.md` → PersonRow, NFR-3): the
- * avatar, the name, `@ник` and, in a circle list, one relation chip and the ⋮
- * menu. The sandbox switches the variant and the slots, so the card and the v8
- * plain row can be compared in one place.
+ * avatar, the name, `@ник`, one relation chip, one state action and the ⋮ menu.
+ * The sandbox switches the variant and the slots, so the card and the v8 plain row
+ * can be compared in one place.
  */
 const meta = {
   title: "UI/PersonRow",
@@ -62,13 +109,15 @@ const meta = {
     docs: {
       description: {
         component: `
-The person row of Search and Friends (\`DESIGN.md\` → PersonRow, NFR-3): the avatar, the name, \`@ник\` and, in a circle list, one relation chip and the ⋮ menu.
+The person row of Search and Friends (\`DESIGN.md\` → PersonRow, NFR-3): the avatar, the name, \`@ник\`, one relation chip, one state action and the ⋮ menu.
 
 What is not a prop:
 
 - Wishes, email, id and the hidden flag are never part of a list answer, so they cannot appear here (NFR-3, AD-13).
 - \`photoUrl\` is a URL; an empty value falls back to the initials of the name. The avatar is decorative — the name next to it carries the meaning.
-- \`chip\` and \`actions\` are slots: the «есть чип» handle stands a relation chip in, «есть меню» a real \`OverflowMenu\`. The menu is a sibling of the profile link, never its child, so a press on ⋮ cannot open the profile.
+- \`chip\`, \`action\` and \`actions\` are slots: the «есть чип» handle stands a relation chip in, «есть действие» the answer to a request, «есть меню» a real \`OverflowMenu\`. The state action and the menu are siblings of the profile link, never its children, so a press on them cannot open the profile.
+- Below 600 px the state action moves to its own line under the link, indented to the name and the nick: the answer pair and the ⋮ would otherwise squeeze the name into a couple of letters. The ⋮ stays on the first line on the right. From 600 px the action, the chip and the ⋮ stand in one line with the link.
+- All actions except the one visible state action live in the ⋮ menu; the menu has no «Открыть профиль» item, the row itself is the link.
 - With \`href\` the row is a real \`<a href>\` on the web, so «открыть в новой вкладке» and the context menu work without the router; without it the row is plain list content.
 - \`variant="row"\` is the v8 mobile list: no card chrome, the list divides the rows with a hairline.
 - Hover, press and focus are CSS states, not props: hover the row, hold it, press Tab.
@@ -112,6 +161,12 @@ What is not a prop:
       type: "ReactNode",
       control: false,
     }),
+    action: propDoc({
+      description:
+        "The visible state action of the row — one slot, e.g. the answer pair «Принять» / «Отклонить» of an incoming request. It is a sibling of the profile link; the rest of the actions go to the ⋮ menu. Below 600 px it takes its own line under the link, indented to the text, so the name keeps its width; the ⋮ stays on the first line. A slot: «есть действие» stands a ready-made answer in.",
+      type: "ReactNode",
+      control: false,
+    }),
     actions: propDoc({
       description:
         "The row's own controls, e.g. the ⋮ menu. They are siblings of the profile link, never its children, so a press on a control cannot open the profile. A slot: «есть меню» stands a real `OverflowMenu` in.",
@@ -152,6 +207,17 @@ What is not a prop:
         defaultValue: { summary: "false" },
       },
     },
+    withAction: {
+      name: "есть действие",
+      description:
+        "Ручка каталога: показать в слоте `action` готовый ответ на запрос — круг «Принять».",
+      control: "boolean",
+      table: {
+        category: "Ручки каталога",
+        type: { summary: "boolean" },
+        defaultValue: { summary: "false" },
+      },
+    },
     withMenu: {
       name: "есть меню",
       description:
@@ -173,6 +239,7 @@ What is not a prop:
     variant: "card",
     testID: "person-row",
     withChip: false,
+    withAction: false,
     withMenu: false,
   },
 } satisfies Meta<PersonRowCatalogProps>;
@@ -183,8 +250,10 @@ type Story = StoryObj<typeof meta>;
 
 function PersonRowPreview({
   withChip,
+  withAction,
   withMenu,
   chip,
+  action,
   actions,
   ...rowArgs
 }: PersonRowCatalogProps) {
@@ -193,6 +262,7 @@ function PersonRowPreview({
       <PersonRow
         {...rowArgs}
         chip={withChip ? (chip ?? READY_CHIP) : chip}
+        action={withAction ? (action ?? <ReadyAcceptAction />) : action}
         actions={withMenu ? (actions ?? readyMenu()) : actions}
       />
     </YStack>
@@ -203,8 +273,8 @@ PersonRowPreview.displayName = "PersonRowPreview";
 
 /**
  * The sandbox: switch `variant` between the card and the plain v8 row, write the
- * name and the nick, put a photo URL in (empty means initials), flip «есть чип»
- * and «есть меню». The ⋮ opens the real bottom sheet.
+ * name and the nick, put a photo URL in (empty means initials), flip «есть чип»,
+ * «есть действие» and «есть меню». The ⋮ opens the real bottom sheet.
  */
 export const Playground: Story = {
   args: {
@@ -220,6 +290,7 @@ export const Playground: Story = {
 
 /** A circle row: the relation chip on the right and the ⋮ menu beside the link. */
 export const WithChipAndMenu: Story = {
+  tags: ["!dev"],
   args: {
     pressLabel: "Открыть профиль: Глеб, @gleb, Зовёт в друзья",
     displayName: "Глеб",
@@ -230,9 +301,8 @@ export const WithChipAndMenu: Story = {
         label="Действия: Глеб"
         title="Глеб"
         items={[
-          { key: "profile", label: "Открыть профиль", onPress: noop },
-          { key: "accept", label: "Принять приглашение", onPress: noop },
-          { key: "reject", label: "Отклонить", onPress: noop },
+          { key: "friend", label: "Добавить в друзья", onPress: noop },
+          { key: "block", label: "Заблокировать", destructive: true, onPress: noop },
         ]}
       />
     ),
@@ -272,9 +342,10 @@ export const SubscriberRow: Story = {
         label="Действия: Иван"
         title="Иван"
         items={[
-          { key: "profile", label: "Открыть профиль", onPress: noop },
+          { key: "friend", label: "Добавить в друзья", onPress: noop },
           { key: "unsubscribe", label: "Отписаться", onPress: noop },
           { key: "remove", label: "Убрать подписчика", onPress: noop },
+          { key: "block", label: "Заблокировать", destructive: true, onPress: noop },
         ]}
       />
     ),
@@ -310,7 +381,7 @@ export const LongCyrillicWithMenuNarrow: Story = {
       <OverflowMenu
         label="Действия: Александра-Екатерина"
         title="Александра-Екатерина"
-        items={[{ key: "profile", label: "Открыть профиль", onPress: noop }]}
+        items={[{ key: "remove", label: "Удалить из друзей", onPress: noop }]}
       />
     ),
   },
@@ -318,6 +389,104 @@ export const LongCyrillicWithMenuNarrow: Story = {
     return <PersonRowPreview {...args} />;
   },
   globals: { viewport: { value: "w360" } },
+};
+
+/** The friend row: the relation chip and the ⋮ menu, no visible action. */
+export const FriendRow: Story = {
+  tags: ["!dev"],
+  args: {
+    displayName: "Аня Смирнова",
+    nick: "anya",
+    pressLabel: "Открыть профиль: Аня, @anya, Друзья",
+    chip: <RelationshipChip label="Друзья" />,
+    actions: (
+      <OverflowMenu
+        label="Действия: Аня"
+        title="Аня"
+        items={[
+          { key: "remove", label: "Удалить из друзей", onPress: noop },
+          { key: "block", label: "Заблокировать", destructive: true, onPress: noop },
+        ]}
+      />
+    ),
+  },
+  render: function FriendRowStory(args) {
+    return <PersonRowPreview {...args} />;
+  },
+};
+
+/**
+ * The incoming request: no «Зовёт в друзья» chip; the answer pair is the one
+ * visible action, the block lives in ⋮. Both are siblings of the profile link.
+ */
+export const RequestRow: Story = {
+  args: {
+    displayName: "Глеб",
+    nick: "gleb",
+    pressLabel: "Открыть профиль @gleb",
+    action: <ReadyAnswerActions />,
+    actions: (
+      <OverflowMenu
+        label="Действия: Глеб"
+        title="Глеб"
+        items={[{ key: "block", label: "Заблокировать", destructive: true, onPress: noop }]}
+      />
+    ),
+  },
+  render: function RequestRowStory(args) {
+    return <PersonRowPreview {...args} />;
+  },
+};
+
+/**
+ * The incoming request with a long name at 360 px: the answer pair leaves the
+ * link's line and stands under it, indented to the text, so the name keeps its
+ * width; the ⋮ stays on the first line on the right. Both are still siblings of
+ * the link.
+ */
+export const RequestLongNameNarrow: Story = {
+  args: {
+    displayName: "Александра-Екатерина Преображенская",
+    nick: "alexandra_ekaterina",
+    pressLabel: "Открыть профиль @alexandra_ekaterina",
+    action: <ReadyAnswerActions />,
+    actions: (
+      <OverflowMenu
+        label="Действия: Александра-Екатерина"
+        title="Александра-Екатерина"
+        items={[{ key: "block", label: "Заблокировать", destructive: true, onPress: noop }]}
+      />
+    ),
+  },
+  render: function RequestLongNameNarrowStory(args) {
+    return <PersonRowPreview {...args} />;
+  },
+  globals: { viewport: { value: "w360" } },
+};
+
+/** The outgoing invite: the «Ожидает ответа» chip, all actions in ⋮. */
+export const AwaitingRow: Story = {
+  tags: ["!dev"],
+  args: {
+    displayName: "Олег",
+    nick: "oleg",
+    pressLabel: "Открыть профиль: Олег, @oleg, Ожидает ответа",
+    chip: <RelationshipChip label="Ожидает ответа" size="control" />,
+    actions: (
+      <OverflowMenu
+        label="Действия: Олег"
+        title="Олег"
+        items={[
+          { key: "cancel", label: "Отменить приглашение", onPress: noop },
+          { key: "subscribe", label: "Подписаться", onPress: noop },
+          { key: "block", label: "Заблокировать", destructive: true, onPress: noop },
+        ]}
+      />
+    ),
+  },
+  render: function AwaitingRowStory(args) {
+    return <PersonRowPreview {...args} />;
+  },
 };
 
 /** v8 mobile variant A: plain rows divided by hairlines, initials avatars, ⋮ on the right. */
@@ -347,7 +516,7 @@ export const DividedList: Story = {
                   <OverflowMenu
                     label={`Действия: ${item.name}`}
                     title={item.name}
-                    items={[{ key: "profile", label: "Открыть профиль", onPress: noop }]}
+                    items={[{ key: "remove", label: "Удалить из друзей", onPress: noop }]}
                   />
                 }
               />

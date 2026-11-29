@@ -76,7 +76,7 @@ export type CustomTagIssue = "empty" | "tooLong" | "duplicate" | "invalid";
  * Client-side rule of the custom tag. Trim happens before every check, so only
  * the text that would reach the server is measured and compared. The length is
  * counted in code points by `textLength` from the contract — no `maxLength`:
- * it counts UTF-16 units and would cut a 30-emoji tag the schema accepts. NUL is
+ * it counts UTF-16 units and would cut a 20-emoji tag the schema accepts. NUL is
  * rejected because PostgreSQL cannot store it in `VARCHAR` and the contract
  * would answer VALIDATION after a request.
  */

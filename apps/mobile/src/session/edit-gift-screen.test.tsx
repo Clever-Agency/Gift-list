@@ -1821,7 +1821,7 @@ describe("изменение желания: теги", () => {
     await type("Название", "Наушники Sony");
     await press("Сохранить");
 
-    expect(text()).toContain("Проверьте теги: до 30 символов и без повторов.");
+    expect(text()).toContain("Проверьте теги: до 20 символов и без повторов.");
     expect(text()).not.toContain("Не получилось сохранить. Попробуйте ещё раз.");
     // Q-09: the saved order maps N onto the chip; `tags.0` is «мечта», not «своё».
     expect(
@@ -1862,7 +1862,7 @@ describe("изменение желания: теги", () => {
     await press("Сохранить");
 
     expect(text()).toContain("Такого тега больше нет в списке. Уберите его и попробуйте снова.");
-    expect(text()).not.toContain("Проверьте теги: до 30 символов и без повторов.");
+    expect(text()).not.toContain("Проверьте теги: до 20 символов и без повторов.");
     expect(text()).not.toContain("A fixed tag id is not in the catalog");
     // Q-09: `tags.0` is the stored «мечта» in the submitted order.
     expect(
@@ -1904,7 +1904,7 @@ describe("изменение желания: теги", () => {
     await press("Сохранить");
 
     expect(text()).toContain("Такого тега больше нет в списке. Уберите его и попробуйте снова.");
-    expect(text()).not.toContain("Проверьте теги: до 30 символов и без повторов.");
+    expect(text()).not.toContain("Проверьте теги: до 20 символов и без повторов.");
     expect(text()).not.toContain("A fixed tag id is not in the catalog");
     expect(
       container

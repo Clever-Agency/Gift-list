@@ -75,15 +75,15 @@ describe("customTagIssue: правило своего тега", () => {
 
   it("trim применяется до проверки длины", () => {
     expect(customTagIssue("  мечта  ", [])).toBeNull();
-    expect(customTagIssue(`  ${"a".repeat(30)}  `, [])).toBeNull();
+    expect(customTagIssue(`  ${"a".repeat(20)}  `, [])).toBeNull();
   });
 
-  it("30 кодовых точек принимаются, 31 — нет", () => {
-    const thirtyEmoji = "😀".repeat(30);
-    expect(textLength(thirtyEmoji)).toBe(30);
-    expect(thirtyEmoji.length).toBe(60);
-    expect(customTagIssue(thirtyEmoji, [])).toBeNull();
-    expect(customTagIssue("😀".repeat(31), [])).toBe("tooLong");
+  it("20 кодовых точек принимаются, 21 — нет", () => {
+    const twentyEmoji = "😀".repeat(20);
+    expect(textLength(twentyEmoji)).toBe(20);
+    expect(twentyEmoji.length).toBe(40);
+    expect(customTagIssue(twentyEmoji, [])).toBeNull();
+    expect(customTagIssue("😀".repeat(21), [])).toBe("tooLong");
   });
 
   it("NUL отклоняется до запроса: PostgreSQL его не хранит", () => {

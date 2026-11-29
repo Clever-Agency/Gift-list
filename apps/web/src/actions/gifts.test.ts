@@ -2062,9 +2062,9 @@ describe("gift tags", () => {
     expect(tagFindMany).not.toHaveBeenCalled();
   });
 
-  it("accepts 30 emoji as one code point each", async () => {
+  it("accepts 20 emoji as one code point each", async () => {
     create.mockResolvedValue(giftRow());
-    const text = "😀".repeat(30);
+    const text = "😀".repeat(20);
 
     expect(await createGift(headers, { title: "Книга", tags: [{ text }] })).toMatchObject({
       ok: true,
@@ -2076,6 +2076,19 @@ describe("gift tags", () => {
         }),
       }),
     );
+  });
+
+  it("rejects a sixth tag before the database (D-66)", async () => {
+    const tags = ["а", "б", "в", "г", "д", "е"].map(function tag(text) {
+      return { text };
+    });
+
+    expect(await createGift(headers, { title: "Книга", tags })).toMatchObject({
+      ok: false,
+      code: "VALIDATION",
+      field: "tags",
+    });
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("preserves stored tags when an edit omits them", async () => {

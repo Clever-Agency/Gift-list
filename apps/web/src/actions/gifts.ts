@@ -438,6 +438,10 @@ export async function getGift(headers: Headers, giftId: string): Promise<ActionR
  * nested create, so a bad tag never leaves a gift behind. A fixed tag id must
  * exist in the catalog; its row becomes `aggregateEligible` here, never through
  * the body.
+ *
+ * D-66: the create body carries at most five tags and a custom text of at most
+ * 20 code points (`giftInputSchema`); a longer list answers VALIDATION with the
+ * field `tags` before the list and the database are touched.
  */
 export async function createGift(headers: Headers, body: unknown): Promise<ActionResult<GiftCard>> {
   const session = await auth.api.getSession({ headers });
@@ -558,6 +562,12 @@ export async function createGift(headers: Headers, body: unknown): Promise<Actio
  * Story 2.5 (AD-22): `tags` is a full replacement. An omitted key preserves the
  * stored tags; an explicit empty array clears them (the form removes a chip);
  * otherwise the old rows are replaced in the same transaction as the field write.
+ *
+ * D-66: the limits (five tags, 20 code points of a custom text) apply only to
+ * the `tags` list of the body. A wish saved before the limit keeps all its tags
+ * and stays editable: a PATCH without `tags` never reads or checks the stored
+ * set, while a PATCH that carries six tags or a 21-character text answers
+ * VALIDATION with the field `tags` and writes nothing.
  */
 export async function updateGift(
   headers: Headers,

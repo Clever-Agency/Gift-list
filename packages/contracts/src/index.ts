@@ -583,6 +583,7 @@ export {
   GIFT_LINK_URL_MAX,
   GIFT_PRICE_AMOUNT_MAX,
   GIFT_TAG_TEXT_MAX,
+  GIFT_TAGS_MAX,
   GIFT_TITLE_MAX,
   giftInputSchema,
   isCalendarDay,

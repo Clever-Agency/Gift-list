@@ -268,7 +268,7 @@ describe("fieldErrorCopy", () => {
     expect(fieldErrorCopy("tags")).toEqual({
       catalog: "giftForm",
       key: "error.tags",
-      values: { max: 30 },
+      values: { max: 20 },
     });
     expect(fieldErrorCopy("tags", { tagIssue: "empty" })).toEqual({
       catalog: "giftForm",
@@ -285,7 +285,7 @@ describe("fieldErrorCopy", () => {
     expect(fieldErrorCopy("tags", { tagIssue: "tooLong" })).toEqual({
       catalog: "giftForm",
       key: "error.tagTooLong",
-      values: { max: 30 },
+      values: { max: 20 },
     });
     expect(fieldErrorCopy("tags", { tagServerField: "tags.0.catalogId" })).toEqual({
       catalog: "giftForm",

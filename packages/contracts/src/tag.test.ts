@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SUPPORTED_LOCALES } from "./i18n/locale";
 import {
+  TAG_LABEL_MAX,
   customTagApprovalSchema,
   customTagQueueItemSchema,
   customTagRejectionSchema,
@@ -125,6 +126,34 @@ describe("custom tag moderation schemas", () => {
     }
 
     expect(tagLabelsSchema.safeParse({ ...labels, en: "extra" }).success).toBe(false);
+  });
+
+  it("caps a new catalog caption at 20 characters, in code points", () => {
+    expect(TAG_LABEL_MAX).toBe(20);
+    const atLimit = Object.fromEntries(
+      SUPPORTED_LOCALES.map(function label(locale) {
+        return [locale, "😀".repeat(TAG_LABEL_MAX)];
+      }),
+    );
+    expect(tagLabelsSchema.safeParse(atLimit).success).toBe(true);
+
+    const overLimit = Object.fromEntries(
+      SUPPORTED_LOCALES.map(function label(locale) {
+        return [locale, "😀".repeat(TAG_LABEL_MAX + 1)];
+      }),
+    );
+    expect(tagLabelsSchema.safeParse(overLimit).success).toBe(false);
+  });
+
+  it("reads a legacy custom text longer than the new caption limit as is", () => {
+    // D-66: the column is still VARCHAR(30) and the queue shows a 30-character
+    // text written before the limit, so its read schemas must not apply 20.
+    const legacy = "а".repeat(30);
+    const line = { normalizedText: legacy, sampleText: legacy, usageCount: 1 };
+    expect(customTagQueueItemSchema.parse(line)).toEqual(line);
+    expect(customTagRejectionSchema.parse({ normalizedText: legacy })).toEqual({
+      normalizedText: legacy,
+    });
   });
 
   it("accepts approval into a new tag with a caption per language", () => {

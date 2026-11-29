@@ -6,6 +6,7 @@
 // description 2000 and a link 2048, and a link/image is an `http(s)` URL. They
 // come from `gift.ts` so a collection cannot drift from a wish.
 import { z } from "zod";
+import { CURRENCIES } from "./enums";
 import {
   GIFT_DESCRIPTION_MAX,
   GIFT_LINK_URL_MAX,
@@ -91,6 +92,38 @@ export const editorialItemSchema = z.strictObject({
 });
 
 export type EditorialItem = z.infer<typeof editorialItemSchema>;
+
+/**
+ * The page of one idea (Story 3.6, D-75, FR-62): the closed set a viewer sees on
+ * `/collections/:id/items/:itemId` and the one source a new wish is prefilled
+ * from (`/gifts/new?from=collection-item:<id>&collectionId=<id подборки>`).
+ *
+ * `collectionId` is the way back to the collection; the rest is the catalogue
+ * content itself. `priceAmount`, `priceCurrency` and `tags` are present although
+ * an editorial idea stores none of them yet: the prefill reads one shape for an
+ * idea and for a wish, so the empty values arrive as `null` and `[]` instead of
+ * a client-side branch that has to guess the source. Strict on purpose — the
+ * cover, the draft state and the other ideas of the collection never ride along.
+ */
+export const editorialItemDetailSchema = z.strictObject({
+  id: z.string(),
+  collectionId: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  linkUrl: z.string().nullable(),
+  imageUrl: z.string().nullable(),
+  /** Integer minor units (AD-25), like the wish price; `null` on an idea today. */
+  priceAmount: z.number().int().nullable(),
+  priceCurrency: z.enum(CURRENCIES).nullable(),
+  tags: z.array(
+    z.strictObject({
+      catalogId: z.string().nullable(),
+      label: z.string(),
+    }),
+  ),
+});
+
+export type EditorialItemDetail = z.infer<typeof editorialItemDetailSchema>;
 
 /**
  * One card of the app's «Подборки» screen (Story 10.1): the cover, the title

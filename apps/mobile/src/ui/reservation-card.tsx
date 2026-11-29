@@ -5,6 +5,7 @@ import {
 } from "@gift-list/contracts";
 import {
   Button,
+  HeartButton,
   joinCardName,
   Pressable,
   Switch,
@@ -15,7 +16,10 @@ import {
   YStack,
   type FocusTarget,
 } from "@gift-list/ui";
+import { router } from "expo-router";
+import { Platform } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
+import { pressLink } from "@/navigation/link-press";
 import { NavLink } from "@/ui/nav-link";
 import { canExtendReservation } from "@/ui/reservation-extend-dialog";
 import {
@@ -96,6 +100,7 @@ export function ReservationCard({
 }: ReservationCardProps) {
   const t = useTranslations("app.reservations");
   const tGift = useTranslations("app.gift");
+  const tCollections = useTranslations("app.collections");
   const tPhase = useTranslations("app.gift.detail.phase");
   const locale = useLocale();
   // «до DD.MM»: the short day of `DESIGN.md` → ReservationCard. The detail keeps
@@ -122,6 +127,12 @@ export function ReservationCard({
     owner,
     active ? tPhase("ACTIVE", { date: due }) : `${phase}, ${tPhase(card.phase)}`,
   ]);
+  // D-75: a reservation card is always someone else's wish. The heart is offered
+  // only while the wish is still reachable (`canOpenGift`): otherwise the source
+  // read would be a closed 404 and the form would open empty for no reason.
+  const heartHref = card.canOpenGift
+    ? `/gifts/new?from=gift:${encodeURIComponent(card.giftId)}`
+    : undefined;
 
   // CLE-129, T4.4: «у @ника» — ссылка на профиль владельца. Она стоит в `footer`,
   // соседом кнопки карточки: внутри ссылки карточки была бы ссылка в ссылке.
@@ -202,24 +213,50 @@ export function ReservationCard({
   );
 
   return (
-    <WishCard
-      testID={testID}
-      width={width}
-      title={card.titleSnapshot}
-      price={price}
-      status={
-        active ? null : (
-          <Text kind="caption" tone="muted">
-            {tPhase(card.phase)}
-          </Text>
-        )
-      }
-      reservation={phase}
-      onPress={open}
-      pressLabel={open ? pressLabel : undefined}
-      menu={menu}
-      footer={footer}
-    />
+    // The cell itself is the list item: the heart is its sibling next to the card
+    // link, never a control nested in another one (CLE-151, D-75).
+    <YStack
+      role="listitem"
+      position="relative"
+      width={width ?? "100%"}
+      testID={testID ? `${testID}-cell` : undefined}
+    >
+      <WishCard
+        testID={testID}
+        width="100%"
+        listItem={false}
+        title={card.titleSnapshot}
+        price={price}
+        status={
+          active ? null : (
+            <Text kind="caption" tone="muted">
+              {tPhase(card.phase)}
+            </Text>
+          )
+        }
+        reservation={phase}
+        onPress={open}
+        pressLabel={open ? pressLabel : undefined}
+        menu={menu}
+        footer={footer}
+      />
+      {heartHref ? (
+        <YStack position="absolute" top="$2" right="$2" zIndex="$base">
+          <HeartButton
+            label={tCollections("addToWishlist")}
+            href={heartHref}
+            onPress={
+              Platform.OS === "web"
+                ? pressLink(heartHref)
+                : function openHeart() {
+                    router.navigate(heartHref);
+                  }
+            }
+            testID={testID ? `${testID}-heart` : undefined}
+          />
+        </YStack>
+      ) : null}
+    </YStack>
   );
 }
 

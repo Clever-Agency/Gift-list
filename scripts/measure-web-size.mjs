@@ -160,7 +160,15 @@ export const BASE_GZIP_BYTES = 487_792;
 // 28. Замер — сборка ветки feature/cle-149-ui-kit-fixes на fcd5f2a. Потолок +4 КиБ:
 // +3 КиБ дали бы запас 1 004 байта, +4 КиБ — 2 028 байт. Пользователь разрешил
 // поднимать потолок по пакетам отдельными обоснованными коммитами.
-export const BUDGET_GROWTH_BYTES = 251_904;
+// 251 КиБ (257 024) — CLE-151 / UI-ревью 29.11, пакет П3 (идея подборки и сердечко):
+// новый маршрут /collections/[id]/items/[itemId] (отдельный чанк — файлов JS стало 29),
+// экран идеи с WishPhoto, сетка WishCard на странице подборки, сердечко на чужих
+// желаниях и в бронях, предзаполнение формы по from= (gift-form-source), клиент
+// GET идеи, схема editorialItemDetail в contracts и ключи i18n подняли прирост
+// с 251 109 до 254 541 (превышение 2 637 байт). Новых зависимостей нет: package.json
+// и package-lock.json не менялись. Замер — сборка ветки feature/cle-151-collection-item-heart
+// на 84fb178. Потолок +5 КиБ: +4 КиБ дали бы запас 1 459 байт, +5 КиБ — 2 483 байта.
+export const BUDGET_GROWTH_BYTES = 257_024;
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

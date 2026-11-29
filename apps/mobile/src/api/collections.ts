@@ -1,11 +1,11 @@
 import {
   editorialCollectionDetailSchema,
   editorialCollectionListSchema,
-  giftCardSchema,
+  editorialItemDetailSchema,
   isNotFound,
   type EditorialCollectionDetail,
   type EditorialCollectionSummary,
-  type GiftCard,
+  type EditorialItemDetail,
 } from "@gift-list/contracts";
 import { apiRequest, type ClientResult } from "@/api/client";
 
@@ -20,8 +20,9 @@ export type CollectionResult =
   | { ok: false; invalid: true }
   | Exclude<ClientResult<unknown>, { ok: true }>;
 
-export type AddCollectionItemResult =
-  | { ok: true; gift: GiftCard }
+export type CollectionItemResult =
+  | { ok: true; item: EditorialItemDetail }
+  | { ok: true; access: "not_found" }
   | { ok: false; invalid: true }
   | Exclude<ClientResult<unknown>, { ok: true }>;
 
@@ -61,23 +62,23 @@ export async function fetchCollection(id: string): Promise<CollectionResult> {
 }
 
 /**
- * Story 10.1 / ARCH-A17: «Добавить в мой вишлист». The server creates an
- * ordinary `OPEN` wish with the default `PUBLIC` visibility through the same
- * use-case as the composer, so the app sends no body — there is nothing for the
- * client to choose. The answer is the created wish card, re-checked here.
+ * Story 3.6 / D-75 (FR-62): one published idea of one published collection — the
+ * page `/collections/:id/items/:itemId` and the source the new-wish form is
+ * prefilled from. A draft, an idea of another collection and an unknown pair are
+ * the same `NOT_FOUND` (AD-12), so the screen shows its 404 and never explains.
  */
-export async function addCollectionItem(
+export async function fetchCollectionItem(
   collectionId: string,
   itemId: string,
-): Promise<AddCollectionItemResult> {
+): Promise<CollectionItemResult> {
   const result = await apiRequest<unknown>(
-    `/api/v1/collections/${encodeURIComponent(collectionId)}/items/${encodeURIComponent(itemId)}/add`,
-    { method: "POST" },
+    `/api/v1/collections/${encodeURIComponent(collectionId)}/items/${encodeURIComponent(itemId)}`,
   );
+  if (isNotFound(result)) return { ok: true, access: "not_found" };
   if (!result.ok) return result;
 
-  const parsed = giftCardSchema.safeParse(result.data);
+  const parsed = editorialItemDetailSchema.safeParse(result.data);
   if (!parsed.success) return { ok: false, invalid: true };
 
-  return { ok: true, gift: parsed.data };
+  return { ok: true, item: parsed.data };
 }

@@ -17,6 +17,7 @@ const store = vi.hoisted(() => ({ clearSessionToken: vi.fn() }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
+  navigate: vi.fn(),
   back: vi.fn(),
   canGoBack: vi.fn(),
   setParams: vi.fn(),
@@ -447,6 +448,36 @@ describe("профиль: карточка и желания", () => {
     expect(text()).not.toContain("Все");
     expect(text()).not.toContain("Друзья");
     expect(text()).not.toContain("Секрет");
+  });
+
+  it("чужие карточки несут сердечко в форму с источником (D-75)", async () => {
+    respond(giftsAnswer([gift()]));
+    await mount();
+
+    const heart = container.querySelector<HTMLAnchorElement>(
+      '[data-testid="gift-heart-g1"]',
+    );
+    expect(heart, "сердечко чужого желания").not.toBeNull();
+    expect(heart?.getAttribute("href")).toBe("/gifts/new?from=gift:g1");
+    expect(heart?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
+
+    const cardLink = container.querySelector('[role="listitem"] [role="link"]');
+    expect(cardLink?.contains(heart as Node)).toBe(false);
+
+    await act(async () => {
+      heart?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle(10);
+    expect(navigation.navigate).toHaveBeenCalledWith("/gifts/new?from=gift:g1");
+  });
+
+  it("на своём профиле сердечка на желаниях нет", async () => {
+    search.params = { nick: "anya" };
+    respond(giftsAnswer([gift()], { displayName: "Аня", nick: "anya" }));
+    await mount();
+
+    expect(text()).toContain("Наушники");
+    expect(container.querySelector('[data-testid="gift-heart-g1"]')).toBeNull();
   });
 
   it("не показывает скрытое желание, которого нет в ответе сервера", async () => {

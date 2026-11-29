@@ -16,7 +16,7 @@ import { GiftDetail } from "@/ui/gift-detail";
 vi.mock("expo-router", async () => {
   const React = await import("react");
   return {
-    router: { back: vi.fn(), push: vi.fn(), replace: vi.fn() },
+    router: { back: vi.fn(), push: vi.fn(), replace: vi.fn(), navigate: vi.fn() },
     // The real `Link asChild` hands its `href` to the child; the stub keeps the
     // target visible as `data-href` so a test can assert where a link leads.
     Link: ({ href, children }: { href?: unknown; children?: React.ReactNode }) =>
@@ -137,7 +137,8 @@ describe("GiftDetail: фото, теги и «назад»", () => {
     const heading = container.querySelector('[role="heading"][aria-level="1"]') as HTMLElement;
     expect(photo).not.toBeNull();
     // The plate is the first block of the page, the title comes after the tags.
-    expect(node("gift-detail")?.firstElementChild).toBe(photo);
+    const firstBlock = node("gift-detail")?.firstElementChild;
+    expect(firstBlock?.contains(photo)).toBe(true);
     const html = container.innerHTML;
     expect(html.indexOf("мечта")).toBeLessThan(html.indexOf("Наушники"));
     expect(html.indexOf("data-testid=\"gift-photo\"")).toBeLessThan(html.indexOf("мечта"));
@@ -167,6 +168,31 @@ describe("GiftDetail: фото, теги и «назад»", () => {
     await render(<GiftDetail gift={gift({ status: "RESERVED" })} viewer="owner" />);
     expect(node("gift-photo-reserved")).toBeNull();
     expect(text()).not.toContain("Забронирован");
+  });
+
+  /**
+   * D-75: the heart belongs to a foreign wish and opens the prefilled form; the
+   * owner never gets it, even if a caller hands a target by mistake.
+   */
+  it("у чужого желания сердечко ведёт в форму, у владельца его нет", async () => {
+    const href = "/gifts/new?from=gift:g1";
+
+    await render(<GiftDetail gift={gift()} viewer="guest" heartHref={href} />);
+    const heart = node("gift-heart");
+    expect(heart).not.toBeNull();
+    expect(heart?.getAttribute("href")).toBe(href);
+    expect(heart?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
+    // The heart is a sibling of the photo plate, not nested in the page link.
+    expect(heart?.closest('[data-href]')).toBeNull();
+
+    await render(<GiftDetail gift={gift()} viewer="owner" heartHref={href} />);
+    expect(node("gift-heart")).toBeNull();
+  });
+
+  it("без адреса источника сердечка нет", async () => {
+    await render(<GiftDetail gift={gift()} viewer="guest" />);
+
+    expect(node("gift-heart")).toBeNull();
   });
 
   it("у закрытого желания остаётся «Получен»", async () => {

@@ -207,6 +207,13 @@ function WishlistContent({ token, auth, params }: {
   const closedGifts = allGifts.filter(function onlyClosed(gift) {
     return gift.status === "CLOSED" && gift.archivedAt === null;
   });
+  // D-75: a heart never sits on the owner's own wishes. A signed-out owner is not
+  // known here; the link page treats every visitor as a guest and the heart then
+  // leads to login (the same path «Куплю сам» takes).
+  const viewerIsOwner =
+    auth.state.status === "ready" &&
+    state.status === "ready" &&
+    auth.state.user.nick.toLowerCase() === state.owner.nick.toLowerCase();
 
   function retry() {
     setToast(null);
@@ -299,6 +306,7 @@ function WishlistContent({ token, auth, params }: {
                                   gift={gift}
                                   width={cardWidth}
                                   listToken={token}
+                                  heart={!viewerIsOwner}
                                 />
                               );
                             })}
@@ -321,6 +329,7 @@ function WishlistContent({ token, auth, params }: {
                                   gift={gift}
                                   width={cardWidth}
                                   listToken={token}
+                                  heart={!viewerIsOwner}
                                 />
                               );
                             })}

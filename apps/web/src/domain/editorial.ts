@@ -9,6 +9,7 @@ import type {
   EditorialCollectionSummary,
   EditorialItem,
   EditorialItemAdmin,
+  EditorialItemDetail,
 } from "@gift-list/contracts";
 
 /** One stored idea, with the manual order key the app never receives. */
@@ -34,6 +35,16 @@ export type EditorialCollectionStored = {
 
 /** The collection columns without ideas; the list reads its count separately. */
 export type EditorialCollectionRow = Omit<EditorialCollectionStored, "items">;
+
+/**
+ * One stored idea together with the publication stamp of the collection it
+ * belongs to (Story 3.6): the idea page decides on the collection, because an
+ * idea has no publication state of its own.
+ */
+export type EditorialItemWithPublication = EditorialItemStored & {
+  readonly collectionId: string;
+  readonly publishedAt: Date | null;
+};
 
 /**
  * Story 10.1: a collection is visible to users only after an editor published
@@ -138,6 +149,29 @@ export function visibleCollectionDetail(
 ): EditorialCollectionDetail | null {
   if (!isCollectionPublished(collection.publishedAt, now)) return null;
   return toCollectionDetail(collection);
+}
+
+/**
+ * One idea of a collection as its own page (Story 3.6, D-75). An idea has no
+ * publication state: it is visible exactly while its collection is. A draft, a
+ * future stamp and a missing row are the same `null`, so the route answers one
+ * `NOT_FOUND` and the app cannot tell an unpublished idea from a missing one.
+ */
+export function visibleItemDetail(
+  item: EditorialItemWithPublication,
+  now: Date = new Date(),
+): EditorialItemDetail | null {
+  if (!isCollectionPublished(item.publishedAt, now)) return null;
+
+  return {
+    ...toEditorialItem(item),
+    collectionId: item.collectionId,
+    // An editorial idea stores no price and no tags yet. They stay in the answer
+    // (D-75) so the new-wish form reads one source shape for an idea and a wish.
+    priceAmount: null,
+    priceCurrency: null,
+    tags: [],
+  };
 }
 
 /** One row of the `/admin` table; `publishedAt` is an ISO instant or `null`. */

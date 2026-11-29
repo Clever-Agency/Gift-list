@@ -19,12 +19,16 @@ import { PublicGiftCard } from "./public-gift-card";
  * `ownerNick` is not a look of the card: it rides along to the wish page, so its
  * «Назад» leads to the owner's list the card belongs to (D-78). A public link list
  * sends `listToken` instead, and the page returns to `/wishlist/{token}`.
+ *
+ * `heart` (D-75) draws the round heart over the photo; it opens
+ * `/gifts/new?from=gift:{id}` and keeps `listToken` when the list has one. The
+ * caller hides it on the owner's own wishes.
  */
 const meta = {
   title: "App/PublicGiftCard",
   component: PublicGiftCard,
   tags: ["autodocs"],
-  args: { gift: publicGift(), width: 328, ownerNick: "anya" },
+  args: { gift: publicGift(), width: 328, ownerNick: "anya", heart: true },
 } satisfies Meta<typeof PublicGiftCard>;
 
 export default meta;
@@ -69,6 +73,19 @@ PublicList.displayName = "PublicList";
 /** An open wish: title, description, price and tags — no status word (D-77). */
 export const Open: Story = {
   render: function OpenStory(args) {
+    return (
+      <PublicList>
+        <PublicGiftCard {...args} />
+      </PublicList>
+    );
+  },
+};
+
+/** The owner's own list, or a card that must not be copied: no heart (D-75). */
+export const WithoutHeart: Story = {
+  tags: ["!dev"],
+  args: { heart: false },
+  render: function WithoutHeartStory(args) {
     return (
       <PublicList>
         <PublicGiftCard {...args} />

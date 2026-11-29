@@ -9,8 +9,10 @@ import {
   toAdminDetail,
   toCollectionDetail,
   visibleCollectionDetail,
+  visibleItemDetail,
   type EditorialCollectionStored,
   type EditorialItemStored,
+  type EditorialItemWithPublication,
 } from "./editorial";
 
 function idea(overrides: Partial<EditorialItemStored> = {}): EditorialItemStored {
@@ -113,5 +115,45 @@ describe("answers", () => {
   it("answers a draft with a null publication instant", () => {
     const detail = toAdminDetail(collection({ publishedAt: null }));
     expect(detail.publishedAt).toBeNull();
+  });
+});
+
+describe("idea page (Story 3.6, D-75)", () => {
+  function visible(
+    overrides: Partial<EditorialItemWithPublication> = {},
+  ): EditorialItemWithPublication {
+    return {
+      ...idea(),
+      collectionId: "c1",
+      publishedAt: new Date("2026-11-01T00:00:00.000Z"),
+      ...overrides,
+    };
+  }
+
+  it("answers the fields of an idea of a published collection", () => {
+    expect(visibleItemDetail(visible(), NOW)).toEqual({
+      id: "i1",
+      collectionId: "c1",
+      title: "Термос",
+      description: null,
+      linkUrl: null,
+      imageUrl: null,
+      priceAmount: null,
+      priceCurrency: null,
+      tags: [],
+    });
+  });
+
+  it("keeps the position and the publication stamp out of the answer", () => {
+    const detail = visibleItemDetail(visible({ position: 4 }), NOW);
+    expect(detail).not.toHaveProperty("position");
+    expect(detail).not.toHaveProperty("publishedAt");
+  });
+
+  it("masks a draft, a future publication and an unknown idea as null", () => {
+    expect(visibleItemDetail(visible({ publishedAt: null }), NOW)).toBeNull();
+    expect(
+      visibleItemDetail(visible({ publishedAt: new Date("2027-01-01T00:00:00.000Z") }), NOW),
+    ).toBeNull();
   });
 });

@@ -1,9 +1,19 @@
 import { formatPrice, type DetailViewer, type GiftCard } from "@gift-list/contracts";
-import { Button, Heading, TagChipList, Text, WishPhoto, YStack } from "@gift-list/ui";
+import {
+  Button,
+  Heading,
+  HeartButton,
+  TagChipList,
+  Text,
+  WishPhoto,
+  YStack,
+} from "@gift-list/ui";
 import { openURL } from "expo-linking";
+import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Platform } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
+import { pressLink } from "@/navigation/link-press";
 import { NavLink } from "@/ui/nav-link";
 import { StatusPill } from "@/ui/status-pill";
 
@@ -47,6 +57,12 @@ export type GiftDetailProps = {
    * `backHref`.
    */
   backOnPress?: (event?: unknown) => void;
+  /**
+   * D-75: a foreign wish carries a heart over the photo that opens the new-wish
+   * form prefilled from this wish. The owner never gets it — the `viewer` gate is
+   * the second AD-15 check of the page.
+   */
+  heartHref?: string;
 };
 
 /**
@@ -70,8 +86,10 @@ export function GiftDetail({
   backHref = "/",
   backLabel,
   backOnPress,
+  heartHref,
 }: GiftDetailProps) {
   const tGift = useTranslations("app.gift");
+  const tCollections = useTranslations("app.collections");
   const locale = useLocale();
   const link = gift.linkUrl;
   // D-49: the owner never sees a reservation, so a stale `RESERVED` reads as open.
@@ -79,15 +97,36 @@ export function GiftDetail({
   // D-77: the lock of `PhotoOverlay` speaks for a booked wish on the page, exactly as
   // on the card; the owner never gets it (the second AD-15 check of this page).
   const reserved = viewer === "guest" && status === "RESERVED";
+  // D-75: the heart belongs to a foreign wish only; the owner gate holds even if a
+  // caller hands a target by mistake (AD-15).
+  const heart = viewer === "guest" ? heartHref : undefined;
 
   return (
     <YStack gap="$4" flexGrow={1} testID="gift-detail">
-      <WishPhoto
-        title={gift.title}
-        reserved={reserved}
-        reservedLabel={reserved ? tGift("reservedOverlay") : undefined}
-        testID="gift-photo"
-      />
+      <YStack position="relative" width="100%">
+        <WishPhoto
+          title={gift.title}
+          reserved={reserved}
+          reservedLabel={reserved ? tGift("reservedOverlay") : undefined}
+          testID="gift-photo"
+        />
+        {heart ? (
+          <YStack position="absolute" top="$2" right="$2" zIndex="$base">
+            <HeartButton
+              label={tCollections("addToWishlist")}
+              href={heart}
+              onPress={
+                Platform.OS === "web"
+                  ? pressLink(heart)
+                  : function openHeart() {
+                      router.navigate(heart);
+                    }
+              }
+              testID="gift-heart"
+            />
+          </YStack>
+        ) : null}
+      </YStack>
       {gift.tags.length > 0 ? (
         <TagChipList
           labels={gift.tags.map(function tagLabel(tag) {

@@ -1,6 +1,7 @@
 import { formatPrice, type GiftCard as GiftCardData } from "@gift-list/contracts";
 import {
   Button,
+  HeartButton,
   joinCardName,
   TagChipList,
   Text,
@@ -9,7 +10,9 @@ import {
   YStack,
 } from "@gift-list/ui";
 import { Link, router } from "expo-router";
+import { Platform } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
+import { pressLink } from "@/navigation/link-press";
 import { NavLink } from "@/ui/nav-link";
 import { StatusPill } from "@/ui/status-pill";
 
@@ -29,6 +32,7 @@ export function PublicGiftCard({
   width,
   listToken,
   ownerNick,
+  heart = false,
 }: {
   gift: GiftCardData;
   /** Pixels on the phone, the grid cell on the web (`useCardGrid`). */
@@ -42,9 +46,16 @@ export function PublicGiftCard({
    * then returns to `/wishlist/{token}`.
    */
   ownerNick?: string;
+  /**
+   * D-75: a heart over the photo opens the new-wish form prefilled from this wish.
+   * The caller hides it on the owner's own list; a public link list keeps the
+   * viewer's `listToken`, so the prefill read goes through the same link access.
+   */
+  heart?: boolean;
 }) {
   const t = useTranslations("app.myWishlist");
   const tGift = useTranslations("app.gift");
+  const tCollections = useTranslations("app.collections");
   const tCommon = useTranslations("common");
   const locale = useLocale();
   const price =
@@ -112,6 +123,13 @@ export function PublicGiftCard({
     return tGift("tagsMoreLabel", { count: hiddenCount, tags: hiddenLabels.join(", ") });
   }
 
+  // D-75: the heart copies what the viewer already sees; the source read uses the
+  // same access the card itself has, so a public link list hands its token along.
+  const heartHref = heart
+    ? `/gifts/new?from=gift:${encodeURIComponent(gift.id)}` +
+      (listToken ? `&listToken=${encodeURIComponent(listToken)}` : "")
+    : undefined;
+
   const showReserve =
     gift.quantity === "SINGLE" && gift.status === "OPEN";
 
@@ -132,34 +150,57 @@ export function PublicGiftCard({
   return (
     <YStack gap="$2" width={width}>
       {/*
-        The router's `Link` hands `href` and `onPress` to the card; on the web that
-        is a real `<a href>`, so the wish opens in a new tab like any link
-        (CLE-129, T4.4), while the router keeps in-app navigation for a plain click.
+        The heart is a sibling of the card link, positioned by this wrapper: no
+        interactive element is nested in another, and Tab goes card → heart
+        (the same layout as the idea grid, CLE-151).
       */}
-      <Link href={{ pathname: "/gifts/[id]", params: detailParams(false) }} asChild>
-        <UiWishCard
-          title={gift.title}
-          description={gift.description}
-          closed={gift.status === "CLOSED"}
-          price={price}
-          status={gift.status === "CLOSED" ? <StatusPill status="CLOSED" /> : undefined}
-          reserved={reserved}
-          reservedLabel={reserved ? tGift("reservedOverlay") : undefined}
-          tags={
-            tagLabels.length > 0 ? (
-              <TagChipList
-                labels={tagLabels}
-                testID="gift-tags"
-                moreLabel={moreTagLabel}
-                moreAccessibilityLabel={moreTagAccessibilityLabel}
-              />
-            ) : undefined
-          }
-          reservation={reservation}
-          width={width}
-          pressLabel={pressLabel}
-        />
-      </Link>
+      <YStack position="relative" width="100%">
+        {/*
+          The router's `Link` hands `href` and `onPress` to the card; on the web that
+          is a real `<a href>`, so the wish opens in a new tab like any link
+          (CLE-129, T4.4), while the router keeps in-app navigation for a plain click.
+        */}
+        <Link href={{ pathname: "/gifts/[id]", params: detailParams(false) }} asChild>
+          <UiWishCard
+            title={gift.title}
+            description={gift.description}
+            closed={gift.status === "CLOSED"}
+            price={price}
+            status={gift.status === "CLOSED" ? <StatusPill status="CLOSED" /> : undefined}
+            reserved={reserved}
+            reservedLabel={reserved ? tGift("reservedOverlay") : undefined}
+            tags={
+              tagLabels.length > 0 ? (
+                <TagChipList
+                  labels={tagLabels}
+                  testID="gift-tags"
+                  moreLabel={moreTagLabel}
+                  moreAccessibilityLabel={moreTagAccessibilityLabel}
+                />
+              ) : undefined
+            }
+            reservation={reservation}
+            width={width}
+            pressLabel={pressLabel}
+          />
+        </Link>
+        {heartHref ? (
+          <YStack position="absolute" top="$2" right="$2" zIndex="$base">
+            <HeartButton
+              label={tCollections("addToWishlist")}
+              href={heartHref}
+              onPress={
+                Platform.OS === "web"
+                  ? pressLink(heartHref)
+                  : function openHeart() {
+                      router.navigate(heartHref);
+                    }
+              }
+              testID={`gift-heart-${gift.id}`}
+            />
+          </YStack>
+        ) : null}
+      </YStack>
       {showReserve ? (
         <Button
           label={tCommon("buyMyself")}

@@ -27,12 +27,18 @@ The one card grid of the app (D-84 п. 18). On the web it is a real CSS grid:
 
 The phone keeps the wrapping row of the previous layout: there the cards take the pixel width \`useCardGrid\` counts from the window.
 
-\`role="list"\` + a \`listitem\` per card keeps the reading order row by row; masonry and CSS \`order\` are not allowed.
+\`role="list"\` + a \`listitem\` per card keeps the reading order row by row; masonry and CSS \`order\` are not allowed. \`label\` gives the list its accessible name («Идеи подборки»).
         `.trim(),
       },
     },
   },
   argTypes: {
+    label: propDoc({
+      description:
+        "The accessible name of the list, e.g. «Идеи подборки». Without it a screen reader meets only the items.",
+      type: "string",
+      control: "text",
+    }),
     alignStart: propDoc({
       description:
         "Rows start at their own top edge instead of stretching every cell: a grid of cards of different heights. Off by default (cells stretch).",
@@ -40,7 +46,7 @@ The phone keeps the wrapping row of the previous layout: there the cards take th
       control: "boolean",
     }),
   },
-  args: { alignStart: true },
+  args: { alignStart: true, label: "Идеи подборки" },
 } satisfies Meta<typeof CardGridList>;
 
 export default meta;

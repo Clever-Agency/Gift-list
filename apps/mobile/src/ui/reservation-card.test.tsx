@@ -48,9 +48,12 @@ vi.mock("use-intl", async () => {
   };
 });
 
+const navigation = vi.hoisted(() => ({ navigate: vi.fn() }));
+
 vi.mock("expo-router", async () => {
   const React = await import("react");
   return {
+    router: navigation,
     // An honest `asChild`: the router's `Link` puts `href` and `onPress` onto its
     // only child and draws nothing of its own (`NavLink` draws the anchor).
     Link: function Link({
@@ -344,6 +347,53 @@ describe("ReservationCard", () => {
     expect(onOpenGift).not.toHaveBeenCalled();
     // Действия остаются: карточка самодостаточна после unfriend/Block (A-14).
     expect(byLabel("Купил")).not.toBeNull();
+  });
+
+  /**
+   * D-75: a reservation is always a foreign wish, so the card carries the heart.
+   * It opens the prefilled form and is a sibling of the card button; without
+   * `canOpenGift` the source is unreachable, so there is no heart either.
+   */
+  it("сердечко ведёт в форму с источником и не вложено в кнопку карточки", async () => {
+    await render(
+      <ReservationCard
+        testID="reservation-g1"
+        card={card()}
+        onOpenGift={noop}
+        onBoughtChange={noop}
+        onVisibilityChange={noop}
+      />,
+    );
+
+    const heart = container.querySelector<HTMLAnchorElement>(
+      '[data-testid="reservation-g1-heart"]',
+    );
+    expect(heart).not.toBeNull();
+    expect(heart?.getAttribute("href")).toBe("/gifts/new?from=gift:g1");
+    expect(heart?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
+
+    const button = container.querySelector<HTMLElement>(
+      '[role="button"]:not([aria-haspopup])',
+    );
+    expect(button?.contains(heart as Node)).toBe(false);
+
+    await click(heart);
+    expect(navigation.navigate).toHaveBeenCalledWith("/gifts/new?from=gift:g1");
+  });
+
+  it("без canOpenGift сердечка нет: источник недоступен", async () => {
+    await render(
+      <ReservationCard
+        testID="reservation-g1"
+        card={card({ canOpenGift: false })}
+        onBoughtChange={noop}
+        onVisibilityChange={noop}
+      />,
+    );
+
+    expect(
+      container.querySelector('[data-testid="reservation-g1-heart"]'),
+    ).toBeNull();
   });
 
   /**

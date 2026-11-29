@@ -784,6 +784,58 @@ describe("деталь желания: одно действие за раз", (
  * even if a broken payload carries a holder. «Изменить» asks the neutral question
  * (T4.4a) and then leads to the edit screen.
  */
+describe("деталь желания: сердечко чужого желания (D-75)", () => {
+  it("у гостя сердечко ведёт в форму с источником", async () => {
+    respond(gift());
+    await mount();
+
+    const heart = container.querySelector<HTMLAnchorElement>(
+      '[data-testid="gift-heart"]',
+    );
+    expect(heart, "сердечко чужого желания").not.toBeNull();
+    expect(heart?.getAttribute("href")).toBe("/gifts/new?from=gift:g1");
+    expect(heart?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
+
+    await act(async () => {
+      heart?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle();
+    expect(navigation.navigate).toHaveBeenCalledWith("/gifts/new?from=gift:g1");
+  });
+
+  it("из публичного списка по ссылке источник сохраняет токен", async () => {
+    search.params = { id: "g1", listToken: "tok_1" };
+    api.apiRequest.mockImplementation(function answer(path: string) {
+      if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts/g1") {
+        return Promise.resolve({ ok: false, code: "NOT_FOUND", message: "" });
+      }
+      if (path === "/api/v1/gifts/g1?listToken=tok_1") {
+        return Promise.resolve({ ok: true, data: gift() });
+      }
+      return Promise.resolve({ ok: false, code: "NOT_FOUND", message: "" });
+    });
+    await mount();
+
+    expect(
+      container.querySelector('[data-testid="gift-heart"]')?.getAttribute("href"),
+    ).toBe("/gifts/new?from=gift:g1&listToken=tok_1");
+  });
+
+  it("на своей странице сердечка нет", async () => {
+    api.apiRequest.mockImplementation(function answer(path: string) {
+      if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts/g1") {
+        return Promise.resolve({ ok: true, data: gift({ status: "OPEN" }) });
+      }
+      return Promise.resolve({ ok: false, code: "NOT_FOUND", message: "" });
+    });
+    await mount();
+
+    expect(container.querySelector('[data-testid="gift-heart"]')).toBeNull();
+  });
+});
+
 describe("страница владельца: своё желание", () => {
   function ownerCard(overrides: Partial<GiftCard> = {}): GiftCard {
     return gift({

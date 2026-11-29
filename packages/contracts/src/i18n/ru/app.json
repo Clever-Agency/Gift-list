@@ -118,11 +118,12 @@
     "emptyTitle": "Подборок пока нет",
     "emptyText": "Скоро здесь появятся идеи подарков.",
     "addToWishlist": "Добавить в мой вишлист",
-    "added": "Добавлено",
-    "addedToast": "Добавлено в вишлист",
     "viewCollections": "Посмотреть подборки",
     "itemCount": "{count, plural, one {# идея} few {# идеи} many {# идей} other {# идей}}",
     "ideasLabel": "Идеи подборки",
+    "itemPageTitle": "Идея подборки — {brand}",
+    "itemLoading": "Загружаем идею",
+    "itemBack": "Назад к подборке",
     "link": "Ссылка",
     "loading": "Загружаем подборки",
     "detailLoading": "Загружаем подборку",
@@ -708,7 +709,10 @@
     "loadErrorGeneric": "Не получилось загрузить. Попробуйте ещё раз.",
     "retry": "Повторить",
     "giftNotFound": "Желание не найдено.",
-    "backToList": "К моему вишлисту"
+    "backToList": "К моему вишлисту",
+    "sourceLoading": "Заполняем из источника…",
+    "sourceUnavailable": "Не удалось подтянуть данные — заполните вручную",
+    "sourceTagsTrimmed": "Из источника взяли не все теги: в желании — до {max} тегов, каждый свой тег — до {length} символов."
   },
   "smoke": {
     "wishes": "{count, plural, one {# желание} few {# желания} many {# желаний} other {# желаний}}"

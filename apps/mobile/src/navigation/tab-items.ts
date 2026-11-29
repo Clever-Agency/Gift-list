@@ -93,17 +93,16 @@ export function navHref(section: NavSection, nick?: string | null): string {
  * navigation does not draw them any more (D-69), but the navigator keeps each
  * route's own state and the Android rule `backBehavior: "firstRoute"`; the first
  * route stays `/`, so «назад» on the root of any tab first reaches «Главная» and
- * then collapses the app. The legacy `search`, `friends` and `profile` routes stay
- * as the navigator's screens because Story 6.9 turned their files into redirects
- * to `/community/search`, `/community/friends` and `/settings/personal`: the
- * address must still mount a screen, even one that immediately leaves.
+ * then collapses the app.
+ *
+ * Only the routes that still live in `(tabs)` are listed. The legacy `search`,
+ * `friends` and `profile` redirect screens of Story 6.9 (CLE-152) moved to the
+ * `(app)` stack next to `/friends/contacts`: an old address mounts a regular
+ * stack screen instead of being a tab of the hidden navigator.
  */
 export const TAB_TRIGGERS = [
   { type: "internal" as const, name: "wishlist", href: "/" },
-  { type: "internal" as const, name: "search", href: "/search" },
-  { type: "internal" as const, name: "friends", href: "/friends" },
   { type: "internal" as const, name: "reservations", href: "/reservations" },
-  { type: "internal" as const, name: "profile", href: "/profile" },
 ];
 
 /**

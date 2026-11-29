@@ -296,6 +296,13 @@ describe("notification privacy and availability", function privacyTests() {
     });
     await expect(projectNotification(row, defaults, "email", now)).resolves.toMatchObject({ href: "/u/owner" });
 
+    // The nick is a path segment: characters that need encoding are encoded the
+    // same way the app builds its own `/u/{ник}` link.
+    db.user.findUnique.mockResolvedValueOnce({ nick: "аня" });
+    await expect(projectNotification(row, defaults, "inApp", now)).resolves.toMatchObject({
+      href: "/u/%D0%B0%D0%BD%D1%8F",
+    });
+
     // A deleted account has no nick: the row stays readable but without a link.
     db.user.findUnique.mockResolvedValueOnce(null);
     await expect(projectNotification(row, defaults, "inApp", now)).resolves.toMatchObject({ href: null });
@@ -464,6 +471,13 @@ describe("Story 7.3: the friend birthday reminder", function birthdayReminder() 
       "«Плед», «Книга», «Наушники»",
     ]);
     expect(notificationText(item!.event, "ru")).not.toContain("2026");
+  });
+
+  it("encodes the nick of the profile link", async function encodedNick() {
+    db.user.findUnique.mockResolvedValueOnce({ name: "Аня", nick: "аня", profileVisibleToFriends: true });
+    const item = await projectNotification(birthdayRow(), defaults, "inApp", now);
+
+    expect(item?.href).toBe("/u/%D0%B0%D0%BD%D1%8F");
   });
 
   it("drops a holder, a status and a reservation phase from the payload", async function onlySummary() {

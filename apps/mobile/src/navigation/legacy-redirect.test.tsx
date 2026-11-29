@@ -4,9 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LEGACY_REDIRECTS, legacyRedirectParams, legacyRedirectTarget } from "./legacy-paths";
 import { LegacyRedirect } from "./legacy-redirect";
-import ProfileRedirect from "../../app/(app)/(tabs)/profile";
-import FriendsRedirect from "../../app/(app)/(tabs)/friends";
-import SearchRedirect from "../../app/(app)/(tabs)/search";
+import ProfileRedirect from "../../app/(app)/profile";
+import FriendsRedirect from "../../app/(app)/friends";
+import SearchRedirect from "../../app/(app)/search";
 import FindContactsRedirect from "../../app/(app)/friends/contacts";
 
 /**

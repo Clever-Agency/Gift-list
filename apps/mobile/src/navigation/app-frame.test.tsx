@@ -222,10 +222,10 @@ describe("стек (app) и экраны без входа", () => {
 
   it.each([
     "(tabs)/index",
-    "(tabs)/search",
-    "(tabs)/friends",
     "(tabs)/reservations",
-    "(tabs)/profile",
+    "search",
+    "friends",
+    "profile",
     "community/friends",
     "community/search",
     "community/contacts",

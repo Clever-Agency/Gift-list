@@ -13,8 +13,8 @@ import { TABS_NAVIGATOR_OPTIONS } from "@/navigation/tab-items";
  * returns to «Главная» (the first route, `/`) from the root of any tab; «Главная»
  * itself then collapses the app. `TAB_TRIGGERS` holds the routes the navigator
  * needs; the visible sections are `NAV_SECTIONS` in the same file. The legacy
- * `search`, `friends` and `profile` routes stay as screens: Story 6.9 turned
- * their files into redirects, and a browser or an old link must still mount one.
+ * `search`, `friends` and `profile` redirects of Story 6.9 live in the `(app)`
+ * stack, not here: an old address is a regular stack screen, not a hidden tab.
  */
 export default function TabsLayout() {
   const { NavigationContent } = useTabsWithTriggers(TABS_NAVIGATOR_OPTIONS);

@@ -35,9 +35,9 @@ type SpaRoute = {
 
 const SPA_ROUTES: SpaRoute[] = [
   { path: "/", leaf: "index", file: "./(app)/(tabs)/index.tsx" },
-  // Story 6.9 / CLE-152/П4.6: the old addresses stay in the tree as redirects.
-  { path: "/search", leaf: "search", file: "./(app)/(tabs)/search.tsx" },
-  { path: "/friends", leaf: "friends", file: "./(app)/(tabs)/friends.tsx" },
+  // Story 6.9 / CLE-152: the old addresses stay in the tree as stack redirects.
+  { path: "/search", leaf: "search", file: "./(app)/search.tsx" },
+  { path: "/friends", leaf: "friends", file: "./(app)/friends.tsx" },
   { path: "/friends/contacts", leaf: "friends/contacts", file: "./(app)/friends/contacts.tsx" },
   {
     path: "/community/friends",
@@ -55,7 +55,7 @@ const SPA_ROUTES: SpaRoute[] = [
     file: "./(app)/community/contacts.tsx",
   },
   { path: "/reservations", leaf: "reservations", file: "./(app)/(tabs)/reservations.tsx" },
-  { path: "/profile", leaf: "profile", file: "./(app)/(tabs)/profile.tsx" },
+  { path: "/profile", leaf: "profile", file: "./(app)/profile.tsx" },
   { path: "/settings", leaf: "settings", file: "./(app)/settings.tsx" },
   {
     path: "/settings/personal",

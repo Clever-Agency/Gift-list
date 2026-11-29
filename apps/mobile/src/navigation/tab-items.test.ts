@@ -87,14 +87,16 @@ describe("NAV_SECTIONS: пять разделов D-69", () => {
     expect(new Set(NAV_SECTIONS.map((item) => item.Icon)).size).toBe(NAV_SECTIONS.length);
   });
 
-  it("скрытый навигатор сохраняет маршруты-редиректы и первый /", () => {
+  it("скрытый навигатор держит только живые экраны (tabs), старые адреса — в стеке", () => {
     expect(TAB_TRIGGERS).toEqual([
       { type: "internal", name: "wishlist", href: "/" },
-      { type: "internal", name: "search", href: "/search" },
-      { type: "internal", name: "friends", href: "/friends" },
       { type: "internal", name: "reservations", href: "/reservations" },
-      { type: "internal", name: "profile", href: "/profile" },
     ]);
+    // Story 6.9 / CLE-152: redirect screens answer old addresses from `(app)`,
+    // so they must not come back as hidden tabs.
+    for (const legacy of ["/search", "/friends", "/profile"]) {
+      expect(TAB_TRIGGERS.map((item) => item.href)).not.toContain(legacy);
+    }
   });
 
   it("раздел узнаётся только по точному корню, вложенные экраны — не раздел", () => {

@@ -56,15 +56,14 @@
   },
   "nav": {
     "sections": "Разделы",
+    "home": "Главная",
     "wishlist": "Мой вишлист",
-    "wishlistTab": "Вишлист",
-    "search": "Поиск",
-    "friends": "Друзья",
-    "reservations": "Мои брони",
-    "reservationsTab": "Брони",
+    "community": "Сообщество",
+    "reservations": "Брони",
+    "settings": "Настройки",
     "profile": "Профиль",
     "myProfile": "Мой профиль",
-    "friendsBadge": "Друзья, {count, plural, one {# запрос} few {# запроса} many {# запросов} other {# запроса}}"
+    "communityBadge": "Сообщество, {count, plural, one {# запрос} few {# запроса} many {# запросов} other {# запроса}}"
   },
   "appVersion": {
     "soft": {

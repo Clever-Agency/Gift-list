@@ -30,14 +30,14 @@ export function AppFrame({ children }: AppFrameProps) {
   // wishlist never sees a flash of the navigation; `error` keeps it, because a
   // failed session read is not a sign-out.
   const signedIn = auth.state.status === "ready" || auth.state.status === "error";
-  const friendsCount = invites?.count ?? null;
+  const requestsCount = invites?.count ?? null;
 
   return (
     <AppShell
       testID="app-shell"
       skipLabel={common("skipToContent")}
-      sidebar={signedIn ? <SidebarNav friendsCount={friendsCount} /> : undefined}
-      tabBar={signedIn ? <AppTabBar friendsCount={friendsCount} /> : undefined}
+      sidebar={signedIn ? <SidebarNav requestsCount={requestsCount} /> : undefined}
+      tabBar={signedIn ? <AppTabBar requestsCount={requestsCount} /> : undefined}
     >
       {children}
     </AppShell>

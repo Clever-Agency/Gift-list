@@ -16,15 +16,17 @@ import { useThemeColor } from "./theme-color";
 export type NavItemVariant = "tab" | "side";
 
 export type NavItemProps = {
-  /** The visible label. A tab uses the short form («Брони»), a sidebar item the full one. */
+  /**
+   * The section name. A tab has no visible caption any more (D-69): the name is
+   * its `aria-label`; a side item draws it as the label.
+   */
   label: string;
   /**
-   * The full accessible name when the visible label is shortened, e.g. «Мои
-   * брони» for the «Брони» tab or «Друзья, 2 запроса» with the badge. Without it
-   * the name is the label, plus the badge count when there is one.
+   * The full accessible name, e.g. «Сообщество, 2 запроса» with the badge. Without
+   * it the name is the label, plus the badge count when there is one.
    */
   secondary?: string;
-  /** The section glyph, handed in by the screen (`Heart`, `Search`, …). */
+  /** The section glyph, handed in by the screen (`Home`, `Heart`, …). */
   icon: ReactNode;
   /** The count in the badge; 0 and undefined draw no badge. */
   badge?: number;
@@ -50,10 +52,13 @@ function tintIcon(icon: ReactNode, color: string): ReactNode {
 
 /**
  * `DESIGN.md` → Навигация приложения, `components.tab-bar` and
- * `components.nav-item`: one item of the bottom tabs or of the side menu. The
- * selected section is marked by a 3 px `primary` bar, weight 600 and the
- * `primary` colour — never by colour alone — and it also carries `aria-current`
- * (web) / `selected` (phone).
+ * `components.nav-item`: one item of the bottom tabs or of the side menu.
+ * - A tab is **icon only** (D-69): the glyph and, when there is one, the count;
+ *   the name stays with the screen reader through `aria-label`, and the current
+ *   section is a `muted` fill with the `primary` glyph — no 3 px strip.
+ * - A side item is the glyph, the full label and the badge; the current one keeps
+ *   the same `muted` fill, weight 600 and the `primary` glyph, and no left strip.
+ * Both carry `aria-current` (web) / `selected` (phone), never colour alone.
  *
  * The browser half of the platform pair: the root is a real `<a href>`, so
  * «открыть в новой вкладке» and the context menu work without the router. The
@@ -89,25 +94,25 @@ export const NavItem = forwardRef<ComponentRef<typeof View>, NavItemProps>(funct
       ref={ref}
       render="a"
       {...anchor}
-      aria-label={accessibleName === label ? undefined : accessibleName}
+      // A tab has no visible caption: without the name the anchor would only be
+      // announced by its aria-hidden glyph.
+      aria-label={tab ? accessibleName : accessibleName === label ? undefined : accessibleName}
       onPress={onPress}
       testID={testID}
       display="flex"
-      flexDirection={tab ? "column" : "row"}
+      flexDirection="row"
       alignItems="center"
-      justifyContent={tab ? "center" : undefined}
+      justifyContent="center"
       gap={tab ? "$1" : "$3"}
       minHeight={tab ? "$tab-bar" : "$touch-target"}
       flex={tab ? 1 : undefined}
       paddingHorizontal={tab ? "$1" : 12}
       paddingVertical={tab ? undefined : 10}
       borderRadius={tab ? undefined : "$md"}
-      borderTopWidth={tab ? 3 : undefined}
-      borderLeftWidth={tab ? undefined : 3}
-      borderColor={active ? "$primary" : "transparent"}
-      // The hover fill is `$muted`, not the page `$background`: on the page the
-      // latter is invisible (CLE-129). The active section keeps its own fill.
-      backgroundColor={!tab && active ? "$muted" : "transparent hover:$muted"}
+      // The current section is a `muted` fill in both navigations (D-69, D-84);
+      // the 3 px strips of the old tabs and side items are gone. `$muted`, not
+      // the page `$background`, is visible on the page (CLE-129).
+      backgroundColor={active ? "$muted" : "transparent hover:$muted"}
       cursor="pointer"
       textDecorationLine="none"
       // The root is a real `<a>`: without it the browser paints the link
@@ -119,21 +124,10 @@ export const NavItem = forwardRef<ComponentRef<typeof View>, NavItemProps>(funct
       {...focusRing}
     >
       {tab ? (
-        <>
-          <XStack alignItems="center" gap="$1">
-            {tinted}
-            {badgeNode}
-          </XStack>
-          <Text
-            kind="caption"
-            tone={active ? "primary" : "muted"}
-            fontWeight={active ? "600" : undefined}
-            numberOfLines={1}
-            maxWidth="100%"
-          >
-            {label}
-          </Text>
-        </>
+        <XStack alignItems="center" justifyContent="center" gap="$1">
+          {tinted}
+          {badgeNode}
+        </XStack>
       ) : (
         <>
           {tinted}

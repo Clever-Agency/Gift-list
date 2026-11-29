@@ -36,6 +36,11 @@ const SPA_ROUTES: SpaRoute[] = [
   { path: "/search", leaf: "search", file: "./(app)/(tabs)/search.tsx" },
   { path: "/friends", leaf: "friends", file: "./(app)/(tabs)/friends.tsx" },
   { path: "/friends/contacts", leaf: "friends/contacts", file: "./(app)/friends/contacts.tsx" },
+  {
+    path: "/community/friends",
+    leaf: "community/friends",
+    file: "./(app)/community/friends.tsx",
+  },
   { path: "/reservations", leaf: "reservations", file: "./(app)/(tabs)/reservations.tsx" },
   { path: "/profile", leaf: "profile", file: "./(app)/(tabs)/profile.tsx" },
   { path: "/settings", leaf: "settings", file: "./(app)/settings.tsx" },

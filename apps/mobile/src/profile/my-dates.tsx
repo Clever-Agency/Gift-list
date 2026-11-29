@@ -29,9 +29,12 @@ type ToastNote = (message: string, tone: "info" | "error") => void;
 export function MyDatesSection({
   onToast,
   onExpired,
+  heading = true,
 }: {
   onToast: ToastNote;
   onExpired: () => Promise<void>;
+  /** The section title; off on `/settings/dates`, where the `h1` already names it. */
+  heading?: boolean;
 }) {
   const t = useTranslations("app");
   const d = useTranslations("app.profile.dates");
@@ -180,6 +183,7 @@ export function MyDatesSection({
       onRetry={retry}
       onSave={saveDate}
       onDelete={removeDate}
+      heading={heading}
     />
   );
 }

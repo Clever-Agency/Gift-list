@@ -38,6 +38,7 @@ export { Heading, LinkText, Text, type HeadingProps, type TextProps } from "./te
 export { ScrollView, type ScrollViewProps } from "./scroll";
 export { focusRing } from "./focus-ring";
 export { ringInset, ringInsetStyle } from "./ring-inset";
+export { linkReset } from "./link-reset";
 export { Pressable, type PressableProps } from "./pressable";
 export { Switch, type SwitchProps } from "./switch";
 export { Button, type ButtonProps, type ButtonVariant } from "./button";
@@ -54,6 +55,7 @@ export {
   CalendarCheck,
   Check,
   CheckCircle,
+  ChevronRight,
   CircleAlert,
   Close,
   Eye,

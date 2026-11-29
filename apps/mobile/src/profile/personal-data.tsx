@@ -1,0 +1,778 @@
+import {
+  ABOUT_MAX,
+  COUNTRY_CODES,
+  DISPLAY_NAME_MAX,
+  NICK_MAX,
+  isValidBirthDate,
+  nickIssue,
+  type Gender,
+  type Me,
+  type ProfileFields,
+  type ProfileUpdateBody,
+} from "@gift-list/contracts";
+import {
+  Avatar,
+  Button,
+  Choice,
+  ChoiceList,
+  focusField,
+  Heading,
+  Switch,
+  Text,
+  XStack,
+  YStack,
+} from "@gift-list/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { TextInputInstance } from "react-native";
+import { useLocale, useTranslations } from "use-intl";
+import { getMyProfile, updateMyProfile, updateName, updateNick } from "@/api/me";
+import { EmailChangeSection } from "@/profile/email-change";
+import { useAuth } from "@/session/auth-context";
+import { formIssue, mutationErrorMessage, nickErrorText, nickFieldText } from "@/session/form-issue";
+import { MONTH_DAYS, dayOptions, monthOptions } from "@/ui/date-options";
+import { OptionField, type PickerOption } from "@/ui/option-field";
+import { TextField } from "@/ui/text-field";
+
+/** One toast at a time; a saved notice is neutral, a failed save is destructive. */
+type ToastNote = (message: string, tone: "info" | "error") => void;
+
+/** The second read of the personal data: the profile fields on top of the session. */
+export type ProfileFieldsStatus = "loading" | "ready" | "error";
+
+/**
+ * The read of «О себе» for the owner (CLE-129, T8.3, D-58, AD-29): the session
+ * answer carries no profile fields, so the screen asks `GET /api/v1/me/profile`.
+ * The read lives in the hook, not in a screen, because «Личные данные»
+ * `/settings/personal` and the old `/profile` show the same block.
+ *
+ * A dead session runs the caller's expiry path; a network or parse failure only
+ * says «not loaded» and offers a retry. `accept` hands the saved answer back, so
+ * the form keeps what the server normalized.
+ */
+export function useMyProfileFields(onExpired: () => Promise<void>) {
+  const auth = useAuth();
+  const [fields, setFields] = useState<ProfileFields | null>(null);
+  const [status, setStatus] = useState<ProfileFieldsStatus>("loading");
+  const [attempt, setAttempt] = useState(0);
+  // The latest expiry path of the read: the read itself must not restart when the
+  // session object changes (a saved name rewrites it).
+  const expiry = useRef(onExpired);
+
+  useEffect(function keepProfileExpiry() {
+    expiry.current = onExpired;
+  });
+
+  useEffect(
+    function loadProfileFields() {
+      if (auth.state.status !== "ready") return;
+      let cancelled = false;
+      void getMyProfile().then(function applyProfileRead(result) {
+        if (cancelled) return;
+        if (result.ok) {
+          setFields(result.data);
+          setStatus("ready");
+          return;
+        }
+        setStatus("error");
+        if (
+          !("invalid" in result) &&
+          !("network" in result) &&
+          result.code === "UNAUTHENTICATED"
+        ) {
+          void expiry.current();
+        }
+      });
+      return function stopProfileRead() {
+        cancelled = true;
+      };
+    },
+    [auth.state.status, attempt],
+  );
+
+  function retry() {
+    setStatus("loading");
+    setAttempt((value) => value + 1);
+  }
+
+  function accept(next: ProfileFields) {
+    setFields(next);
+  }
+
+  return { status, fields, retry, accept };
+}
+
+/**
+ * The identity half of «Личные данные»: the avatar and the read-only entrance,
+ * then the name and the nick, each with its own save. The two forms stay separate
+ * on purpose: a failed nick (taken, invalid) must not undo a name that the server
+ * has already stored, and the screen keeps the one action it can retry.
+ *
+ * The name uses the registration rule (written as given, 1–50 code points, the
+ * cap from `DISPLAY_NAME_MAX`). The nick keeps the 3–24 `[a-z0-9_]` rule of
+ * AD-13 with its inline reasons, preview and focus behaviour. The email is the
+ * third form (T9.2): read-only until «Изменить», and the letter only promises the
+ * link — the account keeps the old address until that link is opened.
+ */
+export function PersonalDetails({
+  user,
+  onToast,
+  onExpired,
+}: {
+  user: Me;
+  onToast: ToastNote;
+  onExpired: () => Promise<void>;
+}) {
+  const t = useTranslations("app");
+  const profile = useTranslations("app.profile");
+  const common = useTranslations("common");
+  const auth = useAuth();
+  const nameInput = useRef<TextInputInstance | null>(null);
+  const nickInput = useRef<TextInputInstance | null>(null);
+
+  // Name (CLE-129): the trimmed value is what the server stores.
+  const [name, setName] = useState(user.name);
+  const [nameSettled, setNameSettled] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [nameUnchanged, setNameUnchanged] = useState(false);
+  const [namePending, setNamePending] = useState(false);
+  const nameInFlight = useRef(false);
+
+  // Nick (Story 3.1, moved here from «Настройки» in CLE-129).
+  const [nick, setNick] = useState(user.nick);
+  const [nickSettled, setNickSettled] = useState(false);
+  const [nickError, setNickError] = useState<string | null>(null);
+  const [nickUnchanged, setNickUnchanged] = useState(false);
+  const [nickPending, setNickPending] = useState(false);
+  const nickInFlight = useRef(false);
+
+  const trimmedName = name.trim();
+  const liveNick = nickIssue(nick);
+  const nickValid = liveNick === null;
+
+  const nameIssue = trimmedName.length === 0
+    ? profile("nameRequired")
+    : Array.from(trimmedName).length > DISPLAY_NAME_MAX
+      ? profile("nameTooLong", { max: DISPLAY_NAME_MAX })
+      : undefined;
+  const nameHint = nameUnchanged ? profile("nameUnchanged") : undefined;
+  const nameMessage = nameError ?? (nameSettled ? nameIssue : undefined);
+
+  const nickHint = nickUnchanged
+    ? profile("nickUnchanged")
+    : nickValid
+      ? t("form.nickPreview", { nick: nick.toLowerCase() })
+      : undefined;
+  const nickMessage = nickError ?? nickFieldText(liveNick, nickSettled, t);
+
+  function focusName() {
+    focusField(nameInput.current);
+  }
+
+  function changeName(value: string) {
+    setName(value);
+    setNameError(null);
+    setNameUnchanged(false);
+  }
+
+  function settleName() {
+    setNameSettled(true);
+  }
+
+  function saveName() {
+    if (nameInFlight.current) return;
+    if (nameIssue !== undefined) {
+      // The reason sits under the field, like the nick one; length waits for this press.
+      setNameSettled(true);
+      setNameError(null);
+      setNameUnchanged(false);
+      focusName();
+      return;
+    }
+    if (trimmedName === user.name.trim()) {
+      setNameError(null);
+      setNameUnchanged(true);
+      focusName();
+      return;
+    }
+    void submitName();
+  }
+
+  async function submitName() {
+    if (nameInFlight.current) return;
+    nameInFlight.current = true;
+    setNamePending(true);
+    setNameError(null);
+    setNameUnchanged(false);
+
+    const result = await updateName(trimmedName);
+
+    nameInFlight.current = false;
+    setNamePending(false);
+
+    if (result.ok) {
+      setName(result.data.name);
+      auth.updateUser(result.data);
+      onToast(profile("nameSaved"), "info");
+      return;
+    }
+    if ("network" in result) {
+      onToast(t("form.network"), "error");
+      return;
+    }
+    if ("invalid" in result) {
+      onToast(common("errors.generic"), "error");
+      return;
+    }
+    if (result.code === "UNAUTHENTICATED") {
+      await onExpired();
+      return;
+    }
+    const issue = formIssue(result, t, common, "register");
+    if (issue.field === "name") {
+      setNameSettled(true);
+      setNameError(issue.text);
+      focusName();
+      return;
+    }
+    if (issue.field) {
+      setNameError(issue.text);
+      focusName();
+      return;
+    }
+    onToast(issue.text, "error");
+  }
+
+  function focusNick() {
+    // UI5: the invalid nick is focused and scrolled to the middle of the screen.
+    focusField(nickInput.current);
+  }
+
+  function changeNick(value: string) {
+    setNick(value);
+    setNickError(null);
+    setNickUnchanged(false);
+  }
+
+  function settleNick() {
+    setNickSettled(true);
+  }
+
+  function saveNick() {
+    if (nickInFlight.current) return;
+    if (!nickValid) {
+      // The reason sits under the field, like on register; length waits for this press.
+      setNickSettled(true);
+      setNickError(null);
+      setNickUnchanged(false);
+      focusNick();
+      return;
+    }
+    if (nick.trim().toLowerCase() === user.nick.trim().toLowerCase()) {
+      setNickError(null);
+      setNickUnchanged(true);
+      focusNick();
+      return;
+    }
+    void submitNick();
+  }
+
+  async function submitNick() {
+    if (nickInFlight.current) return;
+    nickInFlight.current = true;
+    setNickPending(true);
+    setNickError(null);
+    setNickUnchanged(false);
+
+    const result = await updateNick(nick);
+
+    nickInFlight.current = false;
+    setNickPending(false);
+
+    if (result.ok) {
+      // The saved nick is what the server normalized it to, not what was typed.
+      setNick(result.data.nick);
+      auth.updateUser(result.data);
+      onToast(profile("nickSaved"), "info");
+      return;
+    }
+    if ("network" in result) {
+      onToast(t("form.network"), "error");
+      return;
+    }
+    if ("invalid" in result) {
+      onToast(common("errors.generic"), "error");
+      return;
+    }
+    if (result.code === "UNAUTHENTICATED") {
+      await onExpired();
+      return;
+    }
+    const issue = formIssue(result, t, common, "register");
+    if (issue.reason === "NICK_TAKEN") {
+      setNickError(issue.text);
+      focusNick();
+      return;
+    }
+    if (issue.field === "nick") {
+      // A server-side nick validation names the reason of the value, not the rules.
+      setNickSettled(true);
+      setNickError(nickErrorText(nick, t, common("errors.code.VALIDATION")));
+      focusNick();
+      return;
+    }
+    if (issue.field) {
+      setNickError(issue.text);
+      focusNick();
+      return;
+    }
+    onToast(issue.text, "error");
+  }
+
+  return (
+    <YStack gap="$section-gap">
+      {/* The name is written right below the avatar, so the circle is decorative
+          for the screen reader and the person is named once. */}
+      <YStack alignItems="center" gap="$2">
+        <Avatar name={user.name} size="lg" decorative testID="profile-avatar" />
+        <Text kind="heading" textAlign="center" testID="profile-name">
+          {user.name}
+        </Text>
+        <Text kind="caption" tone="muted">
+          {t("form.nickPreview", { nick: user.nick })}
+        </Text>
+        <EmailChangeSection email={user.email} onToast={onToast} onExpired={onExpired} />
+      </YStack>
+      <YStack gap="$grid-gap">
+        <TextField
+          label={t("form.name")}
+          value={name}
+          onChangeText={changeName}
+          required
+          error={nameMessage}
+          hint={nameHint}
+          inputRef={nameInput}
+          input={{
+            autoComplete: "name",
+            textContentType: "name",
+            editable: !namePending,
+            maxLength: DISPLAY_NAME_MAX,
+            onBlur: settleName,
+            onSubmitEditing: saveName,
+          }}
+        />
+        <Button
+          label={profile("save")}
+          ariaLabel={profile("saveName")}
+          onPress={saveName}
+          busy={namePending}
+        />
+      </YStack>
+      <YStack gap="$grid-gap">
+        <TextField
+          label={t("form.nick")}
+          value={nick}
+          onChangeText={changeNick}
+          required
+          error={nickMessage}
+          hint={nickHint}
+          inputRef={nickInput}
+          input={{
+            autoCapitalize: "none",
+            autoComplete: "nickname",
+            autoCorrect: false,
+            editable: !nickPending,
+            maxLength: NICK_MAX,
+            textContentType: "nickname",
+            onBlur: settleNick,
+            onSubmitEditing: saveNick,
+          }}
+        />
+        <Button
+          label={profile("save")}
+          ariaLabel={profile("saveNick")}
+          onPress={saveNick}
+          busy={nickPending}
+        />
+      </YStack>
+    </YStack>
+  );
+}
+
+PersonalDetails.displayName = "PersonalDetails";
+
+/**
+ * Country names come from the built-in `Intl.DisplayNames` (D-64.3), sorted by
+ * the name a person actually reads; the stored value stays the ISO code.
+ */
+function countryOptions(locale: string): PickerOption[] {
+  let names: Intl.DisplayNames | null = null;
+  try {
+    names = new Intl.DisplayNames([locale], { type: "region" });
+  } catch {
+    names = null;
+  }
+  const collator = new Intl.Collator(locale);
+  return COUNTRY_CODES.map(function makeCountry(code) {
+    return { value: code, label: names?.of(code) ?? code };
+  }).sort(function compareNames(left, right) {
+    return collator.compare(left.label, right.label);
+  });
+}
+
+type AboutErrors = {
+  birthday?: string;
+  gender?: string;
+  country?: string;
+  about?: string;
+};
+
+/** The loading and failure frames of «О себе»; the form itself loads its own values. */
+export function AboutSection({
+  status,
+  fields,
+  onRetry,
+  onSaved,
+  onToast,
+  onExpired,
+}: {
+  status: ProfileFieldsStatus;
+  fields: ProfileFields | null;
+  onRetry: () => void;
+  onSaved: (fields: ProfileFields) => void;
+  onToast: ToastNote;
+  onExpired: () => Promise<void>;
+}) {
+  const profile = useTranslations("app.profile");
+
+  return (
+    <YStack gap="$grid-gap">
+      <Heading level={2}>{profile("aboutYou")}</Heading>
+      {status === "loading" ? (
+        <Text kind="caption" tone="muted">
+          {profile("fieldsLoading")}
+        </Text>
+      ) : null}
+      {status === "error" ? (
+        <YStack gap="$grid-gap">
+          <Text kind="caption" tone="destructive" role="alert">
+            {profile("fieldsLoadError")}
+          </Text>
+          <Button variant="outline" label={profile("retry")} onPress={onRetry} />
+        </YStack>
+      ) : null}
+      {status === "ready" && fields ? (
+        <AboutFields
+          fields={fields}
+          onSaved={onSaved}
+          onToast={onToast}
+          onExpired={onExpired}
+        />
+      ) : null}
+    </YStack>
+  );
+}
+
+AboutSection.displayName = "AboutSection";
+
+/**
+ * «О себе» (CLE-129/T8.3, D-58, AD-29): the birthday pair without a year, the
+ * gender, the country, «Обо мне» and the one switch that shows all of it to
+ * accepted friends. The block has its own save (the name and the nick keep
+ * theirs): one failed field must not undo another saved value. The birthday
+ * always travels as a pair, because the server stores a day only together with
+ * its month.
+ */
+function AboutFields({
+  fields,
+  onSaved,
+  onToast,
+  onExpired,
+}: {
+  fields: ProfileFields;
+  onSaved: (fields: ProfileFields) => void;
+  onToast: ToastNote;
+  onExpired: () => Promise<void>;
+}) {
+  const t = useTranslations("app");
+  const profile = useTranslations("app.profile");
+  const common = useTranslations("common");
+  const locale = useLocale();
+  const aboutInput = useRef<TextInputInstance | null>(null);
+  const savingRef = useRef(false);
+
+  const [day, setDay] = useState<number | null>(fields.birthDay);
+  const [month, setMonth] = useState<number | null>(fields.birthMonth);
+  const [gender, setGender] = useState<Gender | null>(fields.gender);
+  const [country, setCountry] = useState<string | null>(fields.country);
+  const [about, setAbout] = useState(fields.about ?? "");
+  const [visible, setVisible] = useState(fields.profileVisibleToFriends);
+  const [errors, setErrors] = useState<AboutErrors>({});
+  const [saving, setSaving] = useState(false);
+
+  const months = useMemo(function readMonths() {
+    return monthOptions(locale);
+  }, [locale]);
+  const days = useMemo(
+    function readDays() {
+      return dayOptions(month);
+    },
+    [month],
+  );
+  const countries = useMemo(
+    function readCountries() {
+      return countryOptions(locale);
+    },
+    [locale],
+  );
+
+  const aboutCount = Array.from(about).length;
+
+  function clearError(field: keyof AboutErrors) {
+    setErrors((current) => ({ ...current, [field]: undefined }));
+  }
+
+  function applyProfile(next: ProfileFields) {
+    setDay(next.birthDay);
+    setMonth(next.birthMonth);
+    setGender(next.gender);
+    setCountry(next.country);
+    setAbout(next.about ?? "");
+    setVisible(next.profileVisibleToFriends);
+    setErrors({});
+  }
+
+  function focusAbout() {
+    focusField(aboutInput.current);
+  }
+
+  /** One choice clears the pair: a day without a month is never stored (AD-29). */
+  function changeDay(next: string | null) {
+    clearError("birthday");
+    const value = next === null ? null : Number(next);
+    setDay(value);
+    if (value === null) setMonth(null);
+  }
+
+  /** A smaller month drops a day that no longer exists; the person picks it again. */
+  function changeMonth(next: string | null) {
+    clearError("birthday");
+    const value = next === null ? null : Number(next);
+    setMonth(value);
+    if (value === null) {
+      setDay(null);
+      return;
+    }
+    if (day !== null && day > (MONTH_DAYS[value - 1] ?? 31)) setDay(null);
+  }
+
+  function changeGender(next: Gender | null) {
+    clearError("gender");
+    setGender(next);
+  }
+
+  function changeCountry(next: string | null) {
+    clearError("country");
+    setCountry(next);
+  }
+
+  function changeAbout(next: string) {
+    clearError("about");
+    setAbout(next);
+  }
+
+  function changeVisible(next: boolean) {
+    setVisible(next);
+  }
+
+  function saveFields() {
+    if (savingRef.current) return;
+
+    const next: AboutErrors = {};
+    if ((day === null) !== (month === null)) {
+      next.birthday = profile("birthdayPair");
+    } else if (day !== null && month !== null && !isValidBirthDate(day, month)) {
+      next.birthday = profile("birthdayInvalid");
+    }
+    if (aboutCount > ABOUT_MAX) {
+      next.about = profile("aboutTooLong", { max: ABOUT_MAX });
+    }
+    setErrors(next);
+    if (next.birthday !== undefined) return;
+    if (next.about !== undefined) {
+      focusAbout();
+      return;
+    }
+    void submitFields();
+  }
+
+  async function submitFields() {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+
+    const body: ProfileUpdateBody = {
+      birthDay: day,
+      birthMonth: month,
+      gender,
+      country,
+      about: about.trim() === "" ? null : about.trim(),
+      profileVisibleToFriends: visible,
+    };
+    const result = await updateMyProfile(body);
+
+    savingRef.current = false;
+    setSaving(false);
+
+    if (result.ok) {
+      applyProfile(result.data);
+      onSaved(result.data);
+      onToast(profile("fieldsSaved"), "info");
+      return;
+    }
+    if ("network" in result) {
+      onToast(t("form.network"), "error");
+      return;
+    }
+    if ("invalid" in result) {
+      onToast(common("errors.generic"), "error");
+      return;
+    }
+    if (result.code === "UNAUTHENTICATED") {
+      await onExpired();
+      return;
+    }
+    if (result.field === "birthDay" || result.field === "birthMonth") {
+      setErrors({ birthday: profile("birthdayInvalid") });
+      return;
+    }
+    if (result.field === "gender") {
+      setErrors({ gender: profile("genderInvalid") });
+      return;
+    }
+    if (result.field === "country") {
+      setErrors({ country: profile("countryInvalid") });
+      return;
+    }
+    if (result.field === "about") {
+      setErrors({
+        about:
+          aboutCount > ABOUT_MAX
+            ? profile("aboutTooLong", { max: ABOUT_MAX })
+            : mutationErrorMessage(result, common),
+      });
+      focusAbout();
+      return;
+    }
+    onToast(mutationErrorMessage(result, common), "error");
+  }
+
+  function chooseMale() {
+    changeGender("MALE");
+  }
+
+  function chooseFemale() {
+    changeGender("FEMALE");
+  }
+
+  function chooseNoGender() {
+    changeGender(null);
+  }
+
+  return (
+    <YStack gap="$grid-gap">
+      <YStack gap="$grid-gap">
+        <Text kind="label">{profile("birthday")}</Text>
+        <XStack gap="$3" alignItems="flex-start">
+          <OptionField
+            label={profile("birthDay")}
+            accessibleLabel={profile("birthDayLabel")}
+            value={day === null ? null : String(day)}
+            emptyLabel={profile("none")}
+            options={days}
+            onChange={changeDay}
+            testID="profile-birth-day"
+          />
+          <OptionField
+            label={profile("birthMonth")}
+            accessibleLabel={profile("birthMonthLabel")}
+            value={month === null ? null : String(month)}
+            emptyLabel={profile("none")}
+            options={months}
+            onChange={changeMonth}
+            testID="profile-birth-month"
+          />
+        </XStack>
+        {errors.birthday ? (
+          <Text kind="caption" tone="destructive" role="alert">
+            {errors.birthday}
+          </Text>
+        ) : null}
+      </YStack>
+      <ChoiceList
+        label={profile("gender")}
+        heading={profile("gender")}
+        variant="chip"
+        error={errors.gender}
+      >
+        <Choice
+          variant="chip"
+          label={profile("genderMale")}
+          selected={gender === "MALE"}
+          onPress={chooseMale}
+        />
+        <Choice
+          variant="chip"
+          label={profile("genderFemale")}
+          selected={gender === "FEMALE"}
+          onPress={chooseFemale}
+        />
+        <Choice
+          variant="chip"
+          label={profile("genderNone")}
+          selected={gender === null}
+          onPress={chooseNoGender}
+        />
+      </ChoiceList>
+      <OptionField
+        label={profile("country")}
+        value={country}
+        emptyLabel={profile("countryNone")}
+        options={countries}
+        onChange={changeCountry}
+        error={errors.country}
+        search={{
+          label: profile("countrySearch"),
+          placeholder: profile("countrySearchPlaceholder"),
+          clearLabel: profile("countrySearchClear"),
+          empty: profile("countryEmpty"),
+        }}
+        testID="profile-country"
+      />
+      <TextField
+        label={profile("about")}
+        value={about}
+        onChangeText={changeAbout}
+        error={errors.about}
+        hint={profile("aboutCounter", { count: aboutCount, max: ABOUT_MAX })}
+        multiline
+        rows={5}
+        inputRef={aboutInput}
+        input={{ placeholder: profile("aboutPlaceholder") }}
+      />
+      <Switch
+        label={profile("visibleToFriends")}
+        hint={profile("visibleToFriendsHint")}
+        checked={visible}
+        onChange={changeVisible}
+      />
+      <Button
+        label={profile("save")}
+        ariaLabel={profile("saveAbout")}
+        onPress={saveFields}
+        busy={saving}
+      />
+    </YStack>
+  );
+}
+
+AboutFields.displayName = "AboutFields";

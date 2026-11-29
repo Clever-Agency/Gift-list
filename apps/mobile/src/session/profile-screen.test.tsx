@@ -837,7 +837,7 @@ describe("профиль: поля профиля (CLE-129/T8.4)", () => {
     expect(text()).not.toContain("Обо мне");
   });
 
-  it("свой профиль показывает те же детали и ведёт в /profile по «Редактировать»", async () => {
+  it("свой профиль показывает те же детали и ведёт в /settings/personal по «Редактировать»", async () => {
     search.params = { nick: "anya" };
     respondOwn(
       giftsAnswer(
@@ -863,7 +863,7 @@ describe("профиль: поля профиля (CLE-129/T8.4)", () => {
     await pressInDialog("Редактировать");
     await settle(10);
 
-    expect(navigation.push).toHaveBeenCalledWith("/profile");
+    expect(navigation.push).toHaveBeenCalledWith("/settings/personal");
   });
 
   it("пустые поля блока не рендерятся", async () => {

@@ -2,6 +2,7 @@ export { AlertTriangle } from "./AlertTriangle";
 export { ArrowLeft } from "./ArrowLeft";
 export { Bell } from "./Bell";
 export { CalendarCheck } from "./CalendarCheck";
+export { ChevronRight } from "./ChevronRight";
 export { Check } from "./Check";
 export { CheckCircle } from "./CheckCircle";
 export { CircleAlert } from "./CircleAlert";

@@ -146,6 +146,27 @@
     "title": "Настройки",
     "pageTitle": "Настройки — {brand}",
     "back": "Назад",
+    "menu": {
+      "personal": "Личные данные",
+      "dates": "Мои даты",
+      "app": "Параметры приложения",
+      "support": "Написать в техподдержку",
+      "signOut": "Выйти"
+    },
+    "personal": {
+      "title": "Личные данные",
+      "pageTitle": "Личные данные — {brand}"
+    },
+    "dates": {
+      "title": "Мои даты",
+      "pageTitle": "Мои даты — {brand}"
+    },
+    "app": {
+      "title": "Параметры приложения",
+      "pageTitle": "Параметры приложения — {brand}"
+    },
+    "supportSubject": "Обращение из {brand} {version}",
+    "supportSubjectNoVersion": "Обращение из {brand}",
     "hideFromSearch": "Не показывать в поиске",
     "hideFromSearchHint": "Прямые ссылки на профиль и вишлист по-прежнему работают.",
     "hideFromSearchSaved": "Настройка сохранена.",

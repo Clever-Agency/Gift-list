@@ -412,12 +412,12 @@ export default function ProfileScreen() {
     hasWishVisibleToEveryone(view.gifts);
 
   /**
-   * П4.2 (D-71): «Редактировать» opens the personal data page. It is `/profile`
-   * until П4.5 moves the page to `/settings/personal`; the redirect of П4.6 keeps
-   * the old address working, and the target moves with the page then.
+   * П4.2 (D-71): «Редактировать» opens the personal data page — the one form of
+   * name, nick, email and «О себе» (`/settings/personal`, П4.5). The `/profile`
+   * redirect of П4.6 keeps the old address working for bookmarks.
    */
   function openPersonalSettings() {
-    router.push("/profile");
+    router.push("/settings/personal");
   }
 
   /** Story 2.4: one copy press, one toast; a refused write never claims success. */

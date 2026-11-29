@@ -271,6 +271,31 @@ describe("navigation copy", () => {
 });
 
 /**
+ * CLE-152/П4.5, D-72, `EXPERIENCE.md` → Настройки: хаб — пять строк-пунктов.
+ * Подписи дословно из спеки (это те же слова, что в навигации и в меню профиля),
+ * а тема письма в поддержку называет продукт и версию сборки.
+ */
+describe("settings hub copy", () => {
+  it("names the five rows of D-72 verbatim", () => {
+    expect(getMessages("ru").app.settings.menu).toEqual({
+      personal: "Личные данные",
+      dates: "Мои даты",
+      app: "Параметры приложения",
+      support: "Написать в техподдержку",
+      signOut: "Выйти",
+    });
+  });
+
+  it("carries the app version in the support subject", () => {
+    const settings = getMessages("ru").app.settings;
+
+    expect(settings.supportSubject).toContain("{brand}");
+    expect(settings.supportSubject).toContain("{version}");
+    expect(settings.supportSubjectNoVersion).toContain("{brand}");
+  });
+});
+
+/**
  * CLE-150/P2.7 и `docs/ui-rules.md` → правило 9: уровни видимости желания — короткие
  * существительные в именительном падеже, одни и те же слова в форме и на странице
  * желания, как у «Моих дат» («Все / Друзья / Только я»).

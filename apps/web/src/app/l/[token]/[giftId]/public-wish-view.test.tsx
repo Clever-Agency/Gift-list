@@ -98,14 +98,32 @@ describe("PublicWishView: страница желания по ссылке", ()
   });
 
   /**
-   * D-77: a closed wish spells «Получен» out; a reserved one is not left without a
-   * word while the page has no photo — the lock of `PhotoOverlay` comes with the
-   * photo, and until then the status stays a pill.
+   * D-76: the page opens with the photo plate — the card's stand-in while a wish has
+   * no picture — and every tag stands under it, before the title.
    */
-  it("особый статус подписан: «Получен» и «Забронирован» (D-77)", () => {
+  it("сверху фото-заглушка, под ней все теги, затем название (D-76)", () => {
+    const html = render(view());
+
+    const photo = html.indexOf('data-testid="wish-photo"');
+    const tag = html.indexOf(">Дом<");
+    const heading = html.indexOf('aria-level="1"');
+    expect(photo).toBeGreaterThan(-1);
+    expect(tag).toBeGreaterThan(photo);
+    expect(heading).toBeGreaterThan(tag);
+  });
+
+  /**
+   * D-77: a closed wish spells «Получен» out; a reserved one is marked by the lock of
+   * `PhotoOverlay` over the photo — the same mark as on the card — and keeps no text
+   * pill, because the picture carries the state.
+   */
+  it("особый статус: «Получен» плашкой, бронь — замком на фото (D-77)", () => {
     expect(render(view({ status: "CLOSED" }))).toContain("Получен");
+
     const reserved = render(view({ status: "RESERVED" }));
-    expect(reserved).toContain("Забронирован");
+    expect(reserved).toContain('data-testid="wish-photo-reserved"');
+    expect(reserved).toContain('aria-label="Забронировано"');
+    expect(reserved).not.toContain(">Забронирован<");
     expect(reserved).not.toContain("Открыт");
   });
 
@@ -169,7 +187,8 @@ describe("PublicWishView: страница желания по ссылке", ()
     expect(html).toContain("Олег");
     // CLE-135: the holder's raw `<a>` gets the shared focus ring.
     expect(anchorOf(html, 'href="/u/oleg"')).toContain(styles.link);
-    expect(html).toContain("Забронирован");
+    // D-77: the booked wish wears the lock, not a text pill.
+    expect(html).toContain('data-testid="wish-photo-reserved"');
     // Story 5.5/5.7: the page also names the stage «Куплено» of the reservation.
     expect(html).toContain("Куплено");
     // The name link is not nested in the «Куплю сам» link of another wish.

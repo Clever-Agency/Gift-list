@@ -4,12 +4,13 @@ import { Button, Text, XStack } from "@gift-list/ui";
 import { GiftDetail } from "./gift-detail";
 
 /**
- * Страница желания `/gifts/{id}` (D-63): название, описание, цена, ссылка на
- * магазин, особый статус и теги — одни поля для владельца и гостя. Открытое
- * желание статусом не подписано; «Получен» — плашкой, «Забронирован» у гостя
- * остаётся плашкой, пока у страницы нет фото (D-77). Только владелец видит «Кто
- * видит»; бронь и имя держателя приходят блоками от экрана гостя и владельцу не
- * показываются (AD-15, D-49). Фото в контракте желания пока нет.
+ * Страница желания `/gifts/{id}` (D-63): сверху фото-плитка — та же заглушка, что у
+ * карточки, но шире (4:5, от `medium` — 16:9), под ней все теги развёрнуто, затем
+ * название, описание, цена, ссылка на магазин и особый статус (D-76). Открытое
+ * желание статусом не подписано; «Получен» — плашкой, бронь у гостя — замком на фото
+ * (D-77). Только владелец видит «Кто видит»; бронь и имя держателя приходят блоками
+ * от экрана гостя и владельцу не показываются (AD-15, D-49). Фото в контракте желания
+ * пока нет. «Назад» называет список, из которого открыли желание (D-78).
  */
 const meta = {
   title: "App/GiftDetail",
@@ -54,6 +55,7 @@ function noop() {}
 export const Holder: Story = {
   args: {
     viewer: "guest",
+    backHref: "/u/anya",
     gift: sample({
       status: "RESERVED",
       reservedBy: { id: "u2", nick: "daria", displayName: "Дарья" },
@@ -78,6 +80,7 @@ export const Holder: Story = {
 export const Owner: Story = {
   args: {
     viewer: "owner",
+    backHref: "/",
     actions: <Button label="Изменить" variant="secondary" onPress={noop} />,
   },
 };
@@ -87,7 +90,29 @@ export const Guest: Story = {
   tags: ["!dev"],
   args: {
     viewer: "guest",
+    backHref: "/u/anya",
     actions: <Button label="Куплю сам" variant="reserve" onPress={noop} />,
+  },
+};
+
+/** Забронированное чужое желание: замок на фото, слова статуса больше нет (D-77). */
+export const Reserved: Story = {
+  tags: ["!dev"],
+  args: {
+    viewer: "guest",
+    backHref: "/u/anya",
+    gift: sample({ status: "RESERVED" }),
+  },
+};
+
+/** Из «Моих броней»: «Назад» называет и открывает брони (правило 13). */
+export const FromReservations: Story = {
+  tags: ["!dev"],
+  args: {
+    viewer: "guest",
+    backHref: "/reservations",
+    backLabel: "К броням",
+    gift: sample({ status: "RESERVED" }),
   },
 };
 

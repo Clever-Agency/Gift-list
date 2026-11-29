@@ -15,12 +15,16 @@ import { PublicGiftCard } from "./public-gift-card";
  * price, the status the visitor sees and all tags (CLE-135); the holder line is not
  * part of the name. D-77: an open wish has no status word, a reserved one is marked
  * by the lock over the photo and named «Забронировано».
+ *
+ * `ownerNick` is not a look of the card: it rides along to the wish page, so its
+ * «Назад» leads to the owner's list the card belongs to (D-78). A public link list
+ * sends `listToken` instead, and the page returns to `/wishlist/{token}`.
  */
 const meta = {
   title: "App/PublicGiftCard",
   component: PublicGiftCard,
   tags: ["autodocs"],
-  args: { gift: publicGift(), width: 328 },
+  args: { gift: publicGift(), width: 328, ownerNick: "anya" },
 } satisfies Meta<typeof PublicGiftCard>;
 
 export default meta;

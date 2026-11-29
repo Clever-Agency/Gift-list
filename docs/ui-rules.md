@@ -108,7 +108,7 @@
 - **Не делай:** чип «Открыт» у всех объектов; отдельную строку текста, дублирующую значок; статус, который виден только цветом.
 - **Почему:** подпись у нормального состояния — шум на каждом экране, а значок поверх изображения не отнимает места у текста и сразу читается.
 - **Как проверить:** story — при открытом статусе нет ни чипа, ни подписи; при забронированном есть значок с `aria-label`; у закрытого — приглушение, но не цвет ошибки.
-- **Реализовано в `packages/ui`:** `PhotoOverlay` (`src/photo-overlay.tsx`) — слой `$scrim` 40 % на всю площадь фото, иконка `Lock` 28 px (размер луны-заглушки) цветом `$switch-thumb`; слой пропускает нажатия, слово для диктора приходит пропсом, без него слой `aria-hidden`. `WishCard` рисует его по пропу `reserved` и берёт слово из `reservedLabel`; «Открыт» не рендерится ни на карточке, ни на странице, «Получен» остаётся плашкой. Тест: `src/photo-overlay.test.tsx`, `src/wish-card.test.tsx`; story `UI/PhotoOverlay` → `OnPhoto`, `Decorative`, `UI/WishCard` → `Reserved`.
+- **Реализовано в `packages/ui`:** `PhotoOverlay` (`src/photo-overlay.tsx`) — слой `$scrim` 40 % на всю площадь фото, иконка `Lock` 28 px (размер луны-заглушки) цветом `$switch-thumb`; слой пропускает нажатия, слово для диктора приходит пропсом, без него слой `aria-hidden`. `WishCard` рисует его по пропу `reserved` и берёт слово из `reservedLabel`; `WishPhoto` — то же на странице желания по тем же пропам. «Открыт» не рендерится ни на карточке, ни на странице, «Получен» остаётся плашкой. Тест: `src/photo-overlay.test.tsx`, `src/wish-card.test.tsx`, `src/wish-photo.test.tsx`; story `UI/PhotoOverlay` → `OnPhoto`, `Decorative`, `UI/WishCard` → `Reserved`, `UI/WishPhoto` → `Reserved`.
 - **Пункт ревью:** п. 19.
 
 ## Теги
@@ -120,6 +120,8 @@
 - **Почему:** теги — подсказка при выборе, а не содержание; два места держат карточку ровной, «+N» честно говорит, что тегов больше.
 - **Пример (WishMoon):** у желания пять тегов — на карточке первый тег и «+4».
 - **Как проверить:** тест «+N» для одного, двух, трёх и пяти тегов; story поверх тёмного и светлого изображения и с длинным тегом.
+- **Реализовано в `packages/ui`:** `TagChipList` (`src/tag-chip.tsx`) — `slots` (по умолчанию 2 «места»: влезло — показываем все чипы, нет — первый и «+N», доступное имя «+N» перечисляет скрытые теги) и `slots="all"` для страницы; карточный чип — подложка `$surface` 90 % слоем и многоточие в одну строку. Тест: `src/tag-chip.test.tsx`; stories `UI/TagChip` → `CardList`, `CardOverPhoto`, `LongLabelsNarrow`, `UI/WishCard` → `TagsOverPhoto`.
+- **Реализовано на странице желания:** `WishPhoto` сверху, под ним `TagChipList slots="all"` — все теги развёрнуто, без «+N» (`apps/mobile/src/ui/gift-detail.tsx`, `apps/web/src/app/l/[token]/[giftId]/public-wish-view.tsx`). Тесты: `apps/mobile/src/ui/gift-detail.test.tsx`, `apps/web/src/app/l/[token]/[giftId]/public-wish-view.test.tsx`.
 - **Пункт ревью:** п. 1.
 
 ## Видимость и приватность
@@ -157,6 +159,7 @@
 - **Не делай:** «Назад» на главную или на «мой» раздел, когда открыт чужой объект; безымянную стрелку без подписи на ключевых экранах.
 - **Почему:** возврат не туда ломает сценарий «посмотрел чужой список — вернулся к нему», а не «попал на свой экран».
 - **Как проверить:** открыть чужой объект из чужого списка и вернуться — попадаете в тот же список; из броней — в брони.
+- **Реализовано в приложении:** страница желания (`apps/mobile/app/(app)/gifts/[id]/index.tsx`) строит «Назад» по источнику: `from=reservations` → «К броням» (`/reservations`), `listToken` → `/wishlist/{token}`, ник владельца от карточки чужого списка → `/u/{ник}`, иначе свой вишлист `/`; подпись — `app.gift.backToList` «Назад к списку желаний», у броней — `app.reservations.backToList`. Чужой профиль передаёт ник карточкой (`PublicGiftCard.ownerNick`), брони — отметкой при переходе. Тесты: `apps/mobile/src/session/gift-detail-screen.test.tsx` (профиль, ссылка, брони, владелец), `apps/mobile/src/ui/gift-detail.test.tsx`, `apps/mobile/src/session/reservations-screen.test.tsx`; story `App/GiftDetail` → `FromReservations`. Публичная Next-страница желания ведёт на `/l/{token}`.
 - **Пункт ревью:** п. 22.
 
 ## Ссылки и кнопки

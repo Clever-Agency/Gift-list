@@ -2122,7 +2122,8 @@ describe("D-84 п. 18: экран профиля на медиа-пропсах"
 
     expect(navigation.push).toHaveBeenCalledWith({
       pathname: "/gifts/[id]",
-      params: { id: "g1", title: "Наушники" },
+      // D-78: the card names the owner, so the wish page can go back to this list.
+      params: { id: "g1", ownerNick: "boris", title: "Наушники" },
     });
     expect(dialogElement()).toBeNull();
   });

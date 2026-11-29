@@ -880,6 +880,7 @@ export default function ProfileScreen() {
                                   key={gift.id}
                                   gift={gift}
                                   width={cardWidth}
+                                  ownerNick={view.owner.nick}
                                 />
                               );
                             })}
@@ -901,6 +902,7 @@ export default function ProfileScreen() {
                                   key={gift.id}
                                   gift={gift}
                                   width={cardWidth}
+                                  ownerNick={view.owner.nick}
                                 />
                               );
                             })}

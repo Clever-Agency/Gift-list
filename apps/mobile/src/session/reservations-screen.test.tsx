@@ -560,7 +560,8 @@ describe("экран «Мои брони»", () => {
     await click(cardLink());
     expect(navigation.push).toHaveBeenCalledWith({
       pathname: "/gifts/[id]",
-      params: { id: "g1" },
+      // D-78: «Назад» со страницы желания возвращает в «Мои брони».
+      params: { id: "g1", from: "reservations" },
     });
   });
 

@@ -270,7 +270,9 @@ describe("деталь желания: снятие своей брони", () =
 
     expect(control("Снять бронь")).toBeDefined();
     expect(text()).not.toContain("Уже забронирован");
-    expect(text()).toContain("Забронирован");
+    // D-77: the page never spells the status out — the lock on the photo does.
+    expect(document.querySelector('[data-testid="gift-photo-reserved"]')).not.toBeNull();
+    expect(text()).not.toContain("Забронирован");
 
     await act(async () => root.unmount());
     root = createRoot(container);
@@ -312,7 +314,7 @@ describe("деталь желания: снятие своей брони", () =
     await settle();
 
     expect(releaseCalls()).toHaveLength(0);
-    expect(text()).toContain("Забронирован");
+    expect(document.querySelector('[data-testid="gift-photo-reserved"]')).not.toBeNull();
   });
 
   it("сеть на подтверждении: общая фраза формы, карточка не меняется", async () => {
@@ -326,7 +328,7 @@ describe("деталь желания: снятие своей брони", () =
 
     expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
     expect(dialogElement()).toBeNull();
-    expect(text()).toContain("Забронирован");
+    expect(document.querySelector('[data-testid="gift-photo-reserved"]')).not.toBeNull();
     expect(giftReads()).toBe(1);
   });
 
@@ -1012,5 +1014,72 @@ describe("фокус после закрытия слоёв", () => {
 
     expect(dialogElement()).toBeNull();
     expect(document.activeElement).toBe(cta);
+  });
+});
+
+/**
+ * D-78 / правило 13 `docs/ui-rules.md`: «Назад» со страницы желания называет и
+ * открывает экран-источник. Чужой профиль и ссылка-вишлист приходят параметрами
+ * карточки, брони — отметкой `from=reservations`; без них остаётся свой вишлист.
+ */
+describe("страница желания: «назад» к списку-источнику", () => {
+  function backLink(): HTMLElement | null {
+    return (
+      Array.from(document.querySelectorAll<HTMLElement>("[data-href]")).find(function isBack(node) {
+        const label = node.textContent ?? "";
+        return label === "Назад к списку желаний" || label === "К броням";
+      }) ?? null
+    );
+  }
+
+  it("из чужого профиля — «Назад к списку желаний» на /u/{ник владельца}", async () => {
+    search.params = { id: "g1", ownerNick: "anya" };
+    respond(gift());
+    await mount();
+
+    const link = backLink();
+    expect(link?.getAttribute("data-href")).toBe("/u/anya");
+    expect(link?.textContent).toBe("Назад к списку желаний");
+  });
+
+  it("из списка по ссылке — на /wishlist/{token}", async () => {
+    search.params = { id: "g1", listToken: "tok_1" };
+    api.apiRequest.mockImplementation(function answer(path: string) {
+      if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts/g1") {
+        return Promise.resolve({ ok: false, code: "NOT_FOUND", message: "Not found" });
+      }
+      if (path.startsWith("/api/v1/gifts/g1")) {
+        return Promise.resolve({ ok: true, data: gift() });
+      }
+      return Promise.resolve({ ok: false, code: "NOT_FOUND", message: "Not found" });
+    });
+    await mount();
+
+    expect(backLink()?.getAttribute("data-href")).toBe("/wishlist/tok_1");
+    expect(backLink()?.textContent).toBe("Назад к списку желаний");
+  });
+
+  it("из «Моих броней» — «К броням» и /reservations", async () => {
+    search.params = { id: "g1", from: "reservations" };
+    respond(gift());
+    await mount();
+
+    expect(backLink()?.getAttribute("data-href")).toBe("/reservations");
+    expect(backLink()?.textContent).toBe("К броням");
+  });
+
+  it("у владельца без источника — свой вишлист", async () => {
+    api.apiRequest.mockImplementation(function answer(path: string) {
+      if (path === "/api/v1/me") return Promise.resolve({ ok: true, data: user });
+      if (path === "/api/v1/me/gifts/g1") {
+        return Promise.resolve({ ok: true, data: gift({ reservation: undefined }) });
+      }
+      return Promise.resolve({ ok: false, code: "NOT_FOUND", message: "Not found" });
+    });
+    await mount();
+
+    expect(backLink()?.getAttribute("data-href")).toBe("/");
+    expect(backLink()?.textContent).toBe("Назад к списку желаний");
   });
 });

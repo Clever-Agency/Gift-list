@@ -384,7 +384,7 @@
     "loadErrorGeneric": "Не получилось загрузить. Попробуйте ещё раз.",
     "retry": "Повторить",
     "giftNotFound": "Желание не найдено.",
-    "backToList": "К моему вишлисту"
+    "backToList": "Назад к списку желаний"
   },
   "reservations": {
     "title": "Мои брони",
@@ -411,7 +411,8 @@
     "extendDateLabel": "Новая дата",
     "extendConfirm": "Подтвердить",
     "extendCancel": "Отмена",
-    "release": "Снять бронь"
+    "release": "Снять бронь",
+    "backToList": "К броням"
   },
   "toast": {
     "close": "Закрыть"

@@ -80,12 +80,13 @@ describe("content translations migration (Story 10.3/10.4, AD-27)", () => {
   });
 
   it("expands the tag labels JSON into one row per language", () => {
-    expect(sql).toContain('CROSS JOIN LATERAL jsonb_each_text("tag"."labels")');
+    expect(sql).toContain('CROSS JOIN LATERAL jsonb_each("tag"."labels")');
+    expect(sql).not.toContain('CROSS JOIN LATERAL jsonb_each_text');
     expect(sql).toContain('lower(btrim("label"."key"))');
     expect(sql).toContain('ON CONFLICT ("tagId", "locale") DO NOTHING');
     expect(sql).toContain('jsonb_typeof("label"."value") = \'string\'');
     expect(sql).toContain('btrim("label"."key") <> \'\'');
-    expect(sql).toContain('btrim("label"."value") <> \'\'');
+    expect(sql).toContain('btrim("label"."value" #>> \'{}\') <> \'\'');
   });
 
   it("adds DELETED and lets a non-approved decision live without a tag", () => {

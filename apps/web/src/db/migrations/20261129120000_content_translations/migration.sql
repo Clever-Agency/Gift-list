@@ -113,15 +113,16 @@ FROM "EditorialItem";
 -- Backfill: expand `Tag.labels` into rows. Every key is kept, not only the
 -- currently supported locales: captions for a language added later must not be
 -- lost. Keys are normalized to lowercase; a duplicate after normalization keeps
--- the first row. Only non-blank string captions are copied: the CHECK above
--- forbids blanks, and a non-string value in the JSON is not a caption.
+-- the first row. Only non-blank string captions are copied: jsonb_each keeps the JSON type,
+-- so numbers/objects/null are skipped; jsonb_each_text would have made every
+-- value text and jsonb_typeof would then fail on a normal caption.
 INSERT INTO "TagTranslation" ("tagId", "locale", "label", "updatedAt")
-SELECT "tag"."id", lower(btrim("label"."key")), "label"."value", "tag"."updatedAt"
+SELECT "tag"."id", lower(btrim("label"."key")), btrim("label"."value" #>> '{}'), "tag"."updatedAt"
 FROM "Tag" AS "tag"
-CROSS JOIN LATERAL jsonb_each_text("tag"."labels") AS "label"("key", "value")
+CROSS JOIN LATERAL jsonb_each("tag"."labels") AS "label"("key", "value")
 WHERE jsonb_typeof("label"."value") = 'string'
   AND btrim("label"."key") <> ''
-  AND btrim("label"."value") <> ''
+  AND btrim("label"."value" #>> '{}') <> ''
 ON CONFLICT ("tagId", "locale") DO NOTHING;
 
 -- Story 10.4/D-83: a DELETED text has no catalog tag, like a rejection. The

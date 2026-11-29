@@ -1750,9 +1750,10 @@ So that контент готов к новым языкам, а чужие не
 **And** корневой `not-found.tsx` тоже отдаёт `PublicNotFound` с тем же футером, что `/l` и `/i`
 
 **Given** схема и миграция
-**Then** таблицы `EditorialCollectionTranslation(collectionId, locale, title, description, updatedAt)` с `@@unique(collectionId, locale)`, `EditorialItemTranslation(itemId, locale, title, description)`, `TagTranslation(tagId, locale, label)`
+**Then** таблицы `EditorialCollectionTranslation(collectionId, locale, title, description, updatedAt)` с `@@unique(collectionId, locale)`, `EditorialItemTranslation(itemId, locale, title, description, updatedAt)`, `TagTranslation(tagId, locale, label, updatedAt)`; `updatedAt` нужен отметке «устарело»
 **And** backfill: текущие тексты → `locale='ru'`; JSON `Tag.labels` разворачивается в строки `TagTranslation`; старые колонки остаются до поздней миграции
-**And** PG-тест: тексты перенесены, JSON тегов развёрнут, уникальность держится
+**And** та же expand-миграция добавляет значение `CustomTagDecision.DELETED` (Story 10.4) и разрешает решению без тега каталога
+**And** PG-тест: тексты перенесены, JSON тегов развёрнут, уникальность держится, значение enum принято
 
 **Given** чтение контента в приложении и API
 **Then** цепочка «язык запроса → `DEFAULT_LOCALE` → любой имеющийся перевод»; подборка публикуется, только если есть перевод на основной язык

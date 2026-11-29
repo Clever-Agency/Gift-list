@@ -23,7 +23,13 @@ import {
  * client.
  */
 export type CustomTagDecisionRow = {
-  readonly decision: "APPROVED" | "REJECTED";
+  /**
+   * CLE-157/D-83: DELETED marks a text the ADMIN removed from every wish. It
+   * behaves like REJECTED on the write path (never linked to a catalog tag) and
+   * is refused on input by the tag store; the type stays narrow so no reader
+   * has to remember the moderation states.
+   */
+  readonly decision: "APPROVED" | "REJECTED" | "DELETED";
   readonly tagId: string | null;
 };
 

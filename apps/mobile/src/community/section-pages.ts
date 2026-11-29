@@ -19,12 +19,13 @@ import { appendCirclePage } from "@/friends/circle-list";
  * The store lives for the app session, not for one screen: moving between
  * `/community/friends`, `/community/following` and `/community/followers` shows
  * the stored rows at once and does not flash skeletons. The data does not live
- * forever either (CLE-153/П5.8): every entry to a page of the section quietly
- * reads the first pages again, so rows and counters catch up with the server
- * while the saved ones stay on screen until the answer. Another account (or a
- * test) starts from an empty store, and an action that changes a list either
- * patches it in place or asks for the first page again after the server has
- * answered.
+ * forever either (CLE-153/П5.8): entering a page of the section quietly reads the
+ * first pages again, so rows and counters catch up with the server while the
+ * saved ones stay on screen until the answer. A list is read this way at most
+ * once in `SECTION_REVALIDATE_MS` (П5.9), so walking between the pages of the
+ * section is free. Another account (or a test) starts from an empty store, and an
+ * action that changes a list either patches it in place or asks for the first
+ * page again after the server has answered.
  *
  * «Запросы» reads both halves at once: the page shows the incoming and the
  * outgoing rows, and the section row counts the incoming ones from the same
@@ -98,6 +99,8 @@ let snapshot: SectionSnapshot = { pages: EMPTY_PAGES, expired: false };
 const listeners = new Set<() => void>();
 /** One read per list at a time: a first page and a next page never overlap. */
 const reads = new Map<SectionListKey | "requests", object>();
+/** The last first-page read of each list, so a quiet re-read keeps its distance. */
+const lastReadAt = new Map<SectionListKey | "requests", number>();
 /** The screen reading the section, told once when the session has ended. */
 let expiryListener: (() => void) | null = null;
 
@@ -180,6 +183,7 @@ function readPage(key: SectionListKey, sessionOwner: string, quiet: boolean): vo
   if (reads.has(key)) return;
   const token = {};
   reads.set(key, token);
+  lastReadAt.set(key, Date.now());
   // A quiet re-read after an action keeps the rows on screen until the answer;
   // a retry of a failed list shows the skeletons again.
   if (!quiet || snapshot.pages[key] === null) setList(key, { status: "loading" });
@@ -217,6 +221,7 @@ function readRequests(sessionOwner: string, quiet: boolean): void {
   if (reads.has("requests")) return;
   const token = {};
   reads.set("requests", token);
+  lastReadAt.set("requests", Date.now());
   // A quiet re-read keeps the stored rows until the answer, like a list.
   if (!quiet || snapshot.pages.requests === null) setRequests({ status: "loading" });
 
@@ -248,6 +253,7 @@ export function ensureSectionPages(nick: string): void {
     owner = nick;
     snapshot = { pages: EMPTY_PAGES, expired: false };
     reads.clear();
+    lastReadAt.clear();
     emit();
   }
   if (snapshot.pages.friends === null) readPage("friends", nick, false);
@@ -257,18 +263,39 @@ export function ensureSectionPages(nick: string): void {
 }
 
 /**
- * CLE-153/П5.8: every entry to a page of the section quietly reads the first
- * pages it already shows. The saved rows and counters stay on screen until the
- * new answer — no skeleton, no empty list — and a list whose read is still in
- * flight is not asked twice. A page that has no stored answer yet is left to
- * `ensureSectionPages`, which shows the skeletons of a cold load.
+ * CLE-153/П5.9: the quiet re-read of the first pages on entering the section runs
+ * at most once in this window per list. Moving between pages of the section is
+ * free; coming back after the window reads each list once. Actions, a cold load
+ * and «Повторить» do not wait for it.
+ */
+export const SECTION_REVALIDATE_MS = 30_000;
+
+/** The list was read a moment ago: a quiet re-read would only repeat it. */
+function readRecently(key: SectionListKey | "requests"): boolean {
+  const readAt = lastReadAt.get(key);
+  return readAt !== undefined && Date.now() - readAt < SECTION_REVALIDATE_MS;
+}
+
+/**
+ * CLE-153/П5.8, интервал — П5.9: entering a page of the section quietly reads
+ * the first pages it already shows, but no more often than once in
+ * `SECTION_REVALIDATE_MS` on a list: a walk between the pages of the section is
+ * free, and a return after the window reads each list once. The saved rows and
+ * counters stay on screen until the new answer — no skeleton, no empty list — and
+ * a list whose read is still in flight is not asked twice. A page that has no
+ * stored answer yet is left to `ensureSectionPages`, which shows the skeletons of
+ * a cold load.
  */
 export function revalidateSectionPages(): void {
   if (owner === null || snapshot.expired) return;
   for (const key of ["friends", "following", "followers"] as const) {
-    if (snapshot.pages[key]?.status === "ready") readPage(key, owner, true);
+    if (snapshot.pages[key]?.status === "ready" && !readRecently(key)) {
+      readPage(key, owner, true);
+    }
   }
-  if (snapshot.pages.requests?.status === "ready") readRequests(owner, true);
+  if (snapshot.pages.requests?.status === "ready" && !readRecently("requests")) {
+    readRequests(owner, true);
+  }
 }
 
 /**
@@ -306,7 +333,8 @@ export function useSectionPages(
   );
 
   // Every focus of the page — the first entry, a return from another screen and
-  // a return from the background — reads the shown first pages again, quietly.
+  // a return from the background — quietly refreshes the shown first pages, no
+  // more often than once in `SECTION_REVALIDATE_MS` on a list (П5.9).
   useFocusEffect(
     useCallback(
       function refreshOnFocus() {
@@ -551,6 +579,7 @@ export function resetSectionPages(): void {
   owner = null;
   snapshot = { pages: EMPTY_PAGES, expired: false };
   reads.clear();
+  lastReadAt.clear();
   expiryListener = null;
   emit();
 }

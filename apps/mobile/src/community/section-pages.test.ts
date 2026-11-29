@@ -6,9 +6,11 @@ import {
   loadMoreSectionList,
   loadMoreSectionRequests,
   readSectionPages,
+  reloadSectionList,
   removeSectionPerson,
   resetSectionPages,
   revalidateSectionPages,
+  SECTION_REVALIDATE_MS,
   takeSectionRequest,
   takeSectionRow,
 } from "@/community/section-pages";
@@ -98,8 +100,15 @@ async function flush() {
   });
 }
 
+/** The clock the store reads: a test moves it instead of waiting 30 seconds. */
+let now = 0;
+
 beforeEach(() => {
   vi.resetAllMocks();
+  now = 1_000_000;
+  vi.spyOn(Date, "now").mockImplementation(function currentTime() {
+    return now;
+  });
   resetSectionPages();
   circle.fetchFriends.mockResolvedValue(page([]));
   circle.fetchSubscriptions.mockResolvedValue(page([]));
@@ -242,28 +251,105 @@ describe("«Запросы» в общем месте раздела (CLE-153/П
   });
 });
 
-describe("свежесть первых страниц (CLE-153/П5.8)", () => {
-  it("возврат в раздел читает первую страницу заново, а старые строки видны до ответа", async () => {
+describe("свежесть первых страниц (CLE-153/П5.8, П5.9)", () => {
+  it("переход в пределах 30 секунд не читает списки заново, сохранённое видно сразу", async () => {
     circle.fetchSubscriptions.mockResolvedValue(page([alena]));
     ensureSectionPages("anya");
     await flush();
 
+    now += SECTION_REVALIDATE_MS - 1;
+    revalidateSectionPages();
+    revalidateSectionPages();
+    await flush();
+
+    expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(1);
+    expect(circle.fetchFriends).toHaveBeenCalledTimes(1);
+    expect(circle.fetchSubscribers).toHaveBeenCalledTimes(1);
+    expect(circle.fetchInvites).toHaveBeenCalledTimes(1);
+    const following = readSectionPages().following;
+    if (following?.status !== "ready") throw new Error("сохранённые строки потеряны");
+    expect(following.items.map((item) => item.nick)).toEqual(["alena"]);
+  });
+
+  it("возврат позже 30 секунд читает каждый список ровно один раз, старые строки видны до ответа", async () => {
+    circle.fetchSubscriptions.mockResolvedValue(page([alena]));
+    ensureSectionPages("anya");
+    await flush();
+
+    now += SECTION_REVALIDATE_MS + 1;
     circle.fetchSubscriptions.mockReturnValue(new Promise(() => {}));
+    revalidateSectionPages();
     revalidateSectionPages();
 
     const during = readSectionPages().following;
     if (during?.status !== "ready") throw new Error("старые строки потеряны");
     expect(during.items.map((item) => item.nick)).toEqual(["alena"]);
+    // Every list — not just «Я подписан» — gets one quiet read, and no second one
+    // on top of a read already in flight.
+    expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(2);
+    expect(circle.fetchFriends).toHaveBeenCalledTimes(2);
+    expect(circle.fetchSubscribers).toHaveBeenCalledTimes(2);
+    expect(circle.fetchInvites).toHaveBeenCalledTimes(2);
+  });
+
+  it("после тихого чтения отсчёт интервала начинается заново", async () => {
+    ensureSectionPages("anya");
+    await flush();
+
+    now += SECTION_REVALIDATE_MS + 1;
+    revalidateSectionPages();
+    await flush();
+    expect(circle.fetchFriends).toHaveBeenCalledTimes(2);
+
+    now += SECTION_REVALIDATE_MS - 1;
+    revalidateSectionPages();
+    await flush();
+    expect(circle.fetchFriends).toHaveBeenCalledTimes(2);
+
+    now += 1;
+    revalidateSectionPages();
+    await flush();
+    expect(circle.fetchFriends).toHaveBeenCalledTimes(3);
+  });
+
+  it("действие сразу после чтения не ждёт интервала", async () => {
+    circle.fetchSubscriptions.mockResolvedValue(page([alena, oleg], { total: 2 }));
+    ensureSectionPages("anya");
+    await flush();
+    now += 1_000;
+
+    // «Отписаться»: строка и счётчик меняются на месте, без чтения.
+    takeSectionRow("following", "alena");
+    const following = readSectionPages().following;
+    if (following?.status !== "ready") throw new Error("список не готов");
+    expect(following.items.map((item) => item.nick)).toEqual(["oleg"]);
+    expect(following.total).toBe(1);
+
+    // «Принять»: друг и «Друзья (N)» без чтения списка друзей.
+    addSectionFriend(card("gleb", "Глеб"));
+    const friends = readSectionPages().friends;
+    if (friends?.status !== "ready") throw new Error("друзья не готовы");
+    expect(friends.total).toBe(1);
+    expect(circle.fetchFriends).toHaveBeenCalledTimes(1);
+    expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(1);
+
+    // Действие, которому нужна свежая страница, читает её сразу, не дожидаясь
+    // конца интервала.
+    reloadSectionList("following");
+    await flush();
     expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(2);
   });
 
   it("не просит список второй раз, пока первый запрос ещё идёт", async () => {
-    circle.fetchFriends.mockReturnValue(new Promise(() => {}));
     ensureSectionPages("anya");
+    await flush();
+
+    circle.fetchFriends.mockReturnValue(new Promise(() => {}));
+    now += SECTION_REVALIDATE_MS + 1;
     revalidateSectionPages();
     revalidateSectionPages();
 
-    expect(circle.fetchFriends).toHaveBeenCalledTimes(1);
+    expect(circle.fetchFriends).toHaveBeenCalledTimes(2);
   });
 
   it("тихий повтор не заменяет сохранённые строки ошибкой", async () => {
@@ -272,6 +358,7 @@ describe("свежесть первых страниц (CLE-153/П5.8)", () => {
     await flush();
 
     circle.fetchFriends.mockResolvedValue({ ok: false, network: true });
+    now += SECTION_REVALIDATE_MS + 1;
     revalidateSectionPages();
     await flush();
 

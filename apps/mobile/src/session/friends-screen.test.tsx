@@ -2,8 +2,8 @@
 import { PRODUCT_NAME, type CircleCard, type Me } from "@gift-list/contracts";
 import { act, cloneElement, useEffect, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetSectionPages } from "@/community/section-pages";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { resetSectionPages, SECTION_REVALIDATE_MS } from "@/community/section-pages";
 import { InviteBadgeProvider } from "@/navigation/invite-badge";
 import { AuthProvider } from "@/session/auth-context";
 import { paintedValue } from "@/test/tamagui-css";
@@ -255,6 +255,20 @@ async function settle(ms = 0) {
   await act(async () => {
     if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(ms);
     else if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+}
+
+/**
+ * П5.9: the section re-reads a list at most once in 30 seconds. A test moves the
+ * clock forward instead of waiting; the rest of the app keeps the real time.
+ */
+function moveClock(ms: number): void {
+  const realNow = Date.now;
+  const spy = vi.spyOn(Date, "now").mockImplementation(function shiftedNow() {
+    return realNow() + ms;
+  });
+  onTestFinished(function restoreClock() {
+    spy.mockRestore();
   });
 }
 
@@ -637,7 +651,7 @@ describe("подписки и подписчики: свои страницы (�
     expect(testId("friends-subscription-switch")).toBeNull();
   });
 
-  it("переход между страницами раздела тихо перечитывает первые страницы, по одному разу", async () => {
+  it("переход между страницами раздела в пределах 30 секунд не читает списки заново", async () => {
     signedIn();
     circle.fetchSubscriptions.mockResolvedValue(page([alena]));
     circle.fetchSubscribers.mockResolvedValue(page([oleg]));
@@ -649,10 +663,10 @@ describe("подписки и подписчики: свои страницы (�
     await mountScreen(FollowersScreen);
     await settle(0);
 
-    // П5.8: the saved pages are shown at once and read again in the background,
-    // one quiet request per list, without a skeleton.
-    expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(2);
-    expect(circle.fetchSubscribers).toHaveBeenCalledTimes(2);
+    // П5.9: both lists were read a moment ago, so the new page shows the saved
+    // pages and counters without asking the server again — no skeleton either.
+    expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(1);
+    expect(circle.fetchSubscribers).toHaveBeenCalledTimes(1);
     expect(testId("friends-loading")).toBeNull();
     // The counter of the other list is still answered by the shared first page.
     expect(navLink("/community/following").textContent).toBe("Я подписан(1)");
@@ -660,15 +674,53 @@ describe("подписки и подписчики: свои страницы (�
     expect(testId("friends-row-oleg")?.textContent).toContain("Взаимная подписка");
   });
 
-  it("уход из раздела и возврат: старые строки видны сразу, первая страница тихо перечитывается", async () => {
+  it("возврат в раздел позже 30 секунд тихо перечитывает первые страницы, по одному разу", async () => {
     signedIn();
-    circle.fetchFriends.mockResolvedValueOnce(page([fedor]));
-    circle.fetchFriends.mockReturnValue(new Promise(() => {}));
+    circle.fetchSubscriptions.mockResolvedValue(page([alena]));
+    circle.fetchSubscribers.mockResolvedValue(page([oleg]));
+    await mountScreen(FollowingScreen);
+    await settle(0);
+
+    // The window of П5.9 has passed since the first pages were read.
+    moveClock(SECTION_REVALIDATE_MS + 1);
+    await mountScreen(FollowersScreen);
+    await settle(0);
+
+    expect(circle.fetchSubscriptions).toHaveBeenCalledTimes(2);
+    expect(circle.fetchSubscribers).toHaveBeenCalledTimes(2);
+    expect(testId("friends-loading")).toBeNull();
+    expect(navLink("/community/following").textContent).toBe("Я подписан(1)");
+    expect(navLink("/community/followers").textContent).toBe("Мои подписчики(1)");
+  });
+
+  it("уход из раздела и возврат: старые строки видны сразу, без лишнего запроса", async () => {
+    signedIn();
+    circle.fetchFriends.mockResolvedValue(page([fedor]));
     await mount();
     expect(testId("friends-row-fedor")).not.toBeNull();
 
     await mountScreen(FollowingScreen);
     await settle(0);
+    await mountScreen(FriendsScreen);
+    await settle(0);
+
+    // П5.9: «Друзья» were read a moment ago, so the return shows the stored row
+    // at once and does not ask the server again.
+    expect(testId("friends-row-fedor")).not.toBeNull();
+    expect(testId("friends-loading")).toBeNull();
+    expect(circle.fetchFriends).toHaveBeenCalledTimes(1);
+  });
+
+  it("возврат в раздел позже 30 секунд: старые строки видны до ответа тихого чтения", async () => {
+    signedIn();
+    circle.fetchFriends.mockResolvedValueOnce(page([fedor]));
+    await mount();
+    expect(testId("friends-row-fedor")).not.toBeNull();
+
+    await mountScreen(FollowingScreen);
+    await settle(0);
+    moveClock(SECTION_REVALIDATE_MS + 1);
+    circle.fetchFriends.mockReturnValue(new Promise(() => {}));
     await mountScreen(FriendsScreen);
     await settle(0);
 

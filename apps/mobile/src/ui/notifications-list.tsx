@@ -27,13 +27,18 @@ export function NotificationsList({ items, selectedId, busyId, onOpen, onAction 
         const request = event.kind === "RESERVATION_DUE" ||
           (event.kind === "WISH_EXPIRY" && event.released === false);
         const actionable = request && "actionable" in event && event.actionable === true;
-        const actions: NotificationAction["action"][] = [];
+        // D-80: «Купил» is one-way, so the feed never offers the old `clearBought`.
+        const actions: (Exclude<NotificationAction["action"], "clearBought">)[] = [];
         if (actionable) {
           if (event.kind === "RESERVATION_DUE") {
             // Story 5.7 and D-12: «Подарил» first, and «Продлить до…» only while the
             // deadline has not passed. A row written before `dueAt` existed keeps the
             // old set: the server still refuses a late extension itself.
-            actions.push("given", event.bought ? "clearBought" : "bought");
+            //
+            // D-80 (FR-64): «Купил» is one-way, so it is offered only before the
+            // mark is set. After it there is no «снять» — neither here nor in the API.
+            actions.push("given");
+            if (!event.bought) actions.push("bought");
             if (extendStillOpen(event.dueAt)) actions.push("extend");
             actions.push("release");
           } else if (event.kind === "WISH_EXPIRY") {
@@ -68,7 +73,7 @@ export function NotificationsList({ items, selectedId, busyId, onOpen, onAction 
             testID={`notification-${item.id}`}
             subtitle={subtitle || undefined} onPress={!item.readAt || item.href ? open : undefined}
             actions={actions.length ? actions.map(function renderAction(action) {
-              return <NotificationActionButton key={action === "clearBought" ? "bought" : action} label={t(action)} disabled={busyId !== undefined}
+              return <NotificationActionButton key={action} label={t(action)} disabled={busyId !== undefined}
                 onPress={function act(returnFocus) { onAction(item, action, returnFocus); }}
               />;
             }) : null}

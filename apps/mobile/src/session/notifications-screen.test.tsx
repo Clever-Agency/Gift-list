@@ -183,7 +183,7 @@ it("reports failure to fetch the selected record while rendering the feed", asyn
   }
 });
 
-it("marks bought before offering a date and allows clearing the mark from the same notice", async function markBoughtThenExtend() {
+it("marks bought once and never offers clearing the mark from the same notice", async function markBoughtThenExtend() {
   mocks.session.ready = true;
   mocks.params.id = undefined;
   let bought = false;
@@ -217,10 +217,11 @@ it("marks bought before offering a date and allows clearing the mark from the sa
     await press("Продлить до…");
     expect(document.querySelector<HTMLInputElement>('input[type="date"]')?.value).toBe(initialDate);
     await press("Отмена");
-    await press("Снять отметку «Купил»");
-    expect(mocks.submit).toHaveBeenNthCalledWith(2, "due-item", { action: "clearBought" });
-    expect(container.textContent).toContain("Купил, ещё не вручил");
-    await press("Купил, ещё не вручил");
+    // D-80 (FR-64): «Купил» is one-way — neither a clear button nor a second press.
+    expect(container.textContent).not.toContain("Снять отметку «Купил»");
+    expect(container.textContent).not.toContain("Купил, ещё не вручил");
+    expect(mocks.submit).toHaveBeenCalledTimes(1);
+    await press("Продлить до…");
     const reopened = document.querySelector<HTMLInputElement>('input[type="date"]')!;
     const dueOn = reopened.min;
     await typeInto(reopened, dueOn);

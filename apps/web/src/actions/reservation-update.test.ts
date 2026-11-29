@@ -134,8 +134,35 @@ describe("reservationUpdateResult", () => {
       reservationDueAt: future,
     };
     expect(reservationUpdateResult(given, "holder", "extend", now)).toBe("CONFLICT");
-    expect(reservationUpdateResult(given, "holder", "bought", now)).toBe("ok");
+    expect(reservationUpdateResult(given, "holder", "bought", now, true)).toBe("ok");
     expect(reservationUpdateResult(given, "holder", "visibility", now)).toBe("ok");
+  });
+
+  /** D-80 (FR-64): the mark is one-way; a repeated `true` is a no-op success. */
+  it("refuses to clear bought and accepts the mark in every phase", () => {
+    const row = {
+      status: "RESERVED" as const,
+      reservedById: "holder",
+      reservationPhase: "ACTIVE" as const,
+    };
+    expect(reservationUpdateResult(row, "holder", "bought", now, false))
+      .toBe("BOUGHT_IRREVERSIBLE");
+    expect(reservationUpdateResult(row, "holder", "bought", now, true)).toBe("ok");
+    expect(
+      reservationUpdateResult({ ...row, reservationPhase: "GIVEN" }, "holder", "bought", now, false),
+    ).toBe("BOUGHT_IRREVERSIBLE");
+  });
+
+  it("does not use the bought verdict for a wish that is not a live reservation", () => {
+    expect(
+      reservationUpdateResult(
+        { status: "CLOSED", reservedById: "holder", reservationPhase: "ACTIVE" },
+        "holder",
+        "bought",
+        now,
+        false,
+      ),
+    ).toBe("CONFLICT");
   });
 
   it("accepts an extension only from ACTIVE before the deadline", () => {
@@ -413,20 +440,37 @@ describe("updateMyReservation", () => {
     if (result.ok) expect(result.data.bought).toBe(true);
   });
 
-  it("keeps AWAITING_OWNER when the bought mark is cleared", async () => {
-    findFirst
-      .mockResolvedValueOnce({ ...preflight, reservationPhase: "AWAITING_OWNER", reservationBought: true })
-      .mockResolvedValueOnce(cardRow({ reservationPhase: "AWAITING_OWNER", reservationBought: false }));
-    setReservationBought.mockResolvedValue("success");
+  /**
+   * D-80 (FR-64, AD-9): a clear request is refused before any write, so the mark
+   * and the phase stay as they were and the client re-reads the card.
+   */
+  it("refuses to clear the bought mark and writes nothing", async () => {
+    findFirst.mockResolvedValueOnce({ ...preflight, reservationPhase: "AWAITING_OWNER" });
 
     const result = await updateMyReservation(headers, "g1", { action: "bought", value: false });
 
-    expect(setReservationBought).toHaveBeenCalledWith("g1", "holder", { value: false });
+    expect(result).toMatchObject({
+      ok: false,
+      code: "CONFLICT",
+      message: "The bought mark cannot be cleared",
+      reason: "RESERVATION_BOUGHT_IRREVERSIBLE",
+    });
+    expect(setReservationBought).not.toHaveBeenCalled();
+    // The preflight is the only read: nothing was re-read or rewritten.
+    expect(findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers the same card for a repeated bought mark", async () => {
+    findFirst
+      .mockResolvedValueOnce(preflight)
+      .mockResolvedValueOnce(cardRow({ reservationBought: true }));
+    setReservationBought.mockResolvedValue("success");
+
+    const result = await updateMyReservation(headers, "g1", { action: "bought", value: true });
+
+    expect(setReservationBought).toHaveBeenCalledWith("g1", "holder", { value: true });
     expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.data.phase).toBe("AWAITING_OWNER");
-      expect(result.data.bought).toBe(false);
-    }
+    if (result.ok) expect(result.data.bought).toBe(true);
   });
 
   it("marks the wish as given with one phase write and answers the card", async () => {

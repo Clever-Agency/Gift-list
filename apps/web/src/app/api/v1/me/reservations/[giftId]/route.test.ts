@@ -104,6 +104,16 @@ describe("PATCH /api/v1/me/reservations/[giftId]", () => {
     ["NOT_FOUND", 404, { ok: false, code: "NOT_FOUND", message: "Gift not found" }],
     ["CONFLICT", 409, { ok: false, code: "CONFLICT", message: "The reservation cannot be changed" }],
     [
+      "BOUGHT_IRREVERSIBLE",
+      409,
+      {
+        ok: false,
+        code: "CONFLICT",
+        message: "The bought mark cannot be cleared",
+        reason: "RESERVATION_BOUGHT_IRREVERSIBLE",
+      },
+    ],
+    [
       "DUE_OUT_OF_RANGE",
       400,
       {

@@ -71,8 +71,11 @@ export async function actOnNotification(
         if (!isDueOnInRange(command.dueOn, timeZone, now)) return invalidDate;
         const dueAt = reservationDueAtFromDueOn(command.dueOn, timeZone);
         outcome = await service.extendReservation(giftId, userId, { dueAt, timeZone, at: now });
-      } else if (command.action === "bought" || command.action === "clearBought") {
-        outcome = await service.setReservationBought(giftId, userId, { value: command.action === "bought" });
+      } else if (command.action === "bought") {
+        // D-80 (FR-64, AD-9): «Купил» is one-way. `clearBought` of an older
+        // client is no longer an action: it falls through to `stale`, and the
+        // store refuses a `false` write even if a new caller attempts one.
+        outcome = await service.setReservationBought(giftId, userId, { value: true });
       } else if (command.action === "given") {
         outcome = await service.markReservationGiven(giftId, userId, now);
       } else if (command.action === "release") {

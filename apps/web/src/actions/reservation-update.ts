@@ -16,6 +16,7 @@ import type { Prisma } from "@/db/generated/client";
 import {
   canExtendReservation,
   canSetReservationAttributes,
+  canSetReservationBought,
   type ReservationPhase,
 } from "@/domain/gift-status";
 import {
@@ -73,6 +74,18 @@ const duePassed = {
   reason: "RESERVATION_DUE_PASSED" as const,
 };
 
+/**
+ * D-80 (FR-64, AD-9): «Купил» is one-way. A body that asks to clear the mark is
+ * refused with its own reason, so an old client shows «Отметку нельзя снять»
+ * instead of the generic conflict, and `bought` stays `true`.
+ */
+const boughtIrreversible = {
+  ok: false as const,
+  code: "CONFLICT" as const,
+  message: "The bought mark cannot be cleared",
+  reason: "RESERVATION_BOUGHT_IRREVERSIBLE" as const,
+};
+
 function validation(field?: string) {
   return {
     ok: false as const,
@@ -126,8 +139,16 @@ export type ReservationUpdateRow = {
   readonly reservationDueAt?: Date | null;
 };
 
-/** The one verdict of a `PATCH`; `DUE_PASSED` refuses an extension after the deadline. */
-export type ReservationUpdateVerdict = "ok" | "NOT_FOUND" | "CONFLICT" | "DUE_PASSED";
+/**
+ * The one verdict of a `PATCH`; `DUE_PASSED` refuses an extension after the
+ * deadline, `BOUGHT_IRREVERSIBLE` refuses a request to clear «Купил» (D-80).
+ */
+export type ReservationUpdateVerdict =
+  | "ok"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "DUE_PASSED"
+  | "BOUGHT_IRREVERSIBLE";
 
 /**
  * Story 5.5: the one classification of a row for a `PATCH` of the holder.
@@ -145,6 +166,11 @@ export type ReservationUpdateVerdict = "ok" | "NOT_FOUND" | "CONFLICT" | "DUE_PA
  * нельзя» instead of a generic conflict. The wish and the reservation are not
  * touched; «Подарил», «Купил» and the release stay available.
  *
+ * D-80 (FR-64): `bought` is one-way. `value: true` passes (a repeated press is an
+ * idempotent success), `value: false` answers `BOUGHT_IRREVERSIBLE` and the mark
+ * stays `true`. `given` is irreversible by construction: no action moves a
+ * `GIVEN` phase back, and an extension from it is a plain `CONFLICT`.
+ *
  * The same function classifies the result of a lost CAS, so the preflight and the
  * race answer with one vocabulary.
  */
@@ -153,10 +179,15 @@ export function reservationUpdateResult(
   actorId: string,
   action: ReservationActionBody["action"],
   now: Date = new Date(),
+  value: boolean = true,
 ): ReservationUpdateVerdict {
   if (row === null) return "NOT_FOUND";
   if (row.reservedById !== actorId) return "NOT_FOUND";
   if (!canSetReservationAttributes(row)) return "CONFLICT";
+  // D-80: only `false → true`. A clear request is refused before any write.
+  if (action === "bought" && !canSetReservationBought(row, value)) {
+    return "BOUGHT_IRREVERSIBLE";
+  }
   if (action === "extend" && !canExtendReservation({ ...row, reservationDueAt: row.reservationDueAt ?? null }, now)) {
     return row.reservationPhase === null || row.reservationPhase === "GIVEN"
       ? "CONFLICT"
@@ -207,6 +238,11 @@ function requestLocale(headers: Headers): SupportedLocale {
  * unfriend or a block the holder keeps control of the reservation (A-14), so the
  * action still passes and only `canOpenGift` on the returned card turns `false`.
  *
+ * D-80 (FR-64): «Купил» is one-way — this use-case accepts only `value: true`
+ * and answers `CONFLICT`/`RESERVATION_BOUGHT_IRREVERSIBLE` for a clear request;
+ * «Подарил» has no reverse action at all. The store repeats both rules in its
+ * CAS, so the action is not the only gate.
+ *
  * The status is never touched, so no audit line is written (NFR-6 audits a status
  * transition only; Story 5.5 has none).
  */
@@ -231,9 +267,16 @@ export async function updateMyReservation(
     select: reservationUpdateSelect,
   });
 
-  const verdict = reservationUpdateResult(stored, actorId, parsed.data.action, now);
+  const verdict = reservationUpdateResult(
+    stored,
+    actorId,
+    parsed.data.action,
+    now,
+    parsed.data.action === "bought" ? parsed.data.value : undefined,
+  );
   if (verdict === "NOT_FOUND") return notFound;
   if (verdict === "DUE_PASSED") return duePassed;
+  if (verdict === "BOUGHT_IRREVERSIBLE") return boughtIrreversible;
   if (verdict === "CONFLICT") return conflict;
 
   let outcome: "success" | "lost";
@@ -295,9 +338,16 @@ export async function updateMyReservation(
       where: { id: giftId },
       select: reservationUpdateSelect,
     });
-    const afterVerdict = reservationUpdateResult(after, actorId, parsed.data.action, now);
+    const afterVerdict = reservationUpdateResult(
+      after,
+      actorId,
+      parsed.data.action,
+      now,
+      parsed.data.action === "bought" ? parsed.data.value : undefined,
+    );
     if (afterVerdict === "NOT_FOUND") return notFound;
     if (afterVerdict === "DUE_PASSED") return duePassed;
+    if (afterVerdict === "BOUGHT_IRREVERSIBLE") return boughtIrreversible;
     return conflict;
   }
 

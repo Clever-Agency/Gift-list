@@ -246,9 +246,14 @@ export function giftStatusTransaction(
       return created > 0 ? "success" : "lost";
     },
     async setReservationBought(giftId, actorId, write) {
+      // D-80 (FR-64, AD-9): «Купил» is set once. A clear request is refused here
+      // as well, so a caller that skipped `canSetReservationBought` — an old
+      // notification command, for instance — cannot clear the mark. A repeated
+      // `true` writes the same value and stays an idempotent success.
+      if (!write.value) return "lost";
       const { count } = await tx.gift.updateMany({
         where: { id: giftId, status: "RESERVED", reservedById: actorId },
-        data: { reservationBought: write.value },
+        data: { reservationBought: true },
       });
       return count === 1 ? "success" : "lost";
     },

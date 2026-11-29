@@ -29,6 +29,12 @@ export type ProfileResult =
       gifts: GiftCard[];
       owner: ProfileOwner;
       relationship: ProfileRelationship;
+      /**
+       * The owner's immutable share token (AD-6). Only the owner's own profile
+       * answer carries it; another viewer's answer has no such key, so the copy
+       * action of the header can never hand a visitor the owner's link.
+       */
+      publicToken?: string;
       /** Present only while the server reports a live rejection cooldown. */
       inviteCooldown?: ProfileInviteCooldown;
       /**
@@ -92,6 +98,12 @@ export async function fetchProfile(nick: string): Promise<ProfileResult> {
     // Only `/u/:nick` adds this closed field (Story 4.1.2). A body without it
     // cannot claim a friendship: the weakest relation is the safe default.
     relationship: parsed.data.relationship ?? "NONE",
+    // AD-6: only the owner's own profile answer carries the share token; a
+    // stranger, a friend or a subscriber gets no key, so the header menu of their
+    // profile has nothing to copy.
+    ...(parsed.data.publicToken === undefined
+      ? {}
+      : { publicToken: parsed.data.publicToken }),
     // Story 4.2.3: the profile-only live rejection window. Absence means the
     // window is closed, so the screen shows no cooldown text at all.
     ...(parsed.data.inviteCooldown === undefined

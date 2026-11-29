@@ -546,6 +546,8 @@
     },
     "edit": "Изменить",
     "editLabel": "Изменить профиль",
+    "editAction": "Редактировать",
+    "actionsLabel": "Действия: {name}",
     "relationship": {
       "addFriend": "Добавить в друзья",
       "acceptInvite": "Принять приглашение",

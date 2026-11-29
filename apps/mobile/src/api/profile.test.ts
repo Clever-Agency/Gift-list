@@ -60,6 +60,29 @@ describe("fetchProfile", () => {
     expect(api.apiRequest).toHaveBeenCalledWith("/api/v1/u/anya");
   });
 
+  it("passes the owner's publicToken through (AD-6)", async () => {
+    api.apiRequest.mockResolvedValue(
+      answer({ access: "gifts", gifts: [card()], owner, publicToken: "tok-1" }),
+    );
+
+    await expect(fetchProfile("anya")).resolves.toEqual({
+      ok: true,
+      access: "gifts",
+      gifts: [card()],
+      owner,
+      relationship: "NONE",
+      publicToken: "tok-1",
+    });
+  });
+
+  it("leaves publicToken absent when the server did not send it", async () => {
+    api.apiRequest.mockResolvedValue(answer({ access: "gifts", gifts: [], owner }));
+
+    const result = await fetchProfile("anya");
+
+    expect(result).not.toHaveProperty("publicToken");
+  });
+
   it("passes the closed relationship of the profile answer through", async () => {
     api.apiRequest.mockResolvedValue(
       answer({ access: "gifts", gifts: [], owner, relationship: "INCOMING_PENDING" }),

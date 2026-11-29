@@ -26,13 +26,6 @@ export type PublicWishData = {
   gift: GiftCard;
 };
 
-/** The wire status is upper-case; the visual pill takes the lower-case tone. */
-const STATUS_PILL = {
-  OPEN: "open",
-  RESERVED: "reserved",
-  CLOSED: "closed",
-} as const;
-
 export type PublicWishViewProps = {
   view: PublicWishData;
   locale: SupportedLocale;
@@ -158,10 +151,15 @@ export function PublicWishView({ view, locale, listPath, wishlistPath }: PublicW
               />
             </YStack>
           ) : null}
-          <StatusPill
-            status={STATUS_PILL[gift.status]}
-            label={messages.app.gift.status[gift.status]}
-          />
+          {/* D-77: an open wish is never labelled. The page has no photo yet, so a
+              reserved wish still spells the status out; the lock of `PhotoOverlay`
+              takes this place when the photo arrives. */}
+          {gift.status === "OPEN" ? null : (
+            <StatusPill
+              status={gift.status === "CLOSED" ? "closed" : "reserved"}
+              label={messages.app.gift.status[gift.status]}
+            />
+          )}
           {tagLabels.length > 0 ? (
             <TagChipList
               labels={tagLabels}

@@ -33,7 +33,8 @@ export type GiftDetailProps = {
 
 /**
  * Тело страницы желания `/gifts/{id}` (D-63): одни и те же поля для владельца и
- * гостя — название, описание, цена, ссылка на магазин, статус, теги. Только
+ * гостя — название, описание, цена, ссылка на магазин, статус, теги. Открытое
+ * желание статусом не подписано, закрытое — плашкой «Получен» (D-77). Только
  * владельцу показывается «Кто видит». Признаков брони здесь нет: даже если
  * сервер по ошибке пришлёт `RESERVED` с держателем, владелец прочитает желание
  * как открытое — та же вторая проверка, что и на серверной карточке.
@@ -45,6 +46,7 @@ export function GiftDetail({ gift, viewer, children, actions }: GiftDetailProps)
   const tGift = useTranslations("app.gift");
   const locale = useLocale();
   const link = gift.linkUrl;
+  // D-49: the owner never sees a reservation, so a stale `RESERVED` reads as open.
   const status = viewer === "owner" && gift.status === "RESERVED" ? "OPEN" : gift.status;
 
   return (
@@ -79,7 +81,10 @@ export function GiftDetail({ gift, viewer, children, actions }: GiftDetailProps)
           />
         </YStack>
       ) : null}
-      <StatusPill status={status} />
+      {/* D-77: an open wish is never labelled. Until the page gets its photo (P2.6),
+          a reserved wish still spells its status out here; once the photo is on the
+          page the lock of `PhotoOverlay` takes this place. */}
+      {status === "OPEN" ? null : <StatusPill status={status} />}
       {gift.tags.length > 0 ? (
         <TagChipList
           labels={gift.tags.map(function tagLabel(tag) {

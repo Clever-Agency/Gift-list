@@ -297,7 +297,7 @@ describe("деталь желания: снятие своей брони", () =
     expect(releaseCalls()).toHaveLength(1);
     expect(releaseCalls()[0]![1]).toEqual({ method: "DELETE" });
     expect(dialogElement()).toBeNull();
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
     expect(text()).toContain("Куплю сам");
     expect(text()).not.toContain("Забронирован");
   });
@@ -940,7 +940,7 @@ describe("страница владельца: своё желание", () => {
     );
     await mount();
 
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
     expect(text()).not.toContain("Забронирован");
     expect(text()).not.toContain("Дарья");
     expect(text()).not.toContain("Берёт");

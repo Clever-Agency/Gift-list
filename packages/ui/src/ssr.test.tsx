@@ -3,7 +3,6 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Button } from "./button";
 import { GiftListProvider } from "./provider";
-import { StatusPill } from "./status-pill";
 import { testConfig } from "./test-utils";
 import { WishCard } from "./wish-card";
 
@@ -12,8 +11,10 @@ function page() {
     <GiftListProvider config={testConfig}>
       <WishCard
         title="Плед"
+        description="Мягкий и тёплый"
         price="2 500 ₽"
-        status={<StatusPill status="open" label="Свободно" />}
+        reserved
+        reservedLabel="Забронировано"
       />
       <Button label="Забронировать" variant="reserve" onPress={() => {}} />
     </GiftListProvider>

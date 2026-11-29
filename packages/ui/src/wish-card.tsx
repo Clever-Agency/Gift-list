@@ -2,6 +2,7 @@ import { View, styled } from "@tamagui/core";
 import { YStack } from "@tamagui/stacks";
 import { forwardRef, type ComponentRef, type ReactNode, type Ref } from "react";
 import { useHoverTransition } from "./hover";
+import { PhotoOverlay } from "./photo-overlay";
 import { PhotoPlaceholder } from "./photo-placeholder";
 import { Pressable } from "./pressable";
 import { Text } from "./text";
@@ -64,12 +65,31 @@ const TagsOverPhoto = styled(YStack, {
  */
 export type WishCardProps = {
   title: string;
+  /**
+   * The note under the title (`DESIGN.md` → WishCard): two lines with an ellipsis.
+   * The full text and the link live on the wish page (D-76) — the card is for
+   * choosing, not for reading.
+   */
+  description?: string | null;
   /** A closed wish reads as muted. */
   closed?: boolean;
   /** Formatted price, e.g. «12 000 ₽»: the v8 card shows the price without a store. */
   price?: string | null;
-  /** The StatusPill. */
-  status: ReactNode;
+  /**
+   * The special status under the price, e.g. the «Получен» pill of a closed wish.
+   * An open wish is never labelled (D-77), so the caller passes nothing for it.
+   */
+  status?: ReactNode;
+  /**
+   * Viewers only: the wish is reserved — a 40 % dark scrim with the lock over the
+   * photo (`DESIGN.md` → PhotoOverlay, D-77). The owner never gets it (D-49).
+   */
+  reserved?: boolean;
+  /**
+   * The translated word for the screen reader, e.g. «Забронировано». Without it the
+   * overlay stays decoration: `aria-hidden` and no name.
+   */
+  reservedLabel?: string;
   /** The tag row over the photo, e.g. the app's `TagChipList` (`DESIGN.md` → WishCard). */
   tags?: ReactNode;
   /**
@@ -83,7 +103,8 @@ export type WishCardProps = {
   onPress?: () => void;
   /**
    * The accessible name of the card button: the full content phrase from
-   * `DESIGN.md` → Доступность, e.g. «Плед, 2 500 ₽, Открыт, мечта, видимость всем».
+   * `DESIGN.md` → Доступность, e.g. «Плед, 2 500 ₽, Получен, мечта». An open wish has
+   * no status word in the phrase (D-77).
    * With `onPress` the app supplies it; without it the content text is the name.
    */
   pressLabel?: string;
@@ -127,8 +148,9 @@ export type WishCardProps = {
  * (CLE-129, T4.4), so the web opens it in a new tab like any link.
  *
  * v8 layout: the 4:5 photo plate on top (placeholder until a wish has a photo), with
- * the tag row over its bottom (`$2` inset, CLE-150: two places and «+N»); then the
- * title (two lines, ellipsis), the price, the status pill and the reservation line —
+ * the tag row over its bottom (`$2` inset, CLE-150: two places and «+N»); a reserved
+ * wish carries the lock overlay on the same plate (D-77). Then the title (two lines,
+ * ellipsis), the description (two lines, ellipsis), the price and the special status —
  * all below the photo on the page background, never as text on the photo. There is
  * no heart and no gifted-progress bar. D-54: there is no visibility chip either —
  * visibility changes only in the wish form. A `footer` makes an action block of the
@@ -138,9 +160,12 @@ export const WishCard = forwardRef<ComponentRef<typeof Pressable>, WishCardProps
   function WishCard(
     {
       title,
+      description,
       closed,
       price,
       status,
+      reserved,
+      reservedLabel,
       tags,
       reservation,
       onPress,
@@ -173,6 +198,12 @@ export const WishCard = forwardRef<ComponentRef<typeof Pressable>, WishCardProps
           testID={testID ? `${testID}-photo` : undefined}
         >
           <PhotoPlaceholder seed={title} />
+          {reserved ? (
+            <PhotoOverlay
+              label={reservedLabel}
+              testID={testID ? `${testID}-reserved` : undefined}
+            />
+          ) : null}
           {tags ? (
             <TagsOverPhoto testID={testID ? `${testID}-tags` : undefined}>
               {tags}
@@ -194,6 +225,18 @@ export const WishCard = forwardRef<ComponentRef<typeof Pressable>, WishCardProps
           >
             {title}
           </Text>
+          {description ? (
+            // D-76: two lines with an ellipsis, like the title; the full note and the
+            // link wait on the page. The description is secondary text in both themes.
+            <Text
+              kind="body-sm"
+              tone="muted"
+              numberOfLines={2}
+              testID={testID ? `${testID}-description` : undefined}
+            >
+              {description}
+            </Text>
+          ) : null}
           {price ? (
             <Text kind="label" fontWeight="600" tone={closed ? "muted" : "default"}>
               {price}

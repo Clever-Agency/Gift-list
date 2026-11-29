@@ -625,7 +625,7 @@ describe("мой вишлист: список", () => {
     expect(text()).toContain("Свитер");
     expect(text()).toContain(formatPrice(1050, "BYN", "ru"));
     expect(text()).toContain("Книга");
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
     expect(text()).toContain("Получен");
     expect(text()).not.toContain("Забронирован");
     expect(text()).not.toContain("Берёт Олег");
@@ -1440,7 +1440,7 @@ describe("мой вишлист: у владельца нет признаков
     }
   }
 
-  it("карточка из старого ответа: «Открыт», без имени, полосы и «Снять бронь»", async () => {
+  it("карточка из старого ответа: без статуса, имени, полосы и «Снять бронь»", async () => {
     respond(
       giftsAnswer([
         gift({
@@ -1452,7 +1452,8 @@ describe("мой вишлист: у владельца нет признаков
     );
     await mount();
 
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
+    expect(text()).not.toContain("Забронирован");
     await expectNoReservation(text());
     expect(text()).not.toContain("Снять бронь");
     expect(container.querySelector("[data-testid='owner-action-label']")).toBeNull();
@@ -1471,7 +1472,7 @@ describe("мой вишлист: у владельца нет признаков
     );
     await mount();
 
-    expect(text()).toContain("Открыт");
+    expect(text()).not.toContain("Открыт");
     await expectNoReservation(text());
     expect(text()).not.toContain("Снять бронь");
     // The card reads as open, and the page it links to has no reservation either:

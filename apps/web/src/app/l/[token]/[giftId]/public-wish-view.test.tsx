@@ -82,7 +82,8 @@ describe("PublicWishView: страница желания по ссылке", ()
     expect(html).toContain("Тёплый, цвет — овсяный.");
     expect(html).toContain(formatPrice(250000, "RUB", "ru"));
     expect(html).toContain("https://shop.example/pled");
-    expect(html).toContain("Открыт");
+    // D-77: an open wish is not labelled on the page either.
+    expect(html).not.toContain("Открыт");
     expect(html).toContain("Дом");
     expect(html).toContain('href="/l/tok-1"');
     expect(html).toContain("Назад к списку");
@@ -94,6 +95,18 @@ describe("PublicWishView: страница желания по ссылке", ()
     expect(html).toContain("Написать в техподдержку");
     // CLE-135: the back link is a raw `<a>` and takes the shared focus ring.
     expect(anchorOf(html, 'href="/l/tok-1"')).toContain(styles.link);
+  });
+
+  /**
+   * D-77: a closed wish spells «Получен» out; a reserved one is not left without a
+   * word while the page has no photo — the lock of `PhotoOverlay` comes with the
+   * photo, and until then the status stays a pill.
+   */
+  it("особый статус подписан: «Получен» и «Забронирован» (D-77)", () => {
+    expect(render(view({ status: "CLOSED" }))).toContain("Получен");
+    const reserved = render(view({ status: "RESERVED" }));
+    expect(reserved).toContain("Забронирован");
+    expect(reserved).not.toContain("Открыт");
   });
 
   /**

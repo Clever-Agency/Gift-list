@@ -298,6 +298,7 @@
       "RESERVED": "Забронирован",
       "CLOSED": "Получен"
     },
+    "reservedOverlay": "Забронировано",
     "visibility": {
       "PUBLIC": "Всем",
       "FRIENDS": "Друзьям",

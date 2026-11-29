@@ -634,10 +634,10 @@ describe("вишлист по ссылке: список", () => {
     const cardLink = container.querySelector(
       '[role="listitem"] [role="link"]',
     ) as HTMLElement;
-    // CLE-135: the guest card is named by the full `DESIGN.md` phrase, with the
-    // same status the pill shows — not by the title alone.
+    // CLE-135: the guest card is named by the full `DESIGN.md` phrase; D-77: an
+    // open wish has no status word in it.
     expect(cardLink.getAttribute("aria-label")).toBe(
-      `Наушники, ${formatPrice(250000, "RUB", "ru")}, Открыт`,
+      `Наушники, ${formatPrice(250000, "RUB", "ru")}`,
     );
     await act(async () => {
       cardLink.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -681,6 +681,11 @@ describe("вишлист по ссылке: список", () => {
       return (node.textContent ?? "").includes("Свитер");
     });
     expect(reserved, "карточка забронированного желания").toBeDefined();
+
+    // D-77: the reserved wish is marked by the lock over the photo, not by a pill.
+    const overlay = reserved?.querySelector<HTMLElement>('[role="img"]');
+    expect(overlay?.getAttribute("aria-label")).toBe("Забронировано");
+    expect(reserved?.textContent).not.toContain("Забронирован");
 
     // The card draws «Берёт Олег»: the name is the link, its target is the profile.
     expect(reserved?.textContent).toContain("Берёт");

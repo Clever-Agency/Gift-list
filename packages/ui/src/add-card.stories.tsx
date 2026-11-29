@@ -3,7 +3,6 @@ import { XStack, YStack } from "@tamagui/stacks";
 import type { ComponentType } from "react";
 import { propDoc } from "../../../.storybook/argTypes";
 import { AddCard, type AddCardProps } from "./add-card";
-import { StatusPill } from "./status-pill";
 import { Text } from "./text";
 import { WishCard } from "./wish-card";
 
@@ -125,7 +124,6 @@ export const InGrid: Story = {
               key={item.title}
               title={item.title}
               price={item.price}
-              status={<StatusPill status="open" label="Открыт" />}
               width={272}
               onPress={noop}
               pressLabel={`${item.title}, ${item.price}`}
@@ -157,7 +155,6 @@ export const Narrow: Story = {
         <WishCard
           title="Плед из овечьей шерсти"
           price="2 500 ₽"
-          status={<StatusPill status="open" label="Открыт" />}
           width={156}
         />
       </XStack>

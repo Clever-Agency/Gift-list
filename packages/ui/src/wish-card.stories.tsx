@@ -65,8 +65,8 @@ const READY_MENU = (
 /**
  * `WishCard` is the presentational gift card of v8: a vertical Pinterest card with a
  * 4:5 photo plate (the moon placeholder until a wish has a photo), the tags over its
- * bottom edge, and the title and the price under it on the page background, then the
- * status pill and the reservation line. There is no frame around the cell.
+ * bottom edge, and the title, description, price and the special status under it on
+ * the page background, then the reservation line. There is no frame around the cell.
  *
  * The sandbox turns the strings, the states and the width in the panel; the status,
  * tags, menu and footer are ready-made samples behind handles.
@@ -79,13 +79,15 @@ const meta = {
     docs: {
       description: {
         component: `
-\`WishCard\` is the presentational gift card of v8: a vertical Pinterest card with a 4:5 photo plate (the moon placeholder until a wish has a photo), the tags over its bottom edge, and the title and the price under it on the page background, then the status pill and the reservation line. There is no frame around the cell.
+\`WishCard\` is the presentational gift card of v8: a vertical Pinterest card with a 4:5 photo plate (the moon placeholder until a wish has a photo), the tags over its bottom edge, and the title, description, price and the special status under it on the page background, then the reservation line. There is no frame around the cell.
 
 What is not a prop:
 
 - The tags ride on the photo: bottom inset \`$2\`, two places (one tag — one chip, two — two chips, three and more — the first tag and «+N»), a translucent chip plate and an ellipsis on a long label (CLE-150, \`docs/ui-rules.md\` → п. 8). The tag row is a slot: the app passes \`TagChipList\` with \`slots={2}\`.
 - There is no photo URL: a wish without a photo always draws the placeholder, and its tint is seeded by the title. A future photo prop would be a separate change.
-- The app builds the status pill, the tag row and the menu; they arrive as slots. The «есть теги», «есть меню» and «есть действия» handles stand ready-made samples in.
+- D-77: an open wish is never labelled. \`status\` is the special state only — the «Получен» pill of a closed wish, or a custom note such as «В архиве»; \`reserved\` draws the \`PhotoOverlay\` with the lock on the photo, and \`reservedLabel\` gives the screen reader the word «Забронировано».
+- The description clamps to two lines with an ellipsis, exactly like the title: the full note and the link wait on the wish page (D-76).
+- The app builds the tag row and the menu; they arrive as slots. The «есть теги», «есть меню» and «есть действия» handles stand ready-made samples in.
 - With \`onPress\` or \`href\` the whole card is one target and the plate's shadow lifts on hover of any part of it, while the title is underlined — the card is the Tamagui group. With \`href\` the target is a real \`<a>\` (CLE-129, T4.4).
 - \`footer\` adds an action block — the buttons and the switch of a reservation card. It is a sibling of the card button too: nothing is nested, and Tab goes card first, actions next.
 - The focus order follows the screen: card button, then «⋯» (it stands above the booking line), then the reservation line, then the footer. The menu is absolutely positioned inside the photo area, so its place in the DOM does not move it (CLE-135).
@@ -104,8 +106,14 @@ What is not a prop:
       required: true,
       control: "text",
     }),
+    description: propDoc({
+      description:
+        "The wish note: two lines with an ellipsis, muted (`body-sm`). The full text waits on the wish page — the card is for choosing, not reading (D-76).",
+      type: "string | null",
+      control: "text",
+    }),
     closed: propDoc({
-      description: "A closed wish reads as muted: the title, the price and the status line drop to `muted`.",
+      description: "A closed wish reads as muted: the title, the description and the price drop to `muted`.",
       type: "boolean",
       defaultValue: "false",
     }),
@@ -117,10 +125,21 @@ What is not a prop:
     }),
     status: propDoc({
       description:
-        "The `StatusPill` of the wish. The sandbox draws «Открыт» or «Получен» for a closed card; the showcases below pass their own pill.",
+        "The special status under the price, e.g. the «Получен» pill of a closed wish or a «В архиве» note. An open wish gets nothing (D-77); the sandbox draws «Получен» for a closed card only.",
       type: "ReactNode",
-      required: true,
       control: false,
+    }),
+    reserved: propDoc({
+      description:
+        "Viewers only: the wish is reserved — the 40 % dark scrim and the lock of `PhotoOverlay` over the photo (D-77). The owner never sees it (D-49).",
+      type: "boolean",
+      defaultValue: "false",
+    }),
+    reservedLabel: propDoc({
+      description:
+        "The word the screen reader hears for the lock, e.g. «Забронировано». Without it the overlay is decoration only.",
+      type: "string",
+      control: "text",
     }),
     tags: propDoc({
       description:
@@ -148,7 +167,7 @@ What is not a prop:
     }),
     pressLabel: propDoc({
       description:
-        "The accessible name of the card button, e.g. «Плед, 2 500 ₽, Открыт, мечта».",
+        "The accessible name of the card button, e.g. «Плед, 2 500 ₽, Получен, мечта». An open wish has no status word in the phrase.",
       type: "string",
       control: "text",
     }),
@@ -223,11 +242,13 @@ What is not a prop:
   },
   args: {
     title: "Плед из шерсти мериноса",
+    description: "Мягкий и тёплый, подходит для холодных вечеров у камина",
     price: "2 500 ₽",
     width: 240,
     closed: false,
+    reserved: false,
     listItem: true,
-    pressLabel: "Плед из шерсти мериноса, 2 500 ₽, Открыт, мечта, для дома",
+    pressLabel: "Плед из шерсти мериноса, 2 500 ₽, мечта, для дома",
     testID: "wish-card",
     withTags: true,
     withMenu: false,
@@ -258,19 +279,19 @@ function WishCardPreview({
   menu,
   footer,
   status,
+  reserved,
+  reservedLabel,
   ...cardArgs
 }: WishCardCatalogProps) {
   return (
     <WishCard
       {...cardArgs}
       status={
-        status ?? (
-          <StatusPill
-            status={cardArgs.closed ? "closed" : "open"}
-            label={cardArgs.closed ? "Получен" : "Открыт"}
-          />
-        )
+        status ??
+        (cardArgs.closed ? <StatusPill status="closed" label="Получен" /> : undefined)
       }
+      reserved={reserved}
+      reservedLabel={reserved ? (reservedLabel ?? "Забронировано") : reservedLabel}
       tags={withTags ? (tags ?? READY_TAGS) : tags}
       menu={withMenu ? (menu ?? READY_MENU) : menu}
       footer={withFooter ? (footer ?? READY_FOOTER) : footer}
@@ -289,7 +310,7 @@ WishCardPreview.displayName = "WishCardPreview";
 export const Playground: Story = {
   args: {
     onPress: noop,
-    pressLabel: "Плед из шерсти мериноса, 2 500 ₽, Открыт, мечта, для дома",
+    pressLabel: "Плед из шерсти мериноса, 2 500 ₽, мечта, для дома",
     reservation: null,
     withMenu: true,
   },
@@ -312,7 +333,7 @@ export const Hover: Story = {
   tags: ["!dev"],
   args: {
     onPress: noop,
-    pressLabel: "Плед из шерсти мериноса, 2 500 ₽, Открыт, мечта, для дома",
+    pressLabel: "Плед из шерсти мериноса, 2 500 ₽, мечта, для дома",
     reservation: null,
     withMenu: true,
   },
@@ -362,7 +383,7 @@ export const WithFooter: Story = {
   },
 };
 
-/** A plain open wish: the photo placeholder with tags over it, the title, the price and the status. */
+/** A plain open wish: the photo placeholder with tags over it, the title, the description and the price — no status word (D-77). */
 export const Open: Story = {
   tags: ["!dev"],
   render: function OpenStory(args) {
@@ -427,11 +448,11 @@ export const NoPhotoPlaceholder: Story = {
   },
 };
 
-/** A booked wish shows the reservation line in the reserved colour. */
+/** A booked wish: the lock over the photo and the reservation line in the reserved colour. */
 export const Reserved: Story = {
   tags: ["!dev"],
   args: {
-    status: <StatusPill status="reserved" label="Забронирован" />,
+    reserved: true,
     reservation: "Бронирует Анна до 4 ноября",
   },
   render: function ReservedStory(args) {
@@ -450,7 +471,7 @@ export const Reserved: Story = {
 export const ReservedHolderLink: Story = {
   tags: ["!dev"],
   args: {
-    status: <StatusPill status="reserved" label="Забронирован" />,
+    reserved: true,
     reservation: (
       <XStack gap="$1" alignItems="center" flexWrap="wrap">
         <Text kind="label" tone="reserved">
@@ -560,6 +581,29 @@ export const LongTitleNarrow: Story = {
   globals: { viewport: { value: "w360" } },
 };
 
+/**
+ * A long Cyrillic description clamps to two lines with an ellipsis at 360 px (D-76):
+ * the card keeps the same height as its neighbours, and the full note waits on the
+ * wish page.
+ */
+export const LongDescriptionNarrow: Story = {
+  tags: ["!dev"],
+  args: {
+    title: "Тёплый свитер крупной вязки",
+    description:
+      "Очень длинное описание подарка на несколько строк: чем он хорош, почему именно этот цвет и размер и как его будут беречь долгие годы после праздника",
+    price: null,
+  },
+  render: function LongDescriptionNarrowStory(args) {
+    return (
+      <CardGrid>
+        <WishCardPreview {...args} width="calc(50% - 8px)" />
+      </CardGrid>
+    );
+  },
+  globals: { viewport: { value: "w360" } },
+};
+
 /** The loading state has the same shape as the card: plate, two lines, chip footer. */
 export const LoadingSkeleton: Story = {
   tags: ["!dev"],
@@ -578,8 +622,8 @@ export const PhoneGrid: Story = {
   tags: ["!dev"],
   render: function PhoneGridStory(args) {
     const cards = [
-      { key: "open", status: <StatusPill status="open" label="Открыт" /> },
-      { key: "reserved", status: <StatusPill status="reserved" label="Забронирован" /> },
+      { key: "open", reserved: false },
+      { key: "reserved", reserved: true },
     ];
     return (
       <CardGrid>
@@ -589,7 +633,7 @@ export const PhoneGrid: Story = {
               key={item.key}
               {...args}
               title={item.key === "open" ? "Плед из шерсти мериноса" : "Керамическая кружка"}
-              status={item.status}
+              reserved={item.reserved}
               width="calc(50% - 8px)"
             />
           );

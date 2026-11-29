@@ -26,13 +26,6 @@ import type { LinkView } from "./link-page";
 
 export type PublicWishlistData = Extract<LinkView, { kind: "gifts" }>;
 
-/** The wire status is upper-case; the visual pill takes the lower-case tone. */
-const STATUS_PILL = {
-  OPEN: "open",
-  RESERVED: "reserved",
-  CLOSED: "closed",
-} as const;
-
 export type PublicWishlistViewProps = {
   view: PublicWishlistData;
   locale: SupportedLocale;
@@ -91,12 +84,19 @@ export function PublicWishlistView({
     });
     // `DESIGN.md` → Доступность: the pressable zone of the card is named by one
     // phrase — title, price, status and all tags, built by the shared helper of
-    // `@gift-list/ui` (CLE-135). The status is the pill the guest already sees;
-    // the reservation line stays out of the name and adds no new disclosure.
+    // `@gift-list/ui` (CLE-135). D-77: an open wish is not labelled; a reserved one
+    // is marked by the lock, and its word joins the phrase; the reservation line
+    // stays out of the name and adds no new disclosure.
+    const statusLabel =
+      gift.status === "RESERVED"
+        ? messages.app.gift.reservedOverlay
+        : gift.status === "CLOSED"
+          ? messages.app.gift.status.CLOSED
+          : null;
     const pressLabel = joinCardName([
       gift.title,
       price,
-      messages.app.gift.status[gift.status],
+      statusLabel,
       tagLabels.length > 0 ? tagLabels.join(", ") : null,
     ]);
     // Story 5.7 / «Подписи брони»: the guest sees the stage «Подарено» (and
@@ -149,13 +149,17 @@ export function PublicWishlistView({
       >
         <WishCard
           title={gift.title}
+          description={gift.description}
           closed={gift.status === "CLOSED"}
           price={price}
           status={
-            <StatusPill
-              status={STATUS_PILL[gift.status]}
-              label={messages.app.gift.status[gift.status]}
-            />
+            gift.status === "CLOSED" ? (
+              <StatusPill status="closed" label={messages.app.gift.status.CLOSED} />
+            ) : undefined
+          }
+          reserved={gift.status === "RESERVED"}
+          reservedLabel={
+            gift.status === "RESERVED" ? messages.app.gift.reservedOverlay : undefined
           }
           tags={
             tagLabels.length > 0 ? (

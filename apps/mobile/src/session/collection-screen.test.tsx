@@ -14,9 +14,9 @@ const mocks = vi.hoisted(function makeMocks() {
     state: "ready" as "ready" | "anonymous",
     replace: vi.fn(),
     push: vi.fn(),
+    navigate: vi.fn(),
     signOut: vi.fn(),
     fetchCollection: vi.fn(),
-    addCollectionItem: vi.fn(),
     params: { id: "c1" } as Record<string, string | undefined>,
   };
 });
@@ -42,7 +42,7 @@ vi.mock("@/session/auth-context", function authModule() {
 vi.mock("expo-router", async function routerModule() {
   const { createElement, cloneElement } = await import("react");
   return {
-    router: { replace: mocks.replace, push: mocks.push },
+    router: { replace: mocks.replace, push: mocks.push, navigate: mocks.navigate },
     Stack: { Screen: function TestScreen() { return null; } },
     useLocalSearchParams: function params() { return mocks.params; },
     // The 404 page draws `NavLink`; the router's `Link` hands `href` to its child.
@@ -78,10 +78,7 @@ vi.mock("expo-linking", function linking() {
 });
 
 vi.mock("@/api/collections", function api() {
-  return {
-    fetchCollection: mocks.fetchCollection,
-    addCollectionItem: mocks.addCollectionItem,
-  };
+  return { fetchCollection: mocks.fetchCollection };
 });
 
 const collection = {
@@ -108,25 +105,6 @@ const collection = {
   ],
 };
 
-const card = {
-  id: "g1",
-  title: "Термос",
-  description: "Держит тепло сутки",
-  priceAmount: null,
-  priceCurrency: null,
-  linkUrl: "https://shop.example/termos",
-  visibility: "PUBLIC",
-  quantity: "SINGLE",
-  expiresOn: null,
-  archivedAt: null,
-  tags: [],
-  status: "OPEN",
-  reservedBy: null,
-  reservationLabel: null,
-  ownerAction: null,
-  undoUntil: null,
-};
-
 let root: Root;
 let container: HTMLElement;
 
@@ -141,8 +119,14 @@ async function mount() {
   await settle(10);
 }
 
-function addButton(itemId: string): HTMLButtonElement | null {
-  return container.querySelector<HTMLButtonElement>(`[data-testid="collection-add-${itemId}"]`);
+function cardLink(itemId: string): HTMLAnchorElement | null {
+  return container.querySelector<HTMLAnchorElement>(
+    `[data-testid="collection-item-${itemId}"] [role="link"]`,
+  );
+}
+
+function heart(itemId: string): HTMLAnchorElement | null {
+  return container.querySelector<HTMLAnchorElement>(`[data-testid="collection-heart-${itemId}"]`);
 }
 
 beforeEach(function reset() {
@@ -151,7 +135,6 @@ beforeEach(function reset() {
   mocks.params = { id: "c1" };
   mocks.signOut.mockResolvedValue({ ok: true });
   mocks.fetchCollection.mockResolvedValue({ ok: true, collection });
-  mocks.addCollectionItem.mockResolvedValue({ ok: true, gift: card });
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -176,21 +159,86 @@ describe("Подборка", () => {
     expect(mocks.fetchCollection).not.toHaveBeenCalled();
   });
 
-  it("показывает заголовок, описание и идеи со ссылкой и картинкой", async function detail() {
+  it("сетка карточек: фото, две строки текста и ссылка на страницу идеи", async function detail() {
     await mount();
 
     expect(mocks.fetchCollection).toHaveBeenCalledWith("c1");
     expect(container.textContent).toContain("Для рыбалки");
     expect(container.textContent).toContain("Идеи для тех, кто любит воду");
-    expect(container.textContent).toContain("Термос");
-    expect(container.textContent).toContain("Держит тепло сутки");
-    expect(container.textContent).toContain("Складной нож");
-    expect(container.querySelectorAll('[role="list"] [role="listitem"]')).toHaveLength(2);
 
-    const photo = container.querySelector('[data-testid="collection-item-photo-i1"]');
-    expect(photo?.getAttribute("src")).toBe("https://cdn.example.com/termos.jpg");
-    const link = container.querySelector('a[href="https://shop.example/termos"]');
-    expect(link).not.toBeNull();
+    const grid = container.querySelector('[data-testid="collection-items"]');
+    expect(grid?.getAttribute("role")).toBe("list");
+    expect(grid?.getAttribute("aria-label")).toBe("Идеи подборки");
+    expect(grid?.querySelectorAll('[role="listitem"]')).toHaveLength(2);
+
+    // The whole card is the link to the idea page, named by its visible text.
+    const first = cardLink("i1");
+    expect(first).not.toBeNull();
+    expect(first?.getAttribute("href")).toBe("/collections/c1/items/i1");
+    expect(first?.getAttribute("aria-label")).toBe("Термос, Держит тепло сутки");
+    expect(first?.textContent).toContain("Термос");
+    expect(first?.textContent).toContain("Держит тепло сутки");
+    // The picture is on the card; the store link and the full note are not.
+    const image = container.querySelector<HTMLImageElement>(
+      '[data-testid="collection-item-i1-image"]',
+    );
+    expect(image?.getAttribute("src")).toBe("https://cdn.example.com/termos.jpg");
+    expect(container.querySelector('a[href="https://shop.example/termos"]')).toBeNull();
+
+    // No photo — the v8 stand-in of the plate, no image element.
+    expect(
+      container.querySelector('[data-testid="collection-item-i2-image"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="collection-item-i2-photo"] svg'),
+    ).not.toBeNull();
+  });
+
+  it("сердечко на фото ведёт в форму нового желания и не вложено в карточку", async function hearts() {
+    await mount();
+
+    const first = heart("i1");
+    expect(first).not.toBeNull();
+    expect(first?.getAttribute("href")).toBe("/gifts/new?from=collection-item:i1");
+    expect(first?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
+    expect(heart("i2")?.getAttribute("href")).toBe("/gifts/new?from=collection-item:i2");
+
+    // The heart is a sibling of the card target inside the one list item.
+    const card = container.querySelector('[data-testid="collection-item-i1"]');
+    expect(card?.contains(first as Node)).toBe(false);
+    expect(first?.closest('[role="listitem"]')).not.toBeNull();
+
+    // D-75: there is no «Добавить в мой вишлист» button and no «Добавлено» state.
+    expect(container.querySelector('[data-testid^="collection-add-"]')).toBeNull();
+    expect(container.textContent).not.toContain("Добавлено");
+  });
+
+  it("карточка открывает идею в приложении, изменённый клик остаётся браузеру", async function cardPress() {
+    await mount();
+
+    await act(async function pressCard() {
+      cardLink("i1")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(mocks.navigate).toHaveBeenCalledWith("/collections/c1/items/i1");
+
+    mocks.navigate.mockClear();
+    await act(async function pressWithCtrl() {
+      cardLink("i1")?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, ctrlKey: true }),
+      );
+    });
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("сердечко открывает предзаполненную форму, а не карточку", async function heartPress() {
+    await mount();
+
+    await act(async function pressHeart() {
+      heart("i1")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(mocks.navigate).toHaveBeenCalledWith("/gifts/new?from=collection-item:i1");
+    expect(mocks.navigate).toHaveBeenCalledTimes(1);
   });
 
   it("неопубликованная или чужая подборка — общая страница «не найдено»", async function missing() {
@@ -198,62 +246,8 @@ describe("Подборка", () => {
     await mount();
 
     expect(container.textContent).toContain("Страница не найдена");
-    expect(container.textContent).not.toContain("Добавить в мой вишлист");
-  });
-
-  it("добавление: кнопка становится «Добавлено», toast подтверждает, второй раз не уходит", async function added() {
-    await mount();
-
-    const button = addButton("i1");
-    expect(button?.textContent).toContain("Добавить в мой вишлист");
-    await act(async function pressAdd() {
-      button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await settle(10);
-
-    expect(mocks.addCollectionItem).toHaveBeenCalledWith("c1", "i1");
-    expect(addButton("i1")?.textContent).toContain("Добавлено");
-    expect(addButton("i1")?.disabled).toBe(true);
-    expect(container.textContent).toContain("Добавлено в вишлист");
-    // The other idea keeps its own button.
-    expect(addButton("i2")?.textContent).toContain("Добавить в мой вишлист");
-
-    await act(async function pressAgain() {
-      addButton("i1")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(mocks.addCollectionItem).toHaveBeenCalledTimes(1);
-  });
-
-  it("ошибка сети оставляет кнопку и показывает существующий текст", async function networkFailure() {
-    mocks.addCollectionItem.mockResolvedValue({ ok: false, network: true });
-    await mount();
-
-    await act(async function pressAdd() {
-      addButton("i1")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await settle(10);
-
-    expect(container.textContent).toContain("Нет соединения. Попробуйте ещё раз.");
-    expect(addButton("i1")?.textContent).toContain("Добавить в мой вишлист");
-    expect(addButton("i1")?.disabled).toBe(false);
-  });
-
-  it("лимит и проверки желания показываются текстом ошибки", async function refusal() {
-    mocks.addCollectionItem.mockResolvedValue({
-      ok: false,
-      code: "VALIDATION",
-      message: "Invalid input",
-      field: "title",
-    });
-    await mount();
-
-    await act(async function pressAdd() {
-      addButton("i1")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await settle(10);
-
-    expect(container.textContent).toContain("Проверьте введённые данные.");
-    expect(addButton("i1")?.disabled).toBe(false);
+    expect(container.querySelector('[data-testid="collection-items"]')).toBeNull();
+    expect(container.querySelector('[data-testid^="collection-heart-"]')).toBeNull();
   });
 
   it("ошибка чтения даёт «Повторить», повтор читает снова", async function retry() {

@@ -1,27 +1,31 @@
-import type { EditorialCollectionDetail, EditorialItem } from "@gift-list/contracts";
+import type { EditorialCollectionDetail } from "@gift-list/contracts";
 import {
   Button,
   Column,
   Heading,
+  HeartButton,
+  joinCardName,
   LoadingCards,
   PageContainer,
   PageScroll,
-  Photo,
   SafeArea,
   Screen,
   Text,
+  WishCard,
   YStack,
 } from "@gift-list/ui";
-import { Stack } from "expo-router";
-import { openURL } from "expo-linking";
+import { router, Stack } from "expo-router";
 import type { ReactNode } from "react";
 import { Platform } from "react-native";
 import { useTranslations } from "use-intl";
 import { getBrandName } from "@/config/env";
+import { pressLink } from "@/navigation/link-press";
+import { CardGridList } from "@/ui/card-grid-list";
 import { NotFoundScreen } from "@/ui/not-found-screen";
 import { SiteFooter } from "@/ui/site-footer";
+import { useCardGrid } from "@/ui/use-card-grid";
 
-/** One published collection: the loaded card, the skeleton, a 404 or a failed read. */
+/** One published collection: the loaded grid, the skeleton, a 404 or a failed read. */
 export type CollectionState =
   | { status: "loading" }
   | { status: "ready"; collection: EditorialCollectionDetail }
@@ -30,34 +34,28 @@ export type CollectionState =
 
 export type CollectionScreenProps = {
   state: CollectionState;
-  /** The ideas already added during this visit: the button reads «Добавлено». */
-  addedIds: ReadonlySet<string>;
-  /** The ideas with a request in flight: the button is busy, the rest stay usable. */
-  busyIds: ReadonlySet<string>;
   onRetry: () => void;
-  onAdd: (item: EditorialItem) => void;
 };
 
 /**
- * Story 10.1 (CLE-143, `EXPERIENCE.md` → «Подборки»): one published collection
- * with its ideas. Each idea carries the link and the picture of the card and
- * «Добавить в мой вишлист»; after a successful add the button becomes
- * «Добавлено» and stays disabled during this visit (the state is not stored
- * between visits — an open decision of the plan).
+ * Story 10.1 / Story 3.6 (CLE-143, CLE-151, `EXPERIENCE.md` → «Подборки», D-75):
+ * one published collection as a grid of idea cards — `WishCard` with the picture or
+ * the v8 stand-in, the title and the note in two lines each (rule 6 of
+ * `docs/ui-rules.md`) and the round heart over the photo. The card opens the idea
+ * page `/collections/{id}/items/{itemId}`; the heart opens the new-wish form
+ * prefilled from the idea (`/gifts/new?from=collection-item:{id}`). The store link
+ * and the full description live on the idea page, and «Добавить в мой вишлист» is
+ * gone (D-75).
  *
  * A draft, a future publication and an unknown id are the one `NOT_FOUND`, so
  * the screen shows the app's 404 page and cannot tell them apart (AD-12).
- * The request, the session and the toast belong to the route.
+ * The request and the session belong to the route.
  */
-export function CollectionScreen({
-  state,
-  addedIds,
-  busyIds,
-  onRetry,
-  onAdd,
-}: CollectionScreenProps) {
+export function CollectionScreen({ state, onRetry }: CollectionScreenProps) {
   const t = useTranslations("app.collections");
   const brand = getBrandName();
+  // D-84 п. 18: the web grid is CSS grid, so a card fills its cell.
+  const { cardWidth } = useCardGrid();
 
   if (state.status === "missing") return <NotFoundScreen />;
 
@@ -65,7 +63,14 @@ export function CollectionScreen({
 
   let content: ReactNode;
   if (state.status === "loading") {
-    content = <LoadingCards testID="collection-loading" label={t("detailLoading")} count={2} />;
+    content = (
+      <LoadingCards
+        testID="collection-loading"
+        label={t("detailLoading")}
+        width={cardWidth}
+        count={4}
+      />
+    );
   } else if (state.status === "error") {
     content = (
       <YStack
@@ -82,6 +87,7 @@ export function CollectionScreen({
       </YStack>
     );
   } else {
+    const { id: collectionId, items } = state.collection;
     content = (
       <YStack gap="$2">
         <Heading level={1} kind="display-sm">
@@ -90,64 +96,52 @@ export function CollectionScreen({
         {state.collection.description ? (
           <Text tone="muted">{state.collection.description}</Text>
         ) : null}
-        <YStack role="list" aria-label={t("ideasLabel")} gap="$section-gap" paddingTop="$2">
-          {state.collection.items.map(function renderItem(item) {
-            const added = addedIds.has(item.id);
-            const busy = busyIds.has(item.id);
-            const link = item.linkUrl;
-            return (
-              <YStack
-                key={item.id}
-                role="listitem"
-                gap="$2"
-                paddingBottom="$section-gap"
-                borderBottomWidth={1}
-                borderColor="$border"
-                testID={`collection-item-${item.id}`}
-              >
-                {item.imageUrl ? (
-                  <YStack
+        <YStack paddingTop="$2">
+          <CardGridList label={t("ideasLabel")} testID="collection-items">
+            {items.map(function renderItem(item) {
+              const ideaHref =
+                `/collections/${encodeURIComponent(collectionId)}` +
+                `/items/${encodeURIComponent(item.id)}`;
+              const heartHref = `/gifts/new?from=collection-item:${encodeURIComponent(item.id)}`;
+              return (
+                // The cell is the `listitem`, and the heart is its sibling: the card
+                // target stays a link and no control is nested in another one.
+                <YStack key={item.id} role="listitem" position="relative" width={cardWidth}>
+                  <WishCard
+                    title={item.title}
+                    description={item.description}
+                    imageUrl={item.imageUrl}
                     width="100%"
-                    aspectRatio={16 / 9}
-                    borderRadius="$lg"
-                    overflow="hidden"
-                    backgroundColor="$muted"
-                  >
-                    <Photo url={item.imageUrl} testID={`collection-item-photo-${item.id}`} />
-                  </YStack>
-                ) : null}
-                <Heading level={2} kind="heading">
-                  {item.title}
-                </Heading>
-                {item.description ? <Text>{item.description}</Text> : null}
-                {link ? (
-                  <Button
-                    label={link}
-                    href={link}
-                    variant="ghost"
-                    ariaLabel={`${t("link")}: ${link}`}
+                    listItem={false}
+                    href={ideaHref}
                     onPress={
                       Platform.OS === "web"
-                        ? undefined
-                        : function openIdeaLink() {
-                            void openURL(link);
+                        ? pressLink(ideaHref)
+                        : function openIdea() {
+                            router.navigate(ideaHref);
                           }
                     }
+                    pressLabel={joinCardName([item.title, item.description])}
+                    testID={`collection-item-${item.id}`}
                   />
-                ) : null}
-                <Button
-                  variant="secondary"
-                  label={added ? t("added") : t("addToWishlist")}
-                  disabled={added}
-                  busy={busy}
-                  onPress={function addIdea() {
-                    onAdd(item);
-                  }}
-                  testID={`collection-add-${item.id}`}
-                />
-              </YStack>
-            );
-          })}
+                  <YStack position="absolute" top="$2" right="$2" zIndex="$base">
+                    <HeartButton
+                      label={t("addToWishlist")}
+                      href={heartHref}
+                      onPress={
+                        Platform.OS === "web"
+                          ? pressLink(heartHref)
+                          : function openHeart() {
+                              router.navigate(heartHref);
+                            }
+                      }
+                      testID={`collection-heart-${item.id}`}
+                    />
+                  </YStack>
+                </YStack>
+              );
+            })}
+          </CardGridList>
         </YStack>
       </YStack>
     );

@@ -27,6 +27,13 @@ type WishCardCatalogProps = Omit<WishCardProps, "status"> & {
 /** The catalog copy is a fixture, not a product string (`packages/ui` has no translations). */
 function noop() {}
 
+/** A local picture of the plate: the catalog builds offline, so no network image is used. */
+const PHOTO =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E8DFD2"/><stop offset="1" stop-color="#B9C6D6"/></linearGradient></defs><rect width="320" height="400" fill="url(#g)"/><circle cx="160" cy="150" r="64" fill="#FFFEFB" opacity=".72"/><path d="M0 330h320v70H0z" fill="#6D7C8F" opacity=".28"/></svg>',
+  );
+
 /** The ready-made tag row of the «есть теги» handle. */
 const READY_TAGS = (
   <TagChipList
@@ -84,7 +91,7 @@ const meta = {
 What is not a prop:
 
 - The tags ride on the photo: bottom inset \`$2\`, two places (one tag — one chip, two — two chips, three and more — the first tag and «+N»), a translucent chip plate and an ellipsis on a long label (CLE-150, \`docs/ui-rules.md\` → п. 8). The tag row is a slot: the app passes \`TagChipList\` with \`slots={2}\`.
-- There is no photo URL: a wish without a photo always draws the placeholder, and its tint is seeded by the title. A future photo prop would be a separate change.
+- There is a photo: \`imageUrl\` draws a real picture with \`object-fit: cover\`; without it the card always draws the placeholder, and its tint is seeded by the title.
 - D-77: an open wish is never labelled. \`status\` is the special state only — the «Получен» pill of a closed wish, or a custom note such as «В архиве»; \`reserved\` draws the \`PhotoOverlay\` with the lock on the photo, and \`reservedLabel\` gives the screen reader the word «Забронировано».
 - The description clamps to two lines with an ellipsis, exactly like the title: the full note and the link wait on the wish page (D-76).
 - The app builds the tag row and the menu; they arrive as slots. The «есть теги», «есть меню» and «есть действия» handles stand ready-made samples in.
@@ -109,6 +116,12 @@ What is not a prop:
     description: propDoc({
       description:
         "The wish note: two lines with an ellipsis, muted (`body-sm`). The full text waits on the wish page — the card is for choosing, not reading (D-76).",
+      type: "string | null",
+      control: "text",
+    }),
+    imageUrl: propDoc({
+      description:
+        "A real picture of the card (a collection idea has one); without it the v8 placeholder of the plate fills the cell, tinted by the title.",
       type: "string | null",
       control: "text",
     }),
@@ -302,10 +315,10 @@ function WishCardPreview({
 WishCardPreview.displayName = "WishCardPreview";
 
 /**
- * The sandbox: write the title, the price and the reservation, flip `closed` and
- * `listItem`, change the width, and turn the status, tags and menu samples on and
- * off. The card is pressable here, so hover is live. There is no photo knob: a wish
- * without a photo always draws the placeholder.
+ * The sandbox: write the title, the price, the reservation and the photo address,
+ * flip `closed` and `listItem`, change the width, and turn the status, tags and menu
+ * samples on and off. The card is pressable here, so hover is live. Without an
+ * `imageUrl` the card draws the placeholder.
  */
 export const Playground: Story = {
   args: {
@@ -486,6 +499,30 @@ export const NoPhotoPlaceholder: Story = {
       </CardGrid>
     );
   },
+};
+
+/**
+ * A card with a real picture (a collection idea): the photograph fills the 4:5 plate
+ * with `object-fit: cover`, the moon stand-in leaves, and the text stays under the
+ * plate on the page background.
+ */
+export const WithPhoto: Story = {
+  tags: ["!dev"],
+  args: { imageUrl: PHOTO, title: "Термос", price: null },
+  render: function WithPhotoStory(args) {
+    return (
+      <CardGrid>
+        <WishCardPreview {...args} width="calc(50% - 8px)" />
+        <WishCardPreview
+          {...args}
+          title="Складной нож"
+          imageUrl={null}
+          width="calc(50% - 8px)"
+        />
+      </CardGrid>
+    );
+  },
+  globals: { viewport: { value: "w360" } },
 };
 
 /** A booked wish: the lock over the photo and the reservation line in the reserved colour. */

@@ -43,10 +43,18 @@ function columnsAt(width: number): number | undefined {
   return columnsOf(paintedValue(grid(), "grid-template-columns", width));
 }
 
-async function renderGrid({ alignStart, count = 7 }: { alignStart?: boolean; count?: number } = {}) {
+async function renderGrid({
+  alignStart,
+  label,
+  count = 7,
+}: {
+  alignStart?: boolean;
+  label?: string;
+  count?: number;
+} = {}) {
   await act(async () => {
     host.render(
-      <CardGridList testID="grid" alignStart={alignStart}>
+      <CardGridList testID="grid" label={label} alignStart={alignStart}>
         {Array.from({ length: count }, function cardKey(_, index) {
           return (
             <YStack key={index} role="listitem" width="100%">
@@ -81,8 +89,20 @@ describe("CardGridList (web): CSS grid", () => {
     ).toContain("var(--t-space-grid-gap)");
   });
 
-  it("семь карточек — семь элементов списка, каждый на всю ширину ячейки", async () => {
+  /** The list carries its own name when the screen passes one («Идеи подборки»). */
+  it("label — доступное имя списка", async () => {
+    await renderGrid({ label: "Идеи подборки" });
+
+    expect(grid().getAttribute("aria-label")).toBe("Идеи подборки");
+
+    await act(async () => host.unmount());
+    host = createRoot(container);
     await renderGrid();
+
+    expect(grid().getAttribute("aria-label")).toBeNull();
+  });
+
+  it("семь карточек — семь элементов списка, каждый на всю ширину ячейки", async () => {    await renderGrid();
 
     expect(cards()).toHaveLength(7);
     for (const card of cards()) {

@@ -9,10 +9,11 @@ export type { CardGridListProps } from "@/ui/card-grid-list.types";
  * (`card-grid.ts`). The web half `card-grid-list.tsx` is a CSS grid instead, so it
  * needs no width at all.
  */
-export function CardGridList({ children, alignStart, testID }: CardGridListProps) {
+export function CardGridList({ children, label, alignStart, testID }: CardGridListProps) {
   return (
     <XStack
       role="list"
+      aria-label={label}
       testID={testID}
       flexWrap="wrap"
       alignItems={alignStart ? "flex-start" : undefined}

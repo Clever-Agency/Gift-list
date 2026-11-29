@@ -160,6 +160,35 @@ describe("WishCard", () => {
     expect(container.querySelector("[role='listitem']")?.textContent?.startsWith("Плед")).toBe(true);
   });
 
+  /**
+   * A collection idea carries a real picture: the plate draws it with `object-fit:
+   * cover`, and the moon stand-in leaves. Without the URL the stand-in stays.
+   */
+  it("с imageUrl на плитке настоящая картинка, без него — заглушка", async () => {
+    const { container, render } = mounted();
+    await render(
+      <WishCard
+        testID="card"
+        title="Термос"
+        imageUrl="https://cdn.example.com/termos.jpg"
+      />,
+    );
+
+    const image = container.querySelector<HTMLImageElement>("[data-testid='card-image']");
+    expect(image).not.toBeNull();
+    expect(image?.getAttribute("src")).toBe("https://cdn.example.com/termos.jpg");
+    expect(image?.getAttribute("alt")).toBe("");
+    expect(container.querySelector("[data-testid='card-photo'] svg")).toBeNull();
+  });
+
+  it("без imageUrl плитка остаётся заглушкой с месяцем", async () => {
+    const { container, render } = mounted();
+    await render(<WishCard testID="card" title="Термос" />);
+
+    expect(container.querySelector("[data-testid='card-image']")).toBeNull();
+    expect(container.querySelector("[data-testid='card-photo'] svg")).not.toBeNull();
+  });
+
   it("v8: без onPress тень не поднимается на hover", async () => {
     const { container, render } = mounted();
     await render(<WishCard testID="card" title="Плед" />);

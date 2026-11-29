@@ -14,10 +14,11 @@ export type { CardGridListProps } from "@/ui/card-grid-list.types";
  * The phone half is `card-grid-list.native.tsx`: the same element, a wrapping row
  * whose cards take the width `useCardGrid` counts there.
  */
-export function CardGridList({ children, alignStart, testID }: CardGridListProps) {
+export function CardGridList({ children, label, alignStart, testID }: CardGridListProps) {
   return (
     <XStack
       role="list"
+      aria-label={label}
       testID={testID}
       display="grid"
       gridTemplateColumns={CARD_GRID_TEMPLATE}

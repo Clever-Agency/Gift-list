@@ -2,6 +2,7 @@ import { View, styled } from "@tamagui/core";
 import { YStack } from "@tamagui/stacks";
 import { forwardRef, type ComponentRef, type ReactNode, type Ref } from "react";
 import { useHoverTransition } from "./hover";
+import { Photo as PhotoImage } from "./photo";
 import { PhotoOverlay } from "./photo-overlay";
 import { PhotoPlaceholder } from "./photo-placeholder";
 import { Pressable } from "./pressable";
@@ -65,6 +66,12 @@ const TagsOverPhoto = styled(YStack, {
  */
 export type WishCardProps = {
   title: string;
+  /**
+   * The picture of the card, when the object has one (a collection idea does; a
+   * wish has no photo in the contract yet). Without it the v8 stand-in of
+   * `PhotoPlaceholder` fills the plate, tinted by the title.
+   */
+  imageUrl?: string | null;
   /**
    * The note under the title (`DESIGN.md` → WishCard): two lines with an ellipsis.
    * The full text and the link live on the wish page (D-76) — the card is for
@@ -147,19 +154,20 @@ export type WishCardProps = {
  * card first. With `href` the press zone is a real `<a>` to the wish page
  * (CLE-129, T4.4), so the web opens it in a new tab like any link.
  *
- * v8 layout: the 4:5 photo plate on top (placeholder until a wish has a photo), with
- * the tag row over its bottom (`$2` inset, CLE-150: two places and «+N»); a reserved
- * wish carries the lock overlay on the same plate (D-77). Then the title (two lines,
- * ellipsis), the description (two lines, ellipsis), the price and the special status —
- * all below the photo on the page background, never as text on the photo. There is
- * no heart and no gifted-progress bar. D-54: there is no visibility chip either —
- * visibility changes only in the wish form. A `footer` makes an action block of the
- * caller (`ReservationCard`).
+ * v8 layout: the 4:5 photo plate on top (the real picture, or the placeholder until a
+ * wish has a photo), with the tag row over its bottom (`$2` inset, CLE-150: two places
+ * and «+N»); a reserved wish carries the lock overlay on the same plate (D-77). Then
+ * the title (two lines, ellipsis), the description (two lines, ellipsis), the price and
+ * the special status — all below the photo on the page background, never as text on
+ * the photo. There is no heart and no gifted-progress bar. D-54: there is no visibility
+ * chip either — visibility changes only in the wish form. A `footer` makes an action
+ * block of the caller (`ReservationCard`).
  */
 export const WishCard = forwardRef<ComponentRef<typeof Pressable>, WishCardProps>(
   function WishCard(
     {
       title,
+      imageUrl,
       description,
       closed,
       price,
@@ -197,7 +205,11 @@ export const WishCard = forwardRef<ComponentRef<typeof Pressable>, WishCardProps
           transition={interactive ? transition : null}
           testID={testID ? `${testID}-photo` : undefined}
         >
-          <PhotoPlaceholder seed={title} />
+          <PhotoImage
+            url={imageUrl}
+            placeholder={<PhotoPlaceholder seed={title} />}
+            testID={testID ? `${testID}-image` : undefined}
+          />
           {reserved ? (
             <PhotoOverlay
               label={reservedLabel}

@@ -12,7 +12,6 @@ import {
   PageScroll,
   SafeArea,
   Screen,
-  Switch,
   TagChip,
   Text,
   XStack,
@@ -35,6 +34,7 @@ import { useAuth } from "@/session/auth-context";
 import { paramValue } from "@/session/return-path";
 import { mutationErrorMessage } from "@/session/form-issue";
 import { EmptyState } from "@/ui/empty-state";
+import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { restoreFocus, type FocusTarget } from "@/ui/focus";
 import { GiftDetail } from "@/ui/gift-detail";
 import { NavLink } from "@/ui/nav-link";
@@ -123,6 +123,13 @@ export default function GiftDetailScreen() {
   // guard as the reserve and the release.
   const [actionBusy, setActionBusy] = useState(false);
   const actionInFlight = useRef(false);
+  // D-80 / правило 5: «Купил» и «Подарил» необратимы, поэтому на странице желания
+  // они спрашивают так же, как на карточке брони. «Отмена» не отправляет запрос,
+  // а закрытое подтверждение возвращает фокус на свою кнопку.
+  const [irreversible, setIrreversible] = useState<"bought" | "given" | null>(null);
+  const irreversibleReturn = useRef<FocusTarget | null>(null);
+  const boughtButtonRef = useRef<FocusTarget>(null);
+  const givenButtonRef = useRef<FocusTarget>(null);
   // R1 (CLE-119): the release of Story 5.2 and the holder's actions of Story 5.5
   // are one queue — while any of them is in flight, the rest are blocked and a
   // second request does not leave the screen.
@@ -422,8 +429,8 @@ export default function GiftDetailScreen() {
   }
 
   /** «Купил»: only the flag changes — phase, deadline and switches stay (AD-9). */
-  async function submitBought(value: boolean) {
-    await runAction({ action: "bought", value });
+  async function submitBought() {
+    await runAction({ action: "bought", value: true });
   }
 
   /**
@@ -443,6 +450,42 @@ export default function GiftDetailScreen() {
       action: "visibility",
       holderVisibleToOthers: next.holderVisibleToOthers,
     });
+  }
+
+  /**
+   * D-80 / `docs/ui-rules.md` → правило 5: «Купил» и «Подарил» спрашивают первыми.
+   * «Отмена» ничего не отправляет, а после ответа сервера отметка не снимается.
+   */
+  function askBought() {
+    irreversibleReturn.current = boughtButtonRef.current;
+    setIrreversible("bought");
+  }
+
+  function askGiven() {
+    irreversibleReturn.current = givenButtonRef.current;
+    setIrreversible("given");
+  }
+
+  function cancelIrreversible() {
+    if (holderBusy) return;
+    setIrreversible(null);
+  }
+
+  /** One confirmed action of the holder: the answer closes the layer in either case. */
+  async function submitIrreversible() {
+    const kind = irreversible;
+    if (kind === null) return;
+    if (kind === "bought") {
+      await submitBought();
+    } else {
+      await submitGiven();
+    }
+    setIrreversible(null);
+  }
+
+  /** The confirm has left the tree: focus goes back to «Купил» or «Подарил». */
+  function restoreIrreversibleFocus() {
+    restoreFocus(irreversibleReturn.current);
   }
 
   function openReserveConfirm() {
@@ -664,16 +707,18 @@ export default function GiftDetailScreen() {
                       )}
                       {current.reservation.bought ? (
                         <TagChip variant="card" label={tGift("detail.bought")} />
-                      ) : null}
-                      <Switch
-                        label={tReservations("bought")}
-                        checked={current.reservation.bought}
-                        disabled={holderBusy}
-                        onChange={function changeBought(value) {
-                          void submitBought(value);
-                        }}
-                        testID="gift-bought"
-                      />
+                      ) : (
+                        // D-80: отметка ставится один раз, поэтому это кнопка, а не
+                        // переключатель со снятием (правило 5).
+                        <Button
+                          ref={boughtButtonRef as never}
+                          label={tReservations("bought")}
+                          variant="secondary"
+                          onPress={askBought}
+                          disabled={holderBusy}
+                          testID="gift-bought"
+                        />
+                      )}
                       {/* CLE-124/S9b-3 (D-12, §10.2): продления нет в `GIVEN` и
                           после Срока — сервер отвечает `RESERVATION_DUE_PASSED`. */}
                       {canExtendReservation(current.reservation, timeZone) ? (
@@ -689,11 +734,10 @@ export default function GiftDetailScreen() {
                       {/* Story 5.7: «Подарил» — этап «Подарено»; в `GIVEN` кнопки нет. */}
                       {current.reservation.phase === "GIVEN" ? null : (
                         <Button
+                          ref={givenButtonRef as never}
                           label={tReservations("given")}
                           variant="secondary"
-                          onPress={function markGiven() {
-                            void submitGiven();
-                          }}
+                          onPress={askGiven}
                           disabled={holderBusy}
                           testID="gift-given"
                         />
@@ -741,6 +785,28 @@ export default function GiftDetailScreen() {
             }}
             onClosed={restoreReleaseFocus}
             onConfirm={submitRelease}
+          />
+        ) : null}
+        {/* D-80 / правило 5: «Купил» и «Подарил» необратимы и спрашивают первыми. */}
+        {current?.reservation ? (
+          <ConfirmDialog
+            variant="irreversible"
+            visible={irreversible !== null}
+            title={
+              irreversible === "bought"
+                ? tReservations("boughtConfirm", { title: current.title })
+                : tReservations("givenConfirm", { title: current.title })
+            }
+            confirmLabel={
+              irreversible === "bought" ? tReservations("bought") : tReservations("given")
+            }
+            cancelLabel={tReservations("cancel")}
+            busy={holderBusy}
+            onConfirm={function confirmIrreversible() {
+              void submitIrreversible();
+            }}
+            onCancel={cancelIrreversible}
+            onClosed={restoreIrreversibleFocus}
           />
         ) : null}
         {current?.reservation ? (

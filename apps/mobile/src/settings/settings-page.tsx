@@ -48,7 +48,7 @@ export function SettingsPage({
   const common = useTranslations("common");
 
   return (
-    <Screen>
+    <Screen starfieldIntensity="subtle">
       <SafeArea>
         <Stack.Screen options={{ title: screenTitle }} />
         <PageScroll testID={`${testID}-page`} keyboardShouldPersistTaps="handled">

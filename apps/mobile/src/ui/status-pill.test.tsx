@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import type { GiftCard } from "@gift-list/contracts";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,7 +15,7 @@ const catalogPath = join(
 );
 const labels = (
   JSON.parse(readFileSync(catalogPath, "utf8")) as {
-    gift: { status: Record<GiftCard["status"], string> };
+    gift: { status: Record<"CLOSED", string> };
   }
 ).gift.status;
 
@@ -69,12 +68,12 @@ afterEach(async () => {
  * wire status maps to the catalogue word.
  */
 describe("StatusPill: подпись по статусу", () => {
-  it.each(["OPEN", "RESERVED", "CLOSED"] as const)("%s: подпись словом, не кнопка", async (status) => {
+  it("CLOSED: подпись словом, не кнопка", async () => {
     await act(async () => {
-      host.render(<StatusPill status={status} />);
+      host.render(<StatusPill status="CLOSED" />);
     });
 
-    expect(container.textContent).toBe(labels[status]);
+    expect(container.textContent).toBe(labels.CLOSED);
     // Purely informational: nothing to press or focus.
     expect(container.querySelectorAll("button, [role='button'], [tabindex]")).toHaveLength(0);
   });

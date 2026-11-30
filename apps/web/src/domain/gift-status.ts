@@ -80,7 +80,11 @@ export type ExtendReservationWrite = {
   readonly at: Date;
 };
 
-/** Story 5.5: only `Gift.reservationBought` changes. */
+/**
+ * Story 5.5: only `Gift.reservationBought` changes. D-80 (FR-64): the mark is
+ * one-way, so only `true` ever reaches the store; a clear request is refused
+ * upstream and the store answers `lost` if one gets through anyway.
+ */
 export type SetReservationBoughtWrite = {
   readonly value: boolean;
 };
@@ -400,9 +404,10 @@ export interface GiftStatusTransaction {
     at: Date,
   ): Promise<"success" | "lost">;
   /**
-   * Story 5.5 (AD-9): CAS on any live reservation of the holder. Only
-   * `reservationBought` changes, so clearing the mark in `AWAITING_OWNER` keeps
-   * `reservationPhaseAt` and the request to the owner stays as it was.
+   * Story 5.5 (AD-9), D-80 (FR-64): CAS on any live reservation of the holder.
+   * The mark is one-way: `true` is accepted, a repeated `true` is an idempotent
+   * success, and `false` answers `lost` without a write, so no caller — a stale
+   * notification command included — can clear it.
    */
   setReservationBought(
     giftId: string,
@@ -567,6 +572,20 @@ export function canMarkReservationGiven(row: ReservationAttributeRow): boolean {
  */
 export function canSetReservationAttributes(row: GiftStatusRow): boolean {
   return row.status === "RESERVED";
+}
+
+/**
+ * D-80 (FR-64, AD-9): may the holder set the «Купил» mark to `value`? The mark
+ * is one-way: only `true` is accepted on a live reservation, and a request to
+ * clear it (`false`) is refused even when the row is already unmarked, so no
+ * client can depend on a toggle. A repeated `true` stays a success — it writes
+ * the same value and emits nothing, exactly like a repeated «Подарил».
+ */
+export function canSetReservationBought(
+  row: ReservationAttributeRow,
+  value: boolean,
+): boolean {
+  return value && canSetReservationAttributes(row);
 }
 
 /**

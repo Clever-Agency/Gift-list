@@ -19,13 +19,13 @@ export type ReservationRelations = Omit<ViewerRelations, "viaListToken">;
 /**
  * Plain row the reservation-card mapper reads. Every field is part of the closed
  * card set or decides `canOpenGift`; the query behind it selects exactly these
- * columns, so no tag, description, link or `visibility` travels beyond the card.
+ * columns, so no tag, link or `visibility` travels beyond the card.
  *
- * `priceAmount` / `priceCurrency` reach the card only while `canOpenGift` is
- * `true` (AD-12, A-14): after an unfriend or a block the card must not become a
- * second read of the wish. `reservationPhase` and `reservationDueAt` are
- * non-null here on purpose: an incomplete `RESERVED` row is a data anomaly the
- * read skips before mapping.
+ * `description` and `priceAmount` / `priceCurrency` reach the card only while
+ * `canOpenGift` is `true` (AD-12, A-14): after an unfriend or a block the card
+ * must not become a second read of the wish. `reservationPhase` and
+ * `reservationDueAt` are non-null here on purpose: an incomplete `RESERVED` row
+ * is a data anomaly the read skips before mapping.
  */
 export type ReservationCardRow = {
   readonly id: string;
@@ -33,6 +33,8 @@ export type ReservationCardRow = {
   readonly title: string;
   /** The title as it was at the moment of reserving (Story 5.1). */
   readonly titleSnapshotOnReserve: string | null;
+  /** The current note of the wish (Story 5.9); `null` when it has none. */
+  readonly description: string | null;
   /** Exclusive end of the chosen day, read back as a calendar day. */
   readonly reservationDueAt: Date;
   readonly reservationTimeZone: string | null;
@@ -88,6 +90,11 @@ export function canOpenGift(
  * The current price follows `canOpenGift`: while the detail is closed (an
  * unfriend, a block, a narrowed `visibility`) both price fields are `null`, so
  * the card stays a closed set and never becomes a second read (A-14).
+ *
+ * Story 5.9 (D-84): the current description follows the same gate as the price —
+ * the card reads like the wish card while the detail is open and drops the note
+ * once it closes. The card never carries tags, a link, the visibility or another
+ * wish of the owner.
  */
 export function toReservationCard(
   row: ReservationCardRow,
@@ -106,6 +113,7 @@ export function toReservationCard(
     // CLE-124/D-49: the owner never sees the holder, so the flag is always false.
     holderVisibleToOwner: false,
     holderVisibleToOthers: row.holderVisibleToOthers,
+    description: open ? row.description : null,
     priceAmount: price?.amount ?? null,
     priceCurrency: price?.currency ?? null,
     // ARCH-A18: wishes have no photos yet; the field is here for the day they do.

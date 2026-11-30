@@ -89,6 +89,13 @@ export const ERROR_REASONS = [
    */
   "RESERVATION_DUE_PASSED",
   /**
+   * The holder asked to clear the «Купил» mark (Story 5.9, D-80, FR-64). The
+   * mark is one-way: only `false → true` is accepted, so a clear request changes
+   * nothing and `bought` stays `true`. Always rides with `code: "CONFLICT"`; the
+   * client shows `errors.reason.RESERVATION_BOUGHT_IRREVERSIBLE`.
+   */
+  "RESERVATION_BOUGHT_IRREVERSIBLE",
+  /**
    * The owner's own wish is archived (`archivedAt != null`), so it is read-only
    * (AD-8, FR-10 ред. 2026-11-11; CLE-82/S23.2). Always rides with
    * `code: "VALIDATION"`; the client shows the archived hint

@@ -252,7 +252,11 @@ describe("notification privacy and availability", function privacyTests() {
     expect(db.notification.updateMany).not.toHaveBeenCalled();
   });
 
-  it("changes bought only for the holder of the same active notification phase", async function holderBoughtToggle() {
+  /**
+   * D-80 (FR-64): «Купил» is set once from a notice too. The old clear command is
+   * refused as stale, and nothing is written over the mark.
+   */
+  it("sets bought once and refuses an old clear command", async function holderBoughtToggle() {
     db.$transaction.mockImplementation(async function run(work) { return work(db); });
     db.gift.updateMany.mockResolvedValue({ count: 1 });
     db.gift.findUnique.mockResolvedValue({ ...gift, reservationPhase: "AWAITING_GIVER" });
@@ -260,14 +264,16 @@ describe("notification privacy and availability", function privacyTests() {
       kind: "RESERVATION_DUE", recipientId: "holder", actorId: "owner",
     }));
     await expect(actOnNotification("holder", "notification", { action: "bought" })).resolves.toMatchObject({ ok: true });
-    await expect(actOnNotification("holder", "notification", { action: "clearBought" })).resolves.toMatchObject({ ok: true });
     expect(db.gift.updateMany.mock.calls.map(([input]) => input.data)).toEqual([
-      { reservationBought: true }, { reservationBought: false },
+      { reservationBought: true },
     ]);
+    await expect(actOnNotification("holder", "notification", { action: "clearBought" }))
+      .resolves.toMatchObject({ ok: false, code: "CONFLICT" });
+    expect(db.gift.updateMany).toHaveBeenCalledTimes(1);
     db.gift.findUnique.mockResolvedValue({ ...gift, reservationPhase: "AWAITING_GIVER", reservationPhaseAt: reservedAt });
     await expect(actOnNotification("holder", "notification", { action: "clearBought" }))
       .resolves.toMatchObject({ ok: false, code: "CONFLICT" });
-    expect(db.gift.updateMany).toHaveBeenCalledTimes(2);
+    expect(db.gift.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it("queues owner keep in-app only and renders the exclusive deadline in the reservation zone", async function ownerKeep() {

@@ -579,6 +579,14 @@ describe("the Story 5.5 reservation attributes", () => {
     expect(Object.keys(data)).toEqual(["reservationBought"]);
   });
 
+  /** D-80 (FR-64): no caller may clear the mark — the store refuses on its own. */
+  it("refuses to clear the bought mark without a write", async () => {
+    const tx = giftStatusTransaction(transactionClient());
+
+    await expect(tx.setReservationBought("g1", actorId, { value: false })).resolves.toBe("lost");
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
   it("writes the guests' toggle and always false for the owner, so the phase, its moment and bought stay", async () => {
     const outcome = await giftStatusTransaction(transactionClient()).setReservationVisibility(
       "g1",
@@ -604,7 +612,7 @@ describe("the Story 5.5 reservation attributes", () => {
     await expect(
       tx.extendReservation("g1", actorId, { dueAt, timeZone: "UTC", at }),
     ).resolves.toBe("lost");
-    await expect(tx.setReservationBought("g1", actorId, { value: false })).resolves.toBe("lost");
+    await expect(tx.setReservationBought("g1", actorId, { value: true })).resolves.toBe("lost");
     await expect(
       tx.setReservationVisibility("g1", actorId, {
         holderVisibleToOthers: true,

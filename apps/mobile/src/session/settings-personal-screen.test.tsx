@@ -258,6 +258,15 @@ describe("личные данные: страница (D-72)", () => {
     expect(container.querySelector('[data-testid="profile-birthday"]')).not.toBeNull();
   });
 
+  it("формы раздела получают приглушённый звёздный фон", async () => {
+    signedIn();
+    await mount();
+    await settle(10);
+
+    const field = container.querySelector<HTMLElement>("[data-testid='starfield-background']");
+    expect(field?.getAttribute("data-intensity")).toBe("subtle");
+  });
+
   it("дат, профильного меню и подборок здесь нет", async () => {
     signedIn();
     await mount();

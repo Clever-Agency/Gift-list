@@ -209,6 +209,7 @@ const holderWishes: Row[] = [
   gift({
     id: "g-reserved",
     title: "Плед в клетку",
+    description: "Мягкий плед крупной вязки",
     titleSnapshotOnReserve: "Плед",
     visibility: "FRIENDS",
     status: "RESERVED",
@@ -266,6 +267,7 @@ const ownerRow: Row = gift({
 const RESERVATION_CARD_KEYS = [
   "bought",
   "canOpenGift",
+  "description",
   "dueAt",
   "giftId",
   "holderVisibleToOthers",
@@ -347,6 +349,7 @@ describe("AD-15 (4) — unfriend при активной брони", () => {
         bought: false,
         holderVisibleToOwner: false,
         holderVisibleToOthers: true,
+        description: null,
         priceAmount: null,
         priceCurrency: null,
         photoUrl: null,
@@ -364,6 +367,8 @@ describe("AD-15 (4) — unfriend при активной брони", () => {
     for (const hiddenTitle of ["Публичное", "Только друзьям", "Секретное", "Чужая бронь"]) {
       expect(body).not.toContain(hiddenTitle);
     }
+    // Story 5.9: the note is gated like the price, so an unfriend drops it.
+    expect(body).not.toContain("Мягкий плед крупной вязки");
     for (const forbidden of ["publicToken", "listToken", "visibility", "reservationTimeZone"]) {
       expect(body).not.toContain(forbidden);
     }

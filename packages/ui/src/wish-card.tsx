@@ -129,11 +129,11 @@ export type WishCardProps = {
   /** Owner menu, a sibling of the card button (Story 2.6 archive). */
   menu?: ReactNode;
   /**
-   * The footer under the card body, a sibling of the card button: the actions of
-   * a reservation card (`DESIGN.md` → ReservationCard: «Купил», «Подарил»,
-   * «Продлить до…», the visibility switch). Interactive content stays out of the
-   * card button, so nothing is nested and Tab reaches the card first, the footer
-   * next.
+   * The footer under the card body, a sibling of the card button: the one visible
+   * action of a reservation card (`DESIGN.md` → ReservationCard: «Снять бронь»;
+   * the rest of the reservation actions live in the ⋮ menu). Interactive content
+   * stays out of the card button, so nothing is nested and Tab reaches the card
+   * first, the footer next.
    */
   footer?: ReactNode;
   /**

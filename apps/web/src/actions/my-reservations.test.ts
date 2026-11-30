@@ -33,6 +33,7 @@ type Row = {
   status: "OPEN" | "RESERVED" | "CLOSED";
   title: string;
   titleSnapshotOnReserve: string | null;
+  description: string | null;
   reservationDueAt: Date | null;
   reservationTimeZone: string | null;
   reservationPhase: "ACTIVE" | "AWAITING_GIVER" | "AWAITING_OWNER" | "GIVEN" | null;
@@ -53,6 +54,7 @@ function row(overrides: Partial<Row> = {}): Row {
     status: "RESERVED",
     title: "Наушники",
     titleSnapshotOnReserve: "Наушники",
+    description: "Беспроводные, с шумоподавлением",
     // End of the picked day: 2026-12-10 00:00 UTC is the day 2026-12-09.
     reservationDueAt: new Date("2026-12-10T00:00:00.000Z"),
     reservationTimeZone: "UTC",
@@ -100,7 +102,7 @@ describe("getMyReservations", () => {
   /**
    * A-14: the query is scoped by the holder and the live status only. No list
    * id, visibility filter or owner input can widen it, and the selected columns
-   * carry neither `publicToken` nor any price, tag or owner name.
+   * carry neither `publicToken` nor any tag or owner name.
    */
   it("reads only the caller's RESERVED rows, earliest due date first", async () => {
     await getMyReservations(headers);
@@ -118,6 +120,7 @@ describe("getMyReservations", () => {
         status: true,
         title: true,
         titleSnapshotOnReserve: true,
+        description: true,
         reservationDueAt: true,
         reservationTimeZone: true,
         reservationPhase: true,
@@ -162,12 +165,21 @@ describe("getMyReservations", () => {
         bought: false,
         holderVisibleToOwner: false,
         holderVisibleToOthers: true,
+        description: "Беспроводные, с шумоподавлением",
         priceAmount: 250,
         priceCurrency: "RUB",
         photoUrl: null,
         canOpenGift: true,
       },
     ]);
+  });
+
+  it("drops the description and the price after an unfriend", async () => {
+    findMany.mockResolvedValue([row()]);
+
+    const [card] = reservationsOf(await getMyReservations(headers));
+
+    expect(card).toMatchObject({ canOpenGift: false, description: null, priceAmount: null });
   });
 
   it("keeps the title snapshot and the current owner nick", async () => {
@@ -292,6 +304,7 @@ describe("getMyReservations", () => {
     expect(Object.keys(card ?? {}).sort()).toEqual([
       "bought",
       "canOpenGift",
+      "description",
       "dueAt",
       "giftId",
       "holderVisibleToOthers",
@@ -312,7 +325,6 @@ describe("getMyReservations", () => {
       "listToken",
       "visibility",
       "reservationTimeZone",
-      "description",
       "linkUrl",
       "ownerId",
       "ownerName",

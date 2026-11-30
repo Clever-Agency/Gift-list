@@ -456,8 +456,8 @@ describe("closing copy", () => {
 /**
  * Story 5.5: «Мои брони» — экран держателя. Тексты из epics (Story 5.5),
  * EXPERIENCE (Empty states, Reservation actions, Подписи брони) и DESIGN
- * (ReservationCard), дословно. Три строки новых, без утверждения в UX:
- * `pageTitle`, `loading`, `openGift` (Open Questions спеки 5.5, п. 5).
+ * (ReservationCard), дословно. Две строки новых, без утверждения в UX:
+ * `pageTitle` и `loading` (Open Questions спеки 5.5, п. 5).
  */
 describe("reservation copy", () => {
   it("keeps the card, empty and action texts verbatim and not empty", () => {
@@ -470,11 +470,14 @@ describe("reservation copy", () => {
     expect(reservations.emptyText).toBe(
       "Нажмите «Куплю сам» у желания друга — бронь появится здесь.",
     );
-    expect(reservations.openGift).toBe("Открыть желание «{title}»");
-    expect(reservations.owner).toBe("у @{nick}");
+    expect(reservations.owner).toBe("для @{nick}");
     expect(reservations.due).toBe("до {date}");
     expect(reservations.bought).toBe("Купил");
     expect(reservations.boughtChip).toBe("Куплено");
+    // Story 5.9 (D-80): «Купил» и «Подарил» спрашивают первыми, «Отмена» — кнопка окна.
+    expect(reservations.boughtConfirm).toBe("Купил «{title}»?");
+    expect(reservations.givenConfirm).toBe("Подарил «{title}»?");
+    expect(reservations.cancel).toBe("Отмена");
 
     // D-57: one switch, no disclosure — «Кто видит, что это я» is gone.
     expect(reservations.visibility.others).toBe("Показывать другим гостям, что дарю я");
@@ -502,22 +505,24 @@ describe("reservation copy", () => {
     const reservations = getMessages("ru").app.reservations;
 
     expect(reservations.due.replace("{date}", "08.12")).toBe("до 08.12");
-    expect(reservations.owner.replace("{nick}", "anna")).toBe("у @anna");
-    expect(reservations.openGift.replace("{title}", "Наушники")).toBe(
-      "Открыть желание «Наушники»",
-    );
+    expect(reservations.owner.replace("{nick}", "anna")).toBe("для @anna");
     expect(reservations.extendCaption.replace("{max}", "20.12.2026")).toBe(
       "Не позже 20.12.2026",
+    );
+    expect(reservations.boughtConfirm.replace("{title}", "Наушники")).toBe(
+      "Купил «Наушники»?",
+    );
+    expect(reservations.givenConfirm.replace("{title}", "Наушники")).toBe(
+      "Подарил «Наушники»?",
     );
   });
 
   /** New texts of 5.5 that no source in epics/EXPERIENCE/DESIGN approved. */
-  it("marks the three new texts of Story 5.5", () => {
+  it("marks the two new texts of Story 5.5", () => {
     const reservations = getMessages("ru").app.reservations;
 
     expect(reservations.pageTitle.endsWith("{brand}")).toBe(true);
     expect(reservations.loading).toBe("Загружаем брони");
-    expect(reservations.openGift).toContain("«{title}»");
   });
 
   /**

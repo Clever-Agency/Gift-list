@@ -402,13 +402,15 @@
     "retry": "Повторить",
     "emptyTitle": "Броней нет",
     "emptyText": "Нажмите «Куплю сам» у желания друга — бронь появится здесь.",
-    "openGift": "Открыть желание «{title}»",
-    "owner": "у @{nick}",
-    "ownerPrefix": "у",
+    "owner": "для @{nick}",
+    "ownerPrefix": "для",
     "due": "до {date}",
     "bought": "Купил",
+    "boughtConfirm": "Купил «{title}»?",
     "boughtChip": "Куплено",
     "given": "Подарил",
+    "givenConfirm": "Подарил «{title}»?",
+    "cancel": "Отмена",
     "dueNote": "Если не продлить, бронь снимется через 7 дней после этой даты",
     "visibility": {
       "others": "Показывать другим гостям, что дарю я"

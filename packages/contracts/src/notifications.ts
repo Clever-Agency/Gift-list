@@ -105,6 +105,11 @@ export const notificationPreferencesPatchSchema = notificationPreferencesSchema.
 export const notificationActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("release") }),
   z.object({ action: z.literal("bought") }),
+  /**
+   * Kept only so an older build still parses. Since D-80 (FR-64) «Купил» is
+   * one-way: the server refuses to clear the mark and answers this command with
+   * a stale `CONFLICT`, and the current feed never offers it.
+   */
   z.object({ action: z.literal("clearBought") }),
   /** CLE-124/S9b-2: the holder's «Подарил» from a reservation notification. */
   z.object({ action: z.literal("given") }),

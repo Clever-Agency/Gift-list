@@ -37,6 +37,7 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
   const app = useTranslations("app");
   const common = useTranslations("common");
   const gift = useTranslations("app.gift");
+  const reservations = useTranslations("app.reservations");
   const auth = useAuth();
   const refreshBadge = useNotificationBadge()?.refresh;
   const [items, setItems] = useState<NotificationItem[] | null>(null);
@@ -46,9 +47,12 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
   const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string>();
+  // «Снять бронь» спрашивает обычное подтверждение, необратимые «Купил» и
+  // «Подарил» — окно «Отменить будет нельзя» (D-80, правило 5): ни одно из них
+  // не срабатывает первым нажатием.
   const [confirm, setConfirm] = useState<{
     item: NotificationItem;
-    action: "release";
+    action: "release" | "bought" | "given";
   } | null>(null);
   const [extendFor, setExtendFor] = useState<NotificationItem | null>(null);
   const [extendOpening, setExtendOpening] = useState(0);
@@ -184,7 +188,7 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
     // D-49 (CLE-124): the owner has no actions of their own any more — the server
     // neither sends those notices nor accepts their answers. Every action left here
     // is the holder's.
-    if (action === "release") {
+    if (action === "release" || action === "bought" || action === "given") {
       setConfirm({ item, action });
       return;
     }
@@ -202,6 +206,17 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
 
   function confirmAction() {
     if (confirm) void act(confirm.item, { action: confirm.action });
+  }
+
+  /**
+   * Вопрос необратимого окна называет желание: «Купил «Плед»?» или «Подарил
+   * «Плед»?» (D-80). Обычное снятие брони сохраняет свой прежний вопрос.
+   */
+  function irreversibleTitle(): string {
+    if (!confirm || confirm.action === "release") return "";
+    const event = confirm.item.event;
+    const title = "titleSnapshot" in event ? event.titleSnapshot : "";
+    return reservations(confirm.action === "bought" ? "boughtConfirm" : "givenConfirm", { title });
   }
 
   function cancelConfirm() {
@@ -264,12 +279,22 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
               </Column>
             </PageContainer>
           </PageScroll>
-          <ConfirmDialog variant="confirm" visible={confirm !== null} busy={busyId !== undefined}
-            title={gift("release.title")}
-            confirmTone="primary"
-            confirmLabel={gift("release.confirm")}
-            cancelLabel={gift("release.cancel")} onConfirm={confirmAction} onCancel={cancelConfirm} onClosed={focusTrigger}
-          />
+          {confirm !== null && confirm.action !== "release" ? (
+            // D-80 / правило 5: «Купил» и «Подарил» необратимы — сначала вопрос.
+            <ConfirmDialog variant="irreversible" visible busy={busyId !== undefined}
+              title={irreversibleTitle()}
+              confirmLabel={confirm.action === "bought" ? reservations("bought") : reservations("given")}
+              cancelLabel={reservations("cancel")}
+              onConfirm={confirmAction} onCancel={cancelConfirm} onClosed={focusTrigger}
+            />
+          ) : (
+            <ConfirmDialog variant="confirm" visible={confirm !== null} busy={busyId !== undefined}
+              title={gift("release.title")}
+              confirmTone="primary"
+              confirmLabel={gift("release.confirm")}
+              cancelLabel={gift("release.cancel")} onConfirm={confirmAction} onCancel={cancelConfirm} onClosed={focusTrigger}
+            />
+          )}
           <ReservationExtendDialog key={extendOpening} open={extendFor !== null} timeZone={timeZone} busy={busyId !== undefined}
             onConfirm={confirmExtend} onClose={closeExtend} onClosed={focusTrigger} dateError={extendFor ? actionError ?? undefined : undefined}
           />

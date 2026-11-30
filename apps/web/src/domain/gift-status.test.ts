@@ -15,6 +15,7 @@ import {
   canMarkReservationGiven,
   canReleaseByExpiry,
   canSetReservationAttributes,
+  canSetReservationBought,
   canUndoClose,
   closeGiftData,
   hasActiveReservation,
@@ -480,6 +481,30 @@ describe("reservation attributes of Story 5.5", () => {
       expect(canSetReservationAttributes({ status })).toBe(status === "RESERVED");
     },
   );
+
+  /**
+   * D-80 (FR-64): «Купил» is one-way. A live reservation of any phase accepts the
+   * mark, a repeated `true` stays allowed, and a clear request is refused even
+   * when the row is not marked yet — there is no toggle.
+   */
+  it.each(["ACTIVE", "AWAITING_GIVER", "AWAITING_OWNER", "GIVEN"] as const)(
+    "sets the bought mark on a live %s reservation",
+    (phase) => {
+      expect(canSetReservationBought({ status: "RESERVED", reservationPhase: phase }, true))
+        .toBe(true);
+    },
+  );
+
+  it("refuses to clear the bought mark on a live reservation", () => {
+    expect(canSetReservationBought({ status: "RESERVED", reservationPhase: "ACTIVE" }, false))
+      .toBe(false);
+    expect(canSetReservationBought({ status: "RESERVED", reservationPhase: "GIVEN" }, false))
+      .toBe(false);
+  });
+
+  it.each(["OPEN", "CLOSED"] as const)("does not change bought on a %s wish", (status) => {
+    expect(canSetReservationBought({ status, reservationPhase: null }, true)).toBe(false);
+  });
 });
 
 /** Story 5.6 (AD-9): the reservation cycle, three steps and no owner answer. */

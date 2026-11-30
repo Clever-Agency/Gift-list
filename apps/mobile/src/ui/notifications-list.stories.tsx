@@ -7,9 +7,10 @@ function noop() {}
 /**
  * CLE-124/S9b-3: the holder's deadline notice. The reminder arrives before the
  * deadline and keeps «Продлить до…»; the expiry notice names the release date and
- * drops it. Both carry «Подарил» (Story 5.7).
+ * drops it. Both carry «Подарил» (Story 5.7). «Купил» is shown only until the
+ * mark is set: it is one-way (D-80), so a bought notice has no clear button.
  */
-function dueItem(reminder: boolean): NotificationItem {
+function dueItem(reminder: boolean, bought = false): NotificationItem {
   return {
     id: "1",
     createdAt: "2026-11-24T10:00:00.000Z",
@@ -20,7 +21,7 @@ function dueItem(reminder: boolean): NotificationItem {
       titleSnapshot: "Абонемент на экскурсии по историческим паркам и садам",
       giftId: "example",
       actionable: true,
-      bought: false,
+      bought,
       dueAt: reminder ? "2026-12-03T20:59:59.999Z" : "2026-11-20T20:59:59.999Z",
       timeZone: "Europe/Minsk",
       reminder,
@@ -139,6 +140,8 @@ export const PendingRequest: Story = {};
 /** The request of the first row is in flight: its action is busy, the rest wait. */
 export const Busy: Story = { tags: ["!dev"], args: { busyId: "1" } };
 export const Empty: Story = { args: { items: [] } };
+/** `Куплено`: отметка «Купил» одна, поэтому кнопки снятия нет — только «Подарил», «Продлить» и «Снять бронь». */
+export const BoughtMark: Story = { args: { items: [dueItem(true, true)] } };
 /** `Срок истёк`: «Продлить до…» больше нет, «Подарил» / «Купил» / «Снять бронь» есть. */
 export const DueExpired: Story = { tags: ["!dev"], args: { items: [dueItem(false)] } };
 /** Срок желания с сохранённой бронью: одна кнопка «Подарил». */

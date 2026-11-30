@@ -534,6 +534,10 @@ describe("мой вишлист: список", () => {
     const menu = items[1]?.querySelector('[role="button"]') as HTMLElement | null;
     expect(menu?.getAttribute("aria-label")).toBe("Меню: Наушники");
     expect(menu?.getAttribute("aria-expanded")).toBe("false");
+    // D-84 / `DESIGN.md` → OverflowMenu: an icon button, never the text «⋯».
+    expect(menu?.getAttribute("aria-haspopup")).toBe("dialog");
+    expect((menu?.textContent ?? "").trim()).toBe("");
+    expect(menu?.querySelector("svg")).not.toBeNull();
 
     await act(async () => {
       card?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -1062,6 +1066,18 @@ describe("мой вишлист: архив", () => {
     await press("Архив (1)");
   }
 
+  /** The ⋯ of the archived card is an icon button, so it has no text to press. */
+  async function openArchiveMenu() {
+    const target = container.querySelector<HTMLElement>(
+      '[data-testid="wishlist-archive-menu-g-old"]',
+    );
+    expect(target, "⋯ архивного желания").not.toBeNull();
+    await act(async () => {
+      target?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle(10);
+  }
+
   it("прячет карточки, пока секция свёрнута, и возвращает желание", async () => {
     const restored = { ...archived, archivedAt: null, expiresOn: null };
     api.apiRequest.mockImplementation((path: string, init?: { method?: string }) => {
@@ -1079,7 +1095,7 @@ describe("мой вишлист: архив", () => {
     await expandArchive();
     expect(text()).toContain("Плед");
 
-    await press("⋯");
+    await openArchiveMenu();
     await press("Вернуть в вишлист");
     await press("Сохранить");
 
@@ -1141,7 +1157,7 @@ describe("мой вишлист: архив", () => {
     answerRestore({ ok: false, code: "NOT_FOUND", message: "" });
     await mount();
     await expandArchive();
-    await press("⋯");
+    await openArchiveMenu();
     await press("Вернуть в вишлист");
     await press("Сохранить");
 
@@ -1155,7 +1171,7 @@ describe("мой вишлист: архив", () => {
     answerRestore({ ok: false, code: "UNAUTHENTICATED", message: "" });
     await mount();
     await expandArchive();
-    await press("⋯");
+    await openArchiveMenu();
     await press("Вернуть в вишлист");
     await press("Сохранить");
 
@@ -1166,7 +1182,7 @@ describe("мой вишлист: архив", () => {
     answerRestore({ ok: false, network: true });
     await mount();
     await expandArchive();
-    await press("⋯");
+    await openArchiveMenu();
     await press("Вернуть в вишлист");
     expect(text()).toContain("Сохранить");
 
@@ -1180,7 +1196,7 @@ describe("мой вишлист: архив", () => {
     answerRestore({ ok: true, data: restored }, 130);
     await mount();
     await press("Архив (130)");
-    await press("⋯");
+    await openArchiveMenu();
     await press("Вернуть в вишлист");
     await press("Сохранить");
     expect(text()).toContain("Архив (129)");
@@ -1190,7 +1206,7 @@ describe("мой вишлист: архив", () => {
     answerRestore({ ok: false, code: "NOT_FOUND", message: "" }, 130, 129);
     await mount();
     await press("Архив (130)");
-    await press("⋯");
+    await openArchiveMenu();
     await press("Вернуть в вишлист");
     await press("Сохранить");
     expect(text()).toContain("Архив (129)");
@@ -1201,7 +1217,7 @@ describe("мой вишлист: архив", () => {
     await mount();
     const before = api.apiRequest.mock.calls.filter(([path]) => path === "/api/v1/me/gifts").length;
     await expandArchive();
-    await press("⋯");
+    await openArchiveMenu();
     await press("Вернуть в вишлист");
     await press("Сохранить");
     const after = api.apiRequest.mock.calls.filter(([path]) => path === "/api/v1/me/gifts").length;
@@ -1218,7 +1234,7 @@ describe("мой вишлист: архив", () => {
     });
     await mount();
     await expandArchive();
-    await press("⋯");
+    await openArchiveMenu();
     await pressCopy();
 
     expect(store.clearSessionToken).toHaveBeenCalled();
@@ -1228,7 +1244,7 @@ describe("мой вишлист: архив", () => {
     answerRestore({ ok: false, code: "VALIDATION", field: "expiresOn", message: "" });
     await mount();
     await expandArchive();
-    await press("⋯");
+    await openArchiveMenu();
     await press("Вернуть в вишлист");
     await press("Сохранить");
     expect(text()).toContain("Выберите сегодняшнюю дату или более позднюю.");
@@ -1251,7 +1267,7 @@ describe("мой вишлист: архив", () => {
     });
     await mount();
     await expandArchive();
-    await press("⋯");
+    await openArchiveMenu();
     await pressCopy();
 
     expect(button("Вернуть в вишлист")?.getAttribute("aria-disabled")).toBe("true");
@@ -1271,7 +1287,7 @@ describe("мой вишлист: архив", () => {
     });
     await mount();
     await expandArchive();
-    await press("⋯");
+    await openArchiveMenu();
     const dialog = dialogElement();
     expect(dialog).not.toBeNull();
     const copyButton = controls(dialog as HTMLElement).find(function isCopy(node) {

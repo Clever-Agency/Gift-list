@@ -306,8 +306,6 @@
   },
   "gift": {
     "status": {
-      "OPEN": "Открыт",
-      "RESERVED": "Забронирован",
       "CLOSED": "Получен"
     },
     "reservedOverlay": "Забронировано",

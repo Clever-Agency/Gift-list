@@ -1,4 +1,4 @@
-import { Button, Dialog, Switch, YStack } from "@gift-list/ui";
+import { Button, Dialog, Pressable, Switch, Text, View, YStack } from "@gift-list/ui";
 
 /**
  * Один пункт-действие меню ⋯ карточки желания. `destructive` — коралловый:
@@ -48,6 +48,11 @@ export type GiftCardMenuItem = GiftCardMenuAction | GiftCardMenuSwitch;
  * поэтому у него нет ни таймеров, ни окна отмены. Пункт-действие закрывает меню
  * через экран (`onSelect`), переключатель-пункт меняет значение на месте и меню
  * оставляет открытым.
+ *
+ * `DESIGN.md` → OverflowMenu / правило 3: пункты — нейтральные строки меню, а не
+ * ряд главных CTA; деструктивный пункт читается коралловым, отделён линией и стоит
+ * последним, каким бы ни был порядок массива. Это единственное меню `⋮` карточек
+ * (владельца и брони); `OverflowMenu` остаётся меню строк и шапки.
  */
 export function GiftCardMenu({
   open,
@@ -76,6 +81,20 @@ export function GiftCardMenu({
   onSelect: (action: GiftCardMenuAction) => void;
   testID?: string;
 }) {
+  // Destructive rows go last whatever order the screen passes, so «Удалить» never
+  // stands between safe actions; the first one takes the divider.
+  const ordered: GiftCardMenuItem[] = [
+    ...actions.filter(function notDestructive(item) {
+      return item.kind === "switch" || item.destructive !== true;
+    }),
+    ...actions.filter(function destructiveItem(item) {
+      return item.kind !== "switch" && item.destructive === true;
+    }),
+  ];
+  const firstDestructive = ordered.findIndex(function findDestructive(item) {
+    return item.kind !== "switch" && item.destructive === true;
+  });
+
   return (
     <Dialog
       open={open}
@@ -85,20 +104,10 @@ export function GiftCardMenu({
       testID={testID}
       actions={<Button variant="ghost" label={closeLabel} onPress={onClose} />}
     >
-      <YStack gap="$2">
-        {actions.map(function renderItem(item) {
-          if (item.kind === "switch") {
-            return (
-              <Switch
-                key={item.key}
-                label={item.label}
-                checked={item.checked}
-                disabled={item.disabled}
-                onChange={item.onChange}
-                testID={testID ? `${testID}-${item.key}` : undefined}
-              />
-            );
-          }
+      <YStack gap="$1">
+        {ordered.map(function renderItem(item, index) {
+          const destructive = item.kind !== "switch" && item.destructive === true;
+          const divider = index === firstDestructive;
 
           function choose() {
             if (item.kind === "switch") return;
@@ -106,15 +115,39 @@ export function GiftCardMenu({
           }
 
           return (
-            <Button
-              key={item.key}
-              label={item.label}
-              variant={item.destructive ? "destructive" : "primary"}
-              fullWidth
-              disabled={item.disabled}
-              onPress={choose}
-              testID={testID ? `${testID}-${item.key}` : undefined}
-            />
+            <YStack key={item.key} gap="$1">
+              {divider ? <View height={1} backgroundColor="$border" marginVertical="$1" /> : null}
+              {item.kind === "switch" ? (
+                <Switch
+                  label={item.label}
+                  checked={item.checked}
+                  disabled={item.disabled}
+                  onChange={item.onChange}
+                  testID={testID ? `${testID}-${item.key}` : undefined}
+                />
+              ) : (
+                <Pressable
+                  role="button"
+                  disabled={item.disabled === true}
+                  onPress={choose}
+                  minHeight="$touch-target"
+                  paddingHorizontal="$3"
+                  justifyContent="center"
+                  borderRadius="$md"
+                  backgroundColor="hover:$muted press:$muted"
+                  testID={testID ? `${testID}-${item.key}` : undefined}
+                >
+                  <Text
+                    kind="body"
+                    tone={
+                      destructive ? "destructive" : item.disabled === true ? "muted" : "default"
+                    }
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              )}
+            </YStack>
           );
         })}
       </YStack>

@@ -89,6 +89,20 @@ describe("GiftCardMenu: меню ⋯ карточки", () => {
     expect(labels).toEqual(["Вернуть в открытые · ещё 5 мин", "Хочу ещё такой", "Удалить", "Закрыть"]);
   });
 
+  it("деструктивный пункт остаётся последним, даже если передан первым", async () => {
+    await render({
+      actions: [
+        { ...action("delete", "Удалить"), destructive: true },
+        action("copy", "Хочу ещё такой"),
+      ],
+    });
+
+    const labels = controls(dialogElement() as HTMLElement).map(function textOf(node) {
+      return (node.textContent ?? "").trim();
+    });
+    expect(labels).toEqual(["Хочу ещё такой", "Удалить", "Закрыть"]);
+  });
+
   it("нажатие пункта отдаёт его наружу и не закрывает слой само", async () => {
     const onUndo = vi.fn();
     const onSelect = vi.fn();
@@ -109,16 +123,20 @@ describe("GiftCardMenu: меню ⋯ карточки", () => {
     expect(dialogElement()).not.toBeNull();
   });
 
-  it("удаление — последний пункт и коралловое (destructive)", async () => {
+  it("удаление — последний пункт, отделено линией и коралловое (destructive)", async () => {
     await render();
 
     const deleteItem = item("Удалить");
     expect(deleteItem).toBeDefined();
-    // The resting fill, not a hover state.
-    const fill = declarationsFor(deleteItem as Element, "background-color").filter(
+    // The wrapper holds the divider and then the row: the line is above the action.
+    const wrapper = deleteItem?.parentElement;
+    expect(wrapper?.firstElementChild).not.toBe(deleteItem);
+    // The row is a neutral menu line: the coral ink sits on its text, not on a CTA fill.
+    const label = deleteItem?.querySelector("span") ?? deleteItem;
+    const color = declarationsFor(label as Element, "color").filter(
       (one) => !one.selector.includes(":where("),
     );
-    expect(fill[fill.length - 1]?.value).toBe("var(--destructive)");
+    expect(color[color.length - 1]?.value).toBe("var(--destructive-hover)");
   });
 
   it("«Закрыть» закрывает слой, экран решает, когда убрать меню", async () => {

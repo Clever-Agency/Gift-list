@@ -6,7 +6,7 @@ import { IntlProvider } from "use-intl";
 import { beforeEach, expect, it, vi } from "vitest";
 import NotificationsScreen from "../../app/(app)/notifications";
 import { NotificationBadgeContext } from "@/navigation/notification-badge";
-import { typeInto } from "@/test/dom";
+import { controls, dialogElement, settle, typeInto } from "@/test/dom";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -207,16 +207,27 @@ it("marks bought once and never offers clearing the mark from the same notice", 
     await act(async function show() { root.render(render()); });
     expect(document.querySelector('input[type="date"]')).toBeNull();
     await press("Купил, ещё не вручил");
+    // D-80 / правило 5: первое нажатие только спрашивает — ничего не уходит.
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(dialogElement()?.textContent).toContain("Купил «Плед»?");
+    expect(dialogElement()?.textContent).toContain("Отменить это действие будет нельзя.");
+    await pressDialog("Отмена");
+    expect(mocks.submit).not.toHaveBeenCalled();
+    // Закрытое окно возвращает фокус на кнопку уведомления, с которой его открыли.
+    await settle(220);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Купил, ещё не вручил");
+    await press("Купил, ещё не вручил");
+    await pressDialog("Купил");
     expect(mocks.submit).toHaveBeenCalledExactlyOnceWith("due-item", { action: "bought" });
     const date = document.querySelector<HTMLInputElement>('input[type="date"]');
     expect(date).not.toBeNull();
     const initialDate = date!.value;
     await typeInto(date!, date!.min);
     expect(date?.value).not.toBe(initialDate);
-    await press("Отмена");
+    await pressDialog("Отмена");
     await press("Продлить до…");
     expect(document.querySelector<HTMLInputElement>('input[type="date"]')?.value).toBe(initialDate);
-    await press("Отмена");
+    await pressDialog("Отмена");
     // D-80 (FR-64): «Купил» is one-way — neither a clear button nor a second press.
     expect(container.textContent).not.toContain("Снять отметку «Купил»");
     expect(container.textContent).not.toContain("Купил, ещё не вручил");
@@ -225,7 +236,7 @@ it("marks bought once and never offers clearing the mark from the same notice", 
     const reopened = document.querySelector<HTMLInputElement>('input[type="date"]')!;
     const dueOn = reopened.min;
     await typeInto(reopened, dueOn);
-    await press("Подтвердить");
+    await pressDialog("Подтвердить");
     expect(mocks.submit).toHaveBeenLastCalledWith("due-item", { action: "extend", dueOn });
   } finally {
     await act(async function remove() { root.unmount(); });
@@ -303,6 +314,10 @@ it("«Подарил» из уведомления отправляет дейс
   try {
     await act(async function show() { root.render(render()); });
     await press("Подарил");
+    // «Подарил» необратим: сначала окно «Отменить будет нельзя» (D-80).
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(dialogElement()?.textContent).toContain("Подарил «Плед»?");
+    await pressDialog("Подарил");
     expect(mocks.submit).toHaveBeenCalledExactlyOnceWith("due", { action: "given" });
   } finally {
     await act(async function remove() { root.unmount(); });
@@ -346,6 +361,7 @@ it("показывает срок желания и предлагает «По�
     await act(async function kept() { mocks.focus.run?.(); });
     expect(container.textContent).toContain("Если уже подарили — отметьте «Подарил»");
     await press("Подарил");
+    await pressDialog("Подарил");
     expect(mocks.submit).toHaveBeenCalledExactlyOnceWith("kept", { action: "given" });
 
     mocks.fetchFeed.mockResolvedValue(feed({
@@ -639,6 +655,7 @@ it("без сети действие в уведомлении говорит о
   try {
     await act(async function show() { root.render(render()); });
     await press("Подарил");
+    await pressDialog("Подарил");
     expect(container.textContent).toContain("Нет соединения. Попробуйте ещё раз.");
     expect(container.textContent).not.toContain("Даритель уже ответил");
   } finally {
@@ -658,4 +675,18 @@ function actionButton(label: string): HTMLElement | undefined {
   return Array.from(document.querySelectorAll<HTMLElement>('[role="button"]')).find(
     element => element.getAttribute("aria-label") === label,
   );
+}
+
+/**
+ * A press inside the open layer: the dialog is portalled to `document.body`, so the
+ * page container and `actionButton` can see the row behind it, not the layer.
+ */
+async function pressDialog(label: string) {
+  const dialog = dialogElement();
+  expect(dialog, "открытое окно").not.toBeNull();
+  const button = controls(dialog ?? undefined).find(
+    (node) => node.getAttribute("aria-label") === label,
+  );
+  expect(button, `кнопка «${label}» в окне`).toBeDefined();
+  await act(async function click() { button?.click(); });
 }

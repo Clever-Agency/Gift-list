@@ -3,7 +3,7 @@
 import { createTranslator } from "next-intl";
 import { type SupportedLocale } from "@gift-list/contracts";
 import { getWebMessages } from "@gift-list/contracts/web-messages";
-import { Button, Column, Heading, Text, XStack, YStack } from "@gift-list/ui";
+import { Avatar, Button, Column, Heading, Text, XStack, YStack } from "@gift-list/ui";
 import { PublicPageFrame } from "@/components/public-page-frame";
 import type { InviteView } from "./invite-page";
 
@@ -15,21 +15,6 @@ export type InvitePreviewViewProps = {
   /** The product name of the shell (`BRAND_NAME`, AD-24), read by the server page. */
   brand: string;
 };
-
-/**
- * The avatar of DESIGN.md → Мелкие элементы: a circle with the first letters of
- * the name (`avatar-lg`). Decorative: the `h1` carries the name.
- */
-function initials(displayName: string): string {
-  return displayName
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map(function firstLetter(word) {
-      return word.charAt(0).toUpperCase();
-    })
-    .join("");
-}
 
 /**
  * Story 4.7: the anonymous invite page, built from the same `packages/ui` shell
@@ -88,19 +73,14 @@ export function InvitePreviewView({ view, locale, brand }: InvitePreviewViewProp
           borderRadius="$lg"
           padding="$section-gap"
         >
-          <YStack
-            width="$avatar-lg"
-            height="$avatar-lg"
-            alignItems="center"
-            justifyContent="center"
-            backgroundColor="$muted"
-            borderRadius="$full"
-            aria-hidden
-          >
-            <Text kind="heading" tone="muted">
-              {initials(view.inviter.displayName)}
-            </Text>
-          </YStack>
+          {/* `Avatar` from `packages/ui`: the shared ring and initials rules; the
+              `h1` below carries the name, so the circle is decorative. */}
+          <Avatar
+            name={view.inviter.displayName}
+            size="lg"
+            decorative
+            testID="invite-avatar"
+          />
           <Heading level={1} kind="display-sm" textAlign="center">
             {t("title", { name: view.inviter.displayName })}
           </Heading>

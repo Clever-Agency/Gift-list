@@ -33,6 +33,12 @@ export type SegmentTabsProps = {
  *
  * This is not navigation between sections: those get their own addresses and use
  * `NavTabs` (D-68, D-84).
+ *
+ * Catalog-only since the UI review of 29.11: `CommunityNav` took the five
+ * `/community/*` links over and the remaining forms use `Choice`, so nothing in
+ * `apps/*` imports this component. It stays in the catalog (`UI/SegmentTabs`) with
+ * its tests until a form really needs a switch of its own; a new screen that moves
+ * between sections must use `NavTabs`, not this.
  */
 export function SegmentTabs({ label, tabs, value, onChange, testID }: SegmentTabsProps) {
   const nodes = useRef(new Map<string, FocusTarget | null>());

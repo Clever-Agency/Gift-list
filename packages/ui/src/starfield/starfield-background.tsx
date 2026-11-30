@@ -201,6 +201,7 @@ export function StarfieldBackground({
     <div
       aria-hidden="true"
       data-testid={testID}
+      data-intensity={intensity}
       className="gl-starfield"
       style={{
         position: "fixed",

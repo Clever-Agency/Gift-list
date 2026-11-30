@@ -818,7 +818,7 @@ function AboutFields({
       </ChoiceList>
       <Button
         label={profile("save")}
-        ariaLabel={profile("saveAbout")}
+        ariaLabel={profile("saveFields")}
         onPress={saveFields}
         busy={saving}
       />

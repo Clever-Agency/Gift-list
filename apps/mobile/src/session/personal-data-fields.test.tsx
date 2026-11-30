@@ -895,7 +895,7 @@ describe("профиль: «О себе»", () => {
     await mount();
 
     await pickOption("Год рождения", "1990");
-    await pressLabel("Сохранить «О себе»");
+    await pressLabel("Сохранить данные профиля");
 
     expect(account.updateMyProfile).toHaveBeenCalledWith({
       birthDay: null,
@@ -918,10 +918,22 @@ describe("профиль: «О себе»", () => {
 
     await typeInto(area("Обо мне"), "а".repeat(501));
     expect(areaText("Обо мне")).toContain("501 из 500");
-    await pressLabel("Сохранить «О себе»");
+    await pressLabel("Сохранить данные профиля");
 
     expect(account.updateMyProfile).not.toHaveBeenCalled();
     expect(areaText("Обо мне")).toContain("«Обо мне» — до 500 знаков.");
+  });
+
+  it("кнопка сохранения блока называется нейтрально: сохраняет весь профиль", async () => {
+    respond({ ok: true, data: user });
+    await mount();
+
+    const save = controls(container).find(
+      (node) => node.getAttribute("aria-label") === "Сохранить данные профиля",
+    );
+    expect(save, "кнопка «Сохранить данные профиля»").toBeDefined();
+    // Видимая подпись остаётся короткой; диктор слышит, что сохранится весь блок.
+    expect(save?.textContent).toContain("Сохранить");
   });
 
   it("«Сохранить» отправляет блок целиком, ДР — парой", async () => {
@@ -945,7 +957,7 @@ describe("профиль: «О себе»", () => {
     await press("Женский");
     await typeInto(area("Обо мне"), "  Люблю книги  ");
     await pressInlineRadio("Никто");
-    await pressLabel("Сохранить «О себе»");
+    await pressLabel("Сохранить данные профиля");
 
     expect(account.updateMyProfile).toHaveBeenCalledWith({
       birthDay: 14,
@@ -980,7 +992,7 @@ describe("профиль: «О себе»", () => {
     });
     await mount();
 
-    await pressLabel("Сохранить «О себе»");
+    await pressLabel("Сохранить данные профиля");
 
     expect(text()).toContain("Выберите страну из списка.");
     expect(text()).not.toContain("Данные сохранены.");
@@ -1001,7 +1013,7 @@ describe("профиль: «О себе»", () => {
     });
     await mount();
 
-    await pressLabel("Сохранить «О себе»");
+    await pressLabel("Сохранить данные профиля");
 
     const alert = Array.from(container.querySelectorAll('[role="alert"]')).find(
       (node) => node.textContent === "Выберите год из списка.",

@@ -1,5 +1,6 @@
 import { isNotFound, type InviteLinkInviter, type InviteLinkState } from "@gift-list/contracts";
 import {
+  Avatar,
   Button,
   Column,
   Heading,
@@ -308,43 +309,6 @@ export default function InviteScreen() {
 
 InviteScreen.displayName = "InviteScreen";
 
-/**
- * DESIGN.md → Avatar: a circle with the first letters of the name, decorative
- * because the `h1` carries the name. `packages/ui` has no Avatar component; the
- * circle is composed from the shared `avatar-lg` token and `muted` background.
- */
-function initials(displayName: string): string {
-  return displayName
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map(function firstLetter(word) {
-      return word.charAt(0).toUpperCase();
-    })
-    .join("");
-}
-
-function InviteAvatar({ name }: { name: string }) {
-  return (
-    <YStack
-      testID="invite-avatar"
-      width="$avatar-lg"
-      height="$avatar-lg"
-      alignItems="center"
-      justifyContent="center"
-      backgroundColor="$muted"
-      borderRadius="$full"
-      aria-hidden
-    >
-      <Text kind="heading" tone="muted">
-        {initials(name)}
-      </Text>
-    </YStack>
-  );
-}
-
-InviteAvatar.displayName = "InviteAvatar";
-
 type InvitePanelProps = {
   state: InviteLinkState;
   inviter: InviteLinkInviter;
@@ -385,7 +349,11 @@ function InvitePanel({
       padding="$section-gap"
       gap="$grid-gap"
     >
-      {state === "can_accept" ? <InviteAvatar name={name} /> : null}
+      {state === "can_accept" ? (
+        // DESIGN.md → Avatar: the shared circle with the contrast ring; the `h1`
+        // carries the name, so the avatar is decorative.
+        <Avatar name={name} size="lg" decorative testID="invite-avatar" />
+      ) : null}
       <Heading level={1} kind="display-sm" textAlign="center">
         {state === "can_accept"
           ? invite("addTitle", { name })

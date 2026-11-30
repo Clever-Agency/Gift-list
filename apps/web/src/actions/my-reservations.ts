@@ -19,16 +19,17 @@ const unauthenticated = {
 
 /**
  * Story 5.5 (FR-25, A-14, AD-7/AD-12): exactly the columns a reservation card is
- * made of. No description, link, tags, `publicToken` or owner name comes back,
- * so the answer cannot turn into a second wishlist read. `visibility` and
- * `archivedAt` are read only to decide `canOpenGift`; `priceAmount` and
- * `priceCurrency` reach the card only while that gate stays open.
+ * made of. No link, tags, `publicToken` or owner name comes back, so the answer
+ * cannot turn into a second wishlist read. `visibility` and `archivedAt` are read
+ * only to decide `canOpenGift`; the description, `priceAmount` and `priceCurrency`
+ * reach the card only while that gate stays open (Story 5.9, D-84).
  */
 const reservationSelect = {
   id: true,
   status: true,
   title: true,
   titleSnapshotOnReserve: true,
+  description: true,
   reservationDueAt: true,
   reservationTimeZone: true,
   reservationPhase: true,
@@ -132,6 +133,7 @@ function mapperRow(row: CompleteReservationRow): ReservationCardRow {
     status: row.status,
     title: row.title,
     titleSnapshotOnReserve: row.titleSnapshotOnReserve,
+    description: row.description,
     reservationDueAt: row.reservationDueAt,
     reservationTimeZone: row.reservationTimeZone,
     reservationPhase: row.reservationPhase,

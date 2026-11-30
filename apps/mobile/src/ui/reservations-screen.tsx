@@ -22,7 +22,6 @@ import { getBrandName } from "@/config/env";
 import { CardGridList } from "@/ui/card-grid-list";
 import { NotificationBell } from "@/ui/notification-bell";
 import { ReservationCard } from "@/ui/reservation-card";
-import type { ReservationVisibilityValues } from "@/ui/reservation-visibility";
 import { SiteFooter } from "@/ui/site-footer";
 import { useCardGrid } from "@/ui/use-card-grid";
 
@@ -34,8 +33,6 @@ export type ReservationsState =
 
 export type ReservationsScreenProps = {
   state: ReservationsState;
-  /** The holder's zone: the card counts «срок прошёл» there and offers no extension. */
-  timeZone: string;
   /** The cards with a request in flight; every other card stays usable. */
   busyIds: ReadonlySet<string>;
   onRetry: () => void;
@@ -47,16 +44,14 @@ export type ReservationsScreenProps = {
    */
   onBack?: () => void;
   onOpenGift: (card: ReservationCardData) => void;
+  /** Opens the ⋮ menu of the card: «Купил», «Подарил», «Продлить до…», видимость. */
   onMenu: (card: ReservationCardData) => void;
-  onExtend: (card: ReservationCardData) => void;
-  /** «Подарил» (Story 5.7): the card is replaced by the `GIVEN` answer. */
-  onGiven: (card: ReservationCardData) => void;
-  onBoughtChange: (card: ReservationCardData, value: boolean) => void;
-  onVisibilityChange: (card: ReservationCardData, next: ReservationVisibilityValues) => void;
+  /** «Снять бронь» — the one visible action of the card; the confirm belongs to the screen. */
+  onRelease: (card: ReservationCardData) => void;
   /** Registers the ⋮ of a card, so the screen can return focus after its menu closes. */
   menuRefFor?: (giftId: string) => (node: FocusTarget | null) => void;
-  /** Registers «Продлить до…», so the screen can return focus after its dialog closes. */
-  extendRefFor?: (giftId: string) => (node: FocusTarget | null) => void;
+  /** Registers «Снять бронь», so the screen can return focus after its confirm closes. */
+  releaseRefFor?: (giftId: string) => (node: FocusTarget | null) => void;
   /** The card whose ⋮ menu is open; its trigger reports `aria-expanded`. */
   menuOpenId?: string | null;
 };
@@ -72,18 +67,14 @@ export type ReservationsScreenProps = {
  */
 export function ReservationsScreen({
   state,
-  timeZone,
   busyIds,
   onRetry,
   onBack,
   onOpenGift,
   onMenu,
-  onExtend,
-  onGiven,
-  onBoughtChange,
-  onVisibilityChange,
+  onRelease,
   menuRefFor,
-  extendRefFor,
+  releaseRefFor,
   menuOpenId,
 }: ReservationsScreenProps) {
   const t = useTranslations("app.reservations");
@@ -124,28 +115,18 @@ export function ReservationsScreen({
               testID={`reservation-${card.giftId}`}
               card={card}
               busy={busy}
-              timeZone={timeZone}
               width={cardWidth}
               menuRef={menuRefFor ? menuRefFor(card.giftId) : undefined}
               menuExpanded={menuOpenId === card.giftId}
-              extendRef={extendRefFor ? extendRefFor(card.giftId) : undefined}
+              releaseRef={releaseRefFor ? releaseRefFor(card.giftId) : undefined}
               onOpenGift={function openGift() {
                 onOpenGift(card);
               }}
               onMenu={function openMenu() {
                 onMenu(card);
               }}
-              onExtend={function extend() {
-                onExtend(card);
-              }}
-              onGiven={function markGiven() {
-                onGiven(card);
-              }}
-              onBoughtChange={function changeBought(value) {
-                onBoughtChange(card, value);
-              }}
-              onVisibilityChange={function changeVisibility(next) {
-                onVisibilityChange(card, next);
+              onRelease={function release() {
+                onRelease(card);
               }}
             />
           );

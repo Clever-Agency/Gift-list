@@ -18,6 +18,7 @@ const card = {
   bought: false,
   holderVisibleToOwner: false,
   holderVisibleToOthers: true,
+  description: null,
   priceAmount: null,
   priceCurrency: null,
   photoUrl: null,
@@ -103,6 +104,16 @@ describe("PATCH /api/v1/me/reservations/[giftId]", () => {
     ["UNAUTHENTICATED", 401, { ok: false, code: "UNAUTHENTICATED", message: "Authentication required" }],
     ["NOT_FOUND", 404, { ok: false, code: "NOT_FOUND", message: "Gift not found" }],
     ["CONFLICT", 409, { ok: false, code: "CONFLICT", message: "The reservation cannot be changed" }],
+    [
+      "BOUGHT_IRREVERSIBLE",
+      409,
+      {
+        ok: false,
+        code: "CONFLICT",
+        message: "The bought mark cannot be cleared",
+        reason: "RESERVATION_BOUGHT_IRREVERSIBLE",
+      },
+    ],
     [
       "DUE_OUT_OF_RANGE",
       400,

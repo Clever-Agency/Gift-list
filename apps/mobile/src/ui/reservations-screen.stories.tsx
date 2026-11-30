@@ -38,6 +38,7 @@ function card(overrides: Partial<ReservationCardData> = {}): ReservationCardData
     bought: false,
     holderVisibleToOwner: false,
     holderVisibleToOthers: true,
+    description: null,
     priceAmount: null,
     priceCurrency: null,
     photoUrl: null,
@@ -49,7 +50,11 @@ function card(overrides: Partial<ReservationCardData> = {}): ReservationCardData
 const ready = {
   status: "ready",
   reservations: [
-    card({ priceAmount: 250000, priceCurrency: "RUB" }),
+    card({
+      priceAmount: 250000,
+      priceCurrency: "RUB",
+      description: "Мягкий и тёплый плед крупной вязки, 200×220 см",
+    }),
     card({
       giftId: "gift-2",
       titleSnapshot: "Свитер с оленями",
@@ -79,16 +84,12 @@ const ready = {
 
 const base = {
   state: ready,
-  timeZone: "Europe/Minsk",
   busyIds: new Set<string>(),
   onRetry: noop,
   onBack: noop,
   onOpenGift: noop,
   onMenu: noop,
-  onExtend: noop,
-  onGiven: noop,
-  onBoughtChange: noop,
-  onVisibilityChange: noop,
+  onRelease: noop,
 } satisfies ReservationsScreenProps;
 
 /** Сетка: две колонки на 360 px, четыре карточки с ценой, «Куплено» и без ссылки. */

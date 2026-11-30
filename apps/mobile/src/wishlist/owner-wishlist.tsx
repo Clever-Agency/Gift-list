@@ -5,8 +5,11 @@ import {
   DateField,
   Dialog,
   LoadingCards,
+  MoreVertical,
   Pressable,
+  spacing,
   Text,
+  useThemeColor,
   YStack,
 } from "@gift-list/ui";
 import { Link, router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -115,6 +118,7 @@ export function OwnerWishlist({
   const wishlist = useTranslations("app.myWishlist");
   const collections = useTranslations("app.collections");
   const locale = useLocale();
+  const menuIconColor = useThemeColor("muted-foreground");
   const giftForm = useTranslations("app.giftForm");
   const common = useTranslations("common");
   const auth = useAuth();
@@ -725,9 +729,11 @@ export function OwnerWishlist({
         height="$touch-target"
         alignItems="center"
         justifyContent="center"
+        borderRadius="$md"
         testID={`wishlist-card-menu-${gift.id}`}
       >
-        <Text aria-hidden>⋯</Text>
+        {/* `DESIGN.md` → OverflowMenu: `MoreVertical` 16 px, not the text «⋯». */}
+        <MoreVertical size={spacing["icon-small"]} color={menuIconColor} />
       </Pressable>
     );
   }
@@ -868,6 +874,7 @@ export function OwnerWishlist({
               gifts={state.archived}
               cardWidth={cardWidth}
               onOpenMenu={openArchiveMenu}
+              menuOpenId={cardMenu?.id ?? null}
             />
           ) : null}
         </>
@@ -1019,6 +1026,7 @@ function ArchiveSection({
   gifts,
   cardWidth,
   onOpenMenu,
+  menuOpenId,
 }: {
   label: string;
   expanded: boolean;
@@ -1026,8 +1034,11 @@ function ArchiveSection({
   gifts: readonly GiftCard[];
   cardWidth: number | string;
   onOpenMenu: (gift: GiftCard) => void;
+  /** The card whose ⋮ menu is open: its trigger reports `aria-expanded`. */
+  menuOpenId?: string | null;
 }) {
   const t = useTranslations("app");
+  const menuIconColor = useThemeColor("muted-foreground");
   return (
     <ClosedSection
       label={label}
@@ -1049,15 +1060,19 @@ function ArchiveSection({
             closed
             menu={
               <Pressable
+                role="button"
                 aria-label={t("gift.closed.menuLabel", { title: gift.title })}
+                aria-haspopup="dialog"
+                aria-expanded={menuOpenId === gift.id}
                 onPress={openMenu}
                 width="$touch-target"
                 height="$touch-target"
                 alignItems="center"
                 justifyContent="center"
+                borderRadius="$md"
                 testID={`wishlist-archive-menu-${gift.id}`}
               >
-                <Text aria-hidden>⋯</Text>
+                <MoreVertical size={spacing["icon-small"]} color={menuIconColor} />
               </Pressable>
             }
           />

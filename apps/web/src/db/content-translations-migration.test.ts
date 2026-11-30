@@ -6,9 +6,11 @@ const MIGRATION_NAME = "20261129120000_content_translations";
 const PREVIOUS_MIGRATION = "20261128020000_custom_tag_moderation";
 
 function readMigration(): string {
-  return readFileSync(
-    new URL(`./migrations/${MIGRATION_NAME}/migration.sql`, import.meta.url),
-    "utf8",
+  return (
+    readFileSync(new URL(`./migrations/${MIGRATION_NAME}/migration.sql`, import.meta.url), "utf8")
+      // A Windows checkout gives the file CRLF; the SQL assertions below write the
+      // lines with `\n`, so the comparison must not depend on the checkout.
+      .replace(/\r\n/g, "\n")
   );
 }
 

@@ -284,3 +284,36 @@ export const ListLocked: Story = {
     );
   },
 };
+
+/**
+ * The profile setting of CLE-154 as the screen draws it: three levels in the
+ * product words and the group description that lists what the setting opens.
+ * Docs-only — the screen itself is not a catalog component.
+ */
+function ChoiceListProfileVisibilityStory() {
+  return (
+    <ChoiceList
+      label="Кто видит мои данные"
+      heading="Кто видит мои данные"
+      variant="row"
+      description="Касается дня рождения без года, пола, страны и «О себе». Друзья также получают напоминание о вашем дне рождения. Видимость «Моих дат» настраивается у каждой даты отдельно."
+    >
+      <Choice variant="row" label="Никто" selected={false} onPress={noop} />
+      <Choice variant="row" label="Друзья" selected onPress={noop} />
+      <Choice variant="row" label="Все" selected={false} onPress={noop} />
+    </ChoiceList>
+  );
+}
+
+ChoiceListProfileVisibilityStory.displayName = "ChoiceListProfileVisibilityStory";
+
+export const ListProfileVisibility: Story = {
+  tags: ["!dev"],
+  render: function ListProfileVisibilityStory() {
+    return (
+      <YStack width={360} maxWidth="100%">
+        <ChoiceListProfileVisibilityStory />
+      </YStack>
+    );
+  },
+};

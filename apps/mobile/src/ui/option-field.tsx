@@ -11,7 +11,7 @@ import {
   useThemeColor,
   YStack,
 } from "@gift-list/ui";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Platform } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
 
@@ -31,6 +31,8 @@ type OptionFieldProps = {
   options: readonly PickerOption[];
   onChange: (value: string | null) => void;
   error?: string;
+  /** A permanent line under the field in `muted-foreground`, e.g. who sees the value. */
+  hint?: string;
   /** A value is mandatory (D-84): a `*` after the label and the word for the speaker. */
   required?: boolean;
   search?: { label: string; placeholder: string; clearLabel: string; empty: string };
@@ -43,7 +45,8 @@ type OptionFieldProps = {
  * makes the choice. There is no separate `Select` in `@gift-list/ui`, and no new
  * dependency is allowed; hover and focus come from `Button`, `Choice` and
  * `SearchField` of the package. «Профиль» uses it for the country, «Настройки» —
- * for the IANA time zone.
+ * for the IANA time zone, «Личные данные» — for the optional birth year, whose
+ * hint sits under the field (`BirthdayPicker` keeps its hint the same way).
  */
 export function OptionField({
   label,
@@ -53,6 +56,7 @@ export function OptionField({
   options,
   onChange,
   error,
+  hint,
   required,
   search,
   testID,
@@ -60,11 +64,14 @@ export function OptionField({
   const t = useTranslations("app");
   const locale = useLocale();
   const iconColor = useThemeColor("foreground");
+  const id = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
   const selected = options.find((option) => option.value === value);
   const current = selected?.label ?? emptyLabel ?? "";
+  const described = error ?? hint;
+  const descriptionId = described === undefined ? undefined : `${id}-description`;
   const requiredLabel = required ? t("form.required") : undefined;
   // The browser reads `aria-required` on the radiogroup; a phone has no such state,
   // so the word follows the name of the trigger button there (D-84).
@@ -105,13 +112,21 @@ export function OptionField({
         variant="outline"
         label={current}
         ariaLabel={triggerAriaLabel}
+        ariaDescribedBy={descriptionId}
+        hint={described}
         onPress={openLayer}
       />
-      {error ? (
-        <Text kind="caption" tone="destructive" role="alert">
-          {error}
+      {described === undefined ? null : (
+        <Text
+          id={descriptionId}
+          kind="caption"
+          tone={error ? "destructive" : "muted"}
+          role={error ? "alert" : undefined}
+          aria-live={error ? undefined : "polite"}
+        >
+          {described}
         </Text>
-      ) : null}
+      )}
       <Dialog
         open={open}
         title={label}

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   ABOUT_MAX,
+  BIRTH_YEAR_MIN,
   COUNTRY_CODES,
+  PROFILE_VISIBILITIES,
   isCountryCode,
   isValidBirthDate,
+  latestBirthYear,
   listDataSchema,
   myProfileSchema,
   profileDetailsSchema,
@@ -24,10 +27,12 @@ describe("profile contract (CLE-129/T8.1, AD-29)", () => {
     const parsed = profileUpdateBodySchema.safeParse({
       birthDay: 29,
       birthMonth: 2,
+      birthYear: 1990,
       gender: "FEMALE",
       country: "BY",
       about: "Люблю книги и прогулки.",
-      profileVisibleToFriends: false,
+      profileVisibility: "EVERYONE",
+      profileVisibleToFriends: true,
     });
 
     expect(parsed.success).toBe(true);
@@ -39,6 +44,7 @@ describe("profile contract (CLE-129/T8.1, AD-29)", () => {
       profileUpdateBodySchema.safeParse({
         birthDay: null,
         birthMonth: null,
+        birthYear: null,
         gender: null,
         country: null,
         about: null,
@@ -46,9 +52,40 @@ describe("profile contract (CLE-129/T8.1, AD-29)", () => {
     ).toBe(true);
   });
 
-  it("rejects unknown keys, including a year", () => {
-    expect(profileUpdateBodySchema.safeParse({ birthYear: 1990 }).success).toBe(false);
+  it("rejects unknown keys and refuses a visibility outside the closed set", () => {
     expect(profileUpdateBodySchema.safeParse({ name: "Анна" }).success).toBe(false);
+    expect(profileUpdateBodySchema.safeParse({ profileVisibility: "friends" }).success).toBe(false);
+    expect(profileUpdateBodySchema.safeParse({ profileVisibility: "SOMETHING" }).success).toBe(
+      false,
+    );
+    expect(profileUpdateBodySchema.safeParse({ profileVisibility: 1 }).success).toBe(false);
+    for (const value of PROFILE_VISIBILITIES) {
+      expect(profileUpdateBodySchema.safeParse({ profileVisibility: value }).success).toBe(true);
+    }
+  });
+
+  it("keeps the birth year in 1900..current, clears it with null and never needs the pair", () => {
+    expect(profileUpdateBodySchema.parse({ birthYear: 1990 }).birthYear).toBe(1990);
+    expect(profileUpdateBodySchema.parse({ birthYear: null }).birthYear).toBeNull();
+    expect(profileUpdateBodySchema.safeParse({ birthYear: BIRTH_YEAR_MIN }).success).toBe(true);
+    expect(profileUpdateBodySchema.safeParse({ birthYear: latestBirthYear() }).success).toBe(true);
+    expect(profileUpdateBodySchema.safeParse({ birthYear: BIRTH_YEAR_MIN - 1 }).success).toBe(
+      false,
+    );
+    expect(profileUpdateBodySchema.safeParse({ birthYear: latestBirthYear() + 1 }).success).toBe(
+      false,
+    );
+    expect(profileUpdateBodySchema.safeParse({ birthYear: 1990.5 }).success).toBe(false);
+    // The year is independent of the day-and-month pair: it may travel alone.
+    expect(profileUpdateBodySchema.safeParse({ birthYear: 2000 }).success).toBe(true);
+    expect(profileUpdateBodySchema.safeParse({ birthDay: 1, birthMonth: 1, birthYear: 2000 }).success).toBe(true);
+  });
+
+  it("reports a bad year on the birthYear field", () => {
+    const parsed = profileUpdateBodySchema.safeParse({ birthYear: 1899 });
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(["birthYear"]);
   });
 
   it("keeps the birthday day in 1..31 and the month in 1..12", () => {
@@ -129,12 +166,15 @@ describe("profile contract (CLE-129/T8.1, AD-29)", () => {
       hideFromSearch: false,
       birthDay: null,
       birthMonth: null,
+      birthYear: null,
       gender: null,
       country: null,
       about: null,
+      profileVisibility: "FRIENDS",
       profileVisibleToFriends: true,
     });
 
+    expect(parsed.profileVisibility).toBe("FRIENDS");
     expect(parsed.profileVisibleToFriends).toBe(true);
     expect(parsed).not.toHaveProperty("year");
   });
@@ -182,9 +222,15 @@ describe("public profile details (CLE-129/T8.2, AD-7/AD-29)", () => {
     expect(visibleProfileDetailsSchema.safeParse(own).success).toBe(false);
   });
 
-  it("stays a closed set: no email, no year, no unknown key, no non-boolean switch", () => {
+  it("stays a closed set: no email, no year, no setting, no unknown key, no non-boolean switch", () => {
     expect(profileDetailsSchema.safeParse({ ...anna, email: "a@example.com" }).success).toBe(false);
     expect(profileDetailsSchema.safeParse({ ...anna, year: 1990 }).success).toBe(false);
+    // The year of birth and the three-level setting are owner-only and live in
+    // `GET /api/v1/me/profile`; a profile block must never carry them.
+    expect(profileDetailsSchema.safeParse({ ...anna, birthYear: 1990 }).success).toBe(false);
+    expect(profileDetailsSchema.safeParse({ ...anna, profileVisibility: "EVERYONE" }).success).toBe(
+      false,
+    );
     expect(
       profileDetailsSchema.safeParse({ ...anna, profileVisibleToFriends: "true" }).success,
     ).toBe(false);

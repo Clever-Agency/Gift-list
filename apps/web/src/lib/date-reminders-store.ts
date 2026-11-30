@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { ProfileVisibility } from "@gift-list/contracts";
 import { readWishlist } from "@/actions/wishlist-read";
 import { prisma } from "@/db/client";
 import type { PrismaClient } from "@/db/generated/client";
@@ -13,6 +14,7 @@ import {
   recipientLocalMoment,
 } from "@/domain/birthday-reminder";
 import { canSeePersonalDate } from "@/domain/personal-dates";
+import { canSeeProfileDetails } from "@/domain/profile-details";
 import type { ViewerRelations } from "@/domain/visibility";
 import { enqueueNotification } from "@/lib/notification-store";
 import { personalDateSelect, storedPersonalDate } from "@/lib/personal-dates-store";
@@ -36,9 +38,9 @@ import { isSchemaNotMigrated } from "@/lib/schema-not-migrated";
  * owner of a personal date learns nothing (D-18).
  *
  * The own-birthday notice depends on nothing but the recipient's own profile:
- * not on `profileVisibleToFriends` (the birthday is always visible to its
- * owner) and not on the wishlist being filled. It is one row a year, and the
- * letter is merged into the same digest as the Friend notices.
+ * not on `profileVisibility` (the birthday is always visible to its owner) and
+ * not on the wishlist being filled. It is one row a year, and the letter is
+ * merged into the same digest as the Friend notices.
  */
 
 const BATCH_SIZE = 100;
@@ -62,7 +64,8 @@ type FriendRow = {
   readonly nick: string;
   readonly birthDay: number | null;
   readonly birthMonth: number | null;
-  readonly profileVisibleToFriends: boolean;
+  /** CLE-154: the three-level setting is the source of truth (AD-29). */
+  readonly profileVisibility: ProfileVisibility;
 };
 
 /** A `UserDate` row of a Friend, as the notification policy reads it (AD-23). */
@@ -325,13 +328,15 @@ async function readDueCandidates(
   const friendIds = [...new Set([...friendIdsByRecipient.values()].flat())];
   if (friendIds.length === 0) return { birthdays: [], customDates: [] };
 
-  // AD-29: friends see the birthday only while the profile switch is on, so the
-  // birthday pass filters that switch and an absent birthday below. Personal
-  // dates are read for every Friend: each date carries its own visibility.
+  // AD-29: a friend gets the birthday only while the profile fields travel to
+  // friends — `FRIENDS` or `EVERYONE`, never `NOBODY`. The accepted friendship
+  // is the gate above, so «Все» does not widen the circle of recipients.
+  // Personal dates are read for every Friend: each date carries its own
+  // visibility.
   const [friends, dates, blocks] = await Promise.all([
     db.user.findMany({
       where: { id: { in: friendIds } },
-      select: { id: true, name: true, nick: true, birthDay: true, birthMonth: true, profileVisibleToFriends: true },
+      select: { id: true, name: true, nick: true, birthDay: true, birthMonth: true, profileVisibility: true },
     }),
     db.userDate.findMany({
       where: { userId: { in: friendIds }, visibility: { not: "ONLY_ME" } },
@@ -372,7 +377,15 @@ async function readDueCandidates(
       if (!friend) continue;
       if (blockedPairs.has(pairKey(recipient.id, friend.id))) continue;
 
-      if (friend.profileVisibleToFriends && friend.birthDay !== null && friend.birthMonth !== null) {
+      if (
+        canSeeProfileDetails(
+          { id: recipient.id },
+          { id: friend.id, profileVisibility: friend.profileVisibility },
+          { friend: true },
+        ) &&
+        friend.birthDay !== null &&
+        friend.birthMonth !== null
+      ) {
         const year = dueBirthdayReminderYear(
           friend.birthDay,
           friend.birthMonth,

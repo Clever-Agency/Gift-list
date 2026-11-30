@@ -115,7 +115,7 @@ development_status:
   7-4-напоминание-владельцу-о-своём-др-t-30: backlog
   7-5-личные-даты: backlog
   7-6-напоминание-о-личной-дате: backlog
-  7-7-год-рождения-и-три-уровня-видимости: backlog # CLE-154: D-73, D-74; миграция birthYear + ProfileVisibility; sprint-change-proposal-2026-11-29-ui-review-2.md; ветка feature/cle-154-profile-visibility
+  7-7-год-рождения-и-три-уровня-видимости: review # CLE-154: D-73, D-74; миграция birthYear + ProfileVisibility; sprint-change-proposal-2026-11-29-ui-review-2.md; ветка feature/cle-154-profile-visibility; П6.1–П6.7 готовы, ждёт ревью пакета и приёмки человеком
   epic-7-retrospective: optional
 
   epic-8: backlog

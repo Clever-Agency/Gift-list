@@ -66,6 +66,7 @@ type UserRow = {
   country: string | null;
   about: string | null;
   profileVisibleToFriends: boolean;
+  profileVisibility: "NOBODY" | "FRIENDS" | "EVERYONE";
 };
 type Where = Record<string, unknown>;
 type Args = { where?: Where; data?: Record<string, unknown> | Record<string, unknown>[] };
@@ -110,6 +111,7 @@ const {
     country: null,
     about: null,
     profileVisibleToFriends: true,
+    profileVisibility: "FRIENDS",
   };
 
   const state = {

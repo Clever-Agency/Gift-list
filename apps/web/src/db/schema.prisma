@@ -17,6 +17,20 @@ enum Gender {
   FEMALE
 }
 
+/// CLE-154 (Story 7.7, D-74, FR-43, FR-55, AD-7, AD-29): who sees the profile
+/// fields — birthday day and month, gender, country and «Обо мне».
+/// `NOBODY` is the owner only, `FRIENDS` an accepted friend, `EVERYONE` any
+/// signed-in user who can open the profile (not blocked). A guest by `/l/:token`
+/// or invite and an anonymous visitor never get the fields. The wishes and the
+/// personal dates keep their own visibility; the name, nick and avatar are
+/// always visible. `profileVisibleToFriends` is the transitional column: the
+/// server writes both, reads this one (AD-29, expand-then-contract).
+enum ProfileVisibility {
+  NOBODY
+  FRIENDS
+  EVERYONE
+}
+
 /// AD-22: only an ADMIN opens `/admin` (web only). The role is assigned by hand
 /// in the database; it never travels to the app clients.
 enum UserRole {
@@ -25,47 +39,54 @@ enum UserRole {
 }
 
 model User {
-  id             String   @id @default(cuid(2))
-  name           String // displayName
+  id                      String            @id @default(cuid(2))
+  name                    String // displayName
   /// AD-27: `normalizeForSearch(name)`, written whenever `name` is written.
-  nameNormalized String
-  email          String   @unique
-  emailVerified  Boolean  @default(false)
-  image          String?
-  nick           String
-  nickNormalized String   @unique
-  hideFromSearch Boolean  @default(false)
+  nameNormalized          String
+  email                   String            @unique
+  emailVerified           Boolean           @default(false)
+  image                   String?
+  nick                    String
+  nickNormalized          String            @unique
+  hideFromSearch          Boolean           @default(false)
   /// CLE-129/D-58, AD-29: birthday is a day and a month without a year; the
   /// pair is set together and 29 February is allowed.
-  birthDay       Int?
-  birthMonth     Int?
+  birthDay                Int?
+  birthMonth              Int?
+  /// CLE-154 (Story 7.7, D-73, FR-58, AD-29): optional year of birth for future
+  /// age limits. It is never shown to anyone but the owner in their own form and
+  /// `GET /api/v1/me/profile`; it does not enter the birthday or its reminders.
+  birthYear               Int?
   /// AD-29: `null` is "not specified".
-  gender         Gender?
+  gender                  Gender?
   /// ISO 3166-1 alpha-2, upper case; the client renders the name (AD-29).
-  country        String?  @db.Char(2)
+  country                 String?           @db.Char(2)
   /// «Обо мне», at most 500 characters (CHECK in the migration, AD-29).
-  about          String?  @db.Text
+  about                   String?           @db.Text
   /// Friends see the profile fields only while this is true (AD-29).
-  profileVisibleToFriends Boolean @default(true)
+  /// CLE-154: transitional column; `profileVisibility` is the source of truth.
+  profileVisibleToFriends Boolean           @default(true)
+  /// CLE-154 (Story 7.7, D-74, AD-7, AD-29): three levels, `FRIENDS` by default.
+  profileVisibility       ProfileVisibility @default(FRIENDS)
   /// AD-22: `ADMIN` only grants `/admin` on the web; the app ignores the role.
-  role           UserRole @default(USER)
+  role                    UserRole          @default(USER)
   /// Set once from Accept-Language at registration (AD-27).
-  locale         String   @default("ru")
-  datesInApp     Boolean  @default(true)
-  datesEmail     Boolean  @default(true)
-  wishExpiryInApp Boolean @default(true)
-  wishExpiryEmail Boolean @default(true)
+  locale                  String            @default("ru")
+  datesInApp              Boolean           @default(true)
+  datesEmail              Boolean           @default(true)
+  wishExpiryInApp         Boolean           @default(true)
+  wishExpiryEmail         Boolean           @default(true)
   /// CLE-137 (FR-36): reminder type «Дни рождения и даты друзей».
-  remindFriendDates Boolean @default(true)
+  remindFriendDates       Boolean           @default(true)
   /// CLE-137 (FR-36): reminder type «Напомнить обновить мой список».
-  remindOwnList     Boolean @default(true)
-  notifications Notification[]
+  remindOwnList           Boolean           @default(true)
+  notifications           Notification[]
   /// Date reminders already sent to this user (AD-23, Story 7.3/7.4).
-  reminderLogs ReminderLog[]
+  reminderLogs            ReminderLog[]
   /// Null until the client reports an IANA zone. A stored value is not overwritten (Story 1.8).
-  timeZone       String?
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  timeZone                String?
+  createdAt               DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime          @updatedAt @db.Timestamptz(3)
 
   sessions Session[]
   accounts Account[]

@@ -14,9 +14,10 @@ import { ToastHost } from "@/ui/toast";
  * `/settings/dates` (CLE-129, D-58, D-59; addresses by D-72 and Story 6.9). The
  * old `/profile` tab is a redirect now, so the field rules mount the blocks
  * themselves: name, nick and email each with their own save, «О себе» (birthday,
- * gender, country, «Обо мне» and the friends switch, T8.3) and the personal
- * dates. The page around them — gate, title, `?emailChanged=1`, deletion — is
- * `settings-personal-screen.test.tsx`; the hub is `settings-screen.test.tsx`.
+ * gender, country, «Обо мне» and the three-level «Кто видит мои данные», T8.3)
+ * and the personal dates. The page around them — gate, title, `?emailChanged=1`,
+ * deletion — is `settings-personal-screen.test.tsx`; the hub is
+ * `settings-screen.test.tsx`.
  */
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 const account = vi.hoisted(() => ({
@@ -142,9 +143,11 @@ const profile: MyProfile = {
   ...user,
   birthDay: null,
   birthMonth: null,
+  birthYear: null,
   gender: null,
   country: null,
   about: null,
+  profileVisibility: "FRIENDS",
   profileVisibleToFriends: true,
 };
 
@@ -163,9 +166,9 @@ function storedDate(overrides: Partial<PersonalDate> = {}): PersonalDate {
   };
 }
 
-/** The month names the form builds with `Intl.DateTimeFormat`. */
+/** The month names the form builds with `Intl.DateTimeFormat`, read in UTC like the form. */
 function monthName(month: number): string {
-  return new Intl.DateTimeFormat("ru", { month: "long" }).format(
+  return new Intl.DateTimeFormat("ru", { month: "long", timeZone: "UTC" }).format(
     new Date(Date.UTC(2000, month - 1, 1)),
   );
 }
@@ -248,26 +251,44 @@ async function openPicker(name: string): Promise<HTMLElement | null> {
 async function pickOption(name: string, option: string) {
   const layer = await openPicker(name);
   expect(layer, `слой «${name}»`).not.toBeNull();
-  const radio = Array.from(layer?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []).find(
+  await pressRadio(layer as HTMLElement, option);
+}
+
+/** The radio of an open layer by its exact visible text. */
+async function pressRadio(layer: HTMLElement, option: string) {
+  const radio = Array.from(layer.querySelectorAll<HTMLElement>('[role="radio"]')).find(
     (node) => (node.textContent ?? "").trim() === option,
   );
-  expect(radio, `вариант «${option}» в «${name}»`).toBeDefined();
+  expect(radio, `вариант «${option}»`).toBeDefined();
   await act(async () => {
     radio?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
   await settle(10);
 }
 
-/** A switch is a `role="switch"` press surface, outside the `CONTROLS` helpers. */
-function switchNode(label: string): HTMLElement | null {
-  return container.querySelector<HTMLElement>(
-    `[role="switch"][aria-label="${label}"]`,
-  );
+/** The birthday pair through `BirthdayPicker`: month chip, day chip, «Готово». */
+async function pickBirthday(month: string, day: number) {
+  const layer = await openPicker("День рождения");
+  expect(layer, "слой «День рождения»").not.toBeNull();
+  const open = layer as HTMLElement;
+  await pressRadio(open, month);
+  await pressRadio(open, String(day));
+  const done = controls(open).find((node) => (node.textContent ?? "").trim() === "Готово");
+  expect(done, "кнопка «Готово»").toBeDefined();
+  await act(async () => {
+    done?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await settle(10);
 }
 
-async function pressSwitch(label: string) {
-  const node = switchNode(label);
-  expect(node, `переключатель «${label}»`).not.toBeNull();
+/** A radio of the «О себе» form itself, outside an open layer. */
+function inlineRadio(label: string): HTMLElement | null {
+  return container.querySelector<HTMLElement>(`[role="radio"][aria-label="${label}"]`);
+}
+
+async function pressInlineRadio(label: string) {
+  const node = inlineRadio(label);
+  expect(node, `радио «${label}»`).not.toBeNull();
   await act(async () => {
     node?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
@@ -763,14 +784,24 @@ describe("профиль: смена email", () => {
 });
 
 describe("профиль: «О себе»", () => {
-  it("показывает все поля, счётчик и включённый переключатель", async () => {
+  it("показывает все поля, счётчик и выбранный уровень видимости", async () => {
     respond({ ok: true, data: user });
     await mount();
 
     expect(text()).toContain("О себе");
     expect(account.getMyProfile).toHaveBeenCalledTimes(1);
-    expect(pickerButton("День рождения, день")?.textContent).toBe("Не указано");
-    expect(pickerButton("День рождения, месяц")?.textContent).toBe("Не указано");
+    expect(pickerButton("День рождения")?.textContent).toBe("Выбрать");
+    const year = pickerButton("Год рождения");
+    expect(year?.textContent).toBe("Не указан");
+    expect(text()).toContain(
+      "Год никому не показываем. Он может понадобиться для возрастных ограничений.",
+    );
+    // The hint is a description of the field, so the reader names it with the value.
+    const describedBy = year?.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy ?? "")?.textContent).toContain(
+      "Год никому не показываем",
+    );
     expect(pickerButton("Страна")?.textContent).toBe("Не указана");
     for (const label of ["Мужской", "Женский", "Не указан"]) {
       expect(
@@ -781,20 +812,36 @@ describe("профиль: «О себе»", () => {
     expect(area("Обо мне").value).toBe("");
     expect(areaText("Обо мне")).toContain("0 из 500");
 
-    const toggle = container.querySelector(
-      '[role="switch"][aria-label="Показывать мои данные друзьям"]',
+    const group = container.querySelector('[role="radiogroup"][aria-label="Кто видит мои данные"]');
+    expect(group, "группа «Кто видит мои данные»").not.toBeNull();
+    expect(
+      Array.from(group?.querySelectorAll('[role="radio"]') ?? []).map(
+        (node) => node.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Никто", "Друзья", "Все"]);
+    expect(inlineRadio("Друзья")?.getAttribute("aria-checked")).toBe("true");
+    expect(inlineRadio("Никто")?.getAttribute("aria-checked")).toBe("false");
+    expect(inlineRadio("Все")?.getAttribute("aria-checked")).toBe("false");
+    // The hint lists what the setting opens and is read with the group.
+    expect(text()).toContain(
+      "Касается дня рождения без года, пола, страны и «О себе».",
     );
-    expect(toggle?.getAttribute("aria-checked")).toBe("true");
-    expect(text()).toContain("Видят только друзья");
+    expect(text()).toContain("Друзья также получают напоминание о вашем дне рождения.");
+    expect(text()).toContain("Видимость «Моих дат» настраивается у каждой даты отдельно.");
+    const groupDescribedBy = group?.getAttribute("aria-describedby");
+    expect(groupDescribedBy).toBeTruthy();
+    expect(document.getElementById(groupDescribedBy ?? "")?.textContent).toContain(
+      "Касается дня рождения без года",
+    );
   });
 
   it("29 февраля допустим, 30 февраля выбрать нельзя", async () => {
     respond({ ok: true, data: user });
     await mount();
 
-    await pickOption("День рождения, месяц", monthName(2));
-    const layer = await openPicker("День рождения, день");
+    const layer = await openPicker("День рождения");
     expect(layer).not.toBeNull();
+    await pressRadio(layer as HTMLElement, monthName(2));
     const options = Array.from(layer?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []).map(
       (node) => (node.textContent ?? "").trim(),
     );
@@ -802,19 +849,64 @@ describe("профиль: «О себе»", () => {
     expect(options).not.toContain("30");
   });
 
-  it("день без месяца: ошибка пары — alert без aria-live", async () => {
+  it("сохранённый день рождения — фразой, год — отдельным полем", async () => {
+    respond({ ok: true, data: user });
+    account.getMyProfile.mockResolvedValue({
+      ok: true,
+      data: { ...profile, birthDay: 14, birthMonth: 11, birthYear: 1990 },
+    });
+    await mount();
+
+    expect(pickerButton("День рождения")?.textContent).toBe("14 ноября");
+    expect(pickerButton("Год рождения")?.textContent).toBe("1990");
+  });
+
+  it("29 февраля показывается тем же днём, а не предыдущим (CLE-154)", async () => {
+    respond({ ok: true, data: user });
+    account.getMyProfile.mockResolvedValue({
+      ok: true,
+      data: { ...profile, birthDay: 29, birthMonth: 2 },
+    });
+    await mount();
+
+    expect(pickerButton("День рождения")?.textContent).toBe("29 февраля");
+  });
+
+  it("годы: от текущего до 1900, будущего и 1899 нет", async () => {
     respond({ ok: true, data: user });
     await mount();
 
-    await pickOption("День рождения, месяц", monthName(2));
-    await pressLabel("Сохранить «О себе»");
-
-    const alert = Array.from(container.querySelectorAll('[role="alert"]')).find(
-      (node) => node.textContent === "Выберите день и месяц вместе.",
+    const layer = await openPicker("Год рождения");
+    expect(layer).not.toBeNull();
+    const years = Array.from(layer?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []).map(
+      (node) => (node.textContent ?? "").trim(),
     );
-    expect(alert, "ошибка дня рождения").toBeDefined();
-    // An error is `role="alert"`; a live region on top of it would announce twice.
-    expect(alert?.hasAttribute("aria-live")).toBe(false);
+    expect(years).toContain(String(new Date().getUTCFullYear()));
+    expect(years).toContain("1900");
+    expect(years).not.toContain("1899");
+  });
+
+  it("год рождения сохраняется без дня рождения", async () => {
+    respond({ ok: true, data: user });
+    account.updateMyProfile.mockResolvedValue({
+      ok: true,
+      data: { ...profile, birthYear: 1990 },
+    });
+    await mount();
+
+    await pickOption("Год рождения", "1990");
+    await pressLabel("Сохранить данные профиля");
+
+    expect(account.updateMyProfile).toHaveBeenCalledWith({
+      birthDay: null,
+      birthMonth: null,
+      birthYear: 1990,
+      gender: null,
+      country: null,
+      about: null,
+      profileVisibility: "FRIENDS",
+    });
+    expect(text()).toContain("Данные сохранены.");
   });
 
   it("счётчик «Обо мне» считает знаки и не пускает больше 500", async () => {
@@ -826,10 +918,22 @@ describe("профиль: «О себе»", () => {
 
     await typeInto(area("Обо мне"), "а".repeat(501));
     expect(areaText("Обо мне")).toContain("501 из 500");
-    await pressLabel("Сохранить «О себе»");
+    await pressLabel("Сохранить данные профиля");
 
     expect(account.updateMyProfile).not.toHaveBeenCalled();
     expect(areaText("Обо мне")).toContain("«Обо мне» — до 500 знаков.");
+  });
+
+  it("кнопка сохранения блока называется нейтрально: сохраняет весь профиль", async () => {
+    respond({ ok: true, data: user });
+    await mount();
+
+    const save = controls(container).find(
+      (node) => node.getAttribute("aria-label") === "Сохранить данные профиля",
+    );
+    expect(save, "кнопка «Сохранить данные профиля»").toBeDefined();
+    // Видимая подпись остаётся короткой; диктор слышит, что сохранится весь блок.
+    expect(save?.textContent).toContain("Сохранить");
   });
 
   it("«Сохранить» отправляет блок целиком, ДР — парой", async () => {
@@ -842,37 +946,40 @@ describe("профиль: «О себе»", () => {
       gender: "FEMALE",
       country: "BY",
       about: "Люблю книги",
+      profileVisibility: "NOBODY",
       profileVisibleToFriends: false,
     };
     account.updateMyProfile.mockResolvedValue({ ok: true, data: saved });
     await mount();
 
-    await pickOption("День рождения, месяц", monthName(11));
-    await pickOption("День рождения, день", "14");
+    await pickBirthday(monthName(11), 14);
+    await pickOption("Год рождения", "1990");
     await press("Женский");
     await typeInto(area("Обо мне"), "  Люблю книги  ");
-    await pressSwitch("Показывать мои данные друзьям");
-    await pressLabel("Сохранить «О себе»");
+    await pressInlineRadio("Никто");
+    await pressLabel("Сохранить данные профиля");
 
     expect(account.updateMyProfile).toHaveBeenCalledWith({
       birthDay: 14,
       birthMonth: 11,
+      birthYear: 1990,
       gender: "FEMALE",
       country: "BY",
       about: "Люблю книги",
-      profileVisibleToFriends: false,
+      profileVisibility: "NOBODY",
     });
     expect(text()).toContain("Данные сохранены.");
   });
 
-  it("переключатель «Показывать мои данные друзьям» меняет состояние", async () => {
+  it("радио «Кто видит мои данные» меняет уровень", async () => {
     respond({ ok: true, data: user });
     await mount();
 
-    const toggle = () => switchNode("Показывать мои данные друзьям");
-    expect(toggle()?.getAttribute("aria-checked")).toBe("true");
-    await pressSwitch("Показывать мои данные друзьям");
-    expect(toggle()?.getAttribute("aria-checked")).toBe("false");
+    expect(inlineRadio("Друзья")?.getAttribute("aria-checked")).toBe("true");
+    await pressInlineRadio("Все");
+    expect(inlineRadio("Все")?.getAttribute("aria-checked")).toBe("true");
+    expect(inlineRadio("Друзья")?.getAttribute("aria-checked")).toBe("false");
+    expect(inlineRadio("Никто")?.getAttribute("aria-checked")).toBe("false");
   });
 
   it("ошибка страны от сервера показывается под полем", async () => {
@@ -885,7 +992,7 @@ describe("профиль: «О себе»", () => {
     });
     await mount();
 
-    await pressLabel("Сохранить «О себе»");
+    await pressLabel("Сохранить данные профиля");
 
     expect(text()).toContain("Выберите страну из списка.");
     expect(text()).not.toContain("Данные сохранены.");
@@ -894,6 +1001,31 @@ describe("профиль: «О себе»", () => {
     );
     expect(alert, "ошибка страны").toBeDefined();
     expect(alert?.hasAttribute("aria-live")).toBe(false);
+  });
+
+  it("ошибка года от сервера — под полем, alert без aria-live", async () => {
+    respond({ ok: true, data: user });
+    account.updateMyProfile.mockResolvedValue({
+      ok: false,
+      code: "VALIDATION",
+      message: "",
+      field: "birthYear",
+    });
+    await mount();
+
+    await pressLabel("Сохранить данные профиля");
+
+    const alert = Array.from(container.querySelectorAll('[role="alert"]')).find(
+      (node) => node.textContent === "Выберите год из списка.",
+    );
+    expect(alert, "ошибка года").toBeDefined();
+    expect(alert?.hasAttribute("aria-live")).toBe(false);
+    // The error replaces the hint as the description of the field.
+    const describedBy = pickerButton("Год рождения")?.getAttribute("aria-describedby");
+    expect(document.getElementById(describedBy ?? "")?.textContent).toBe(
+      "Выберите год из списка.",
+    );
+    expect(text()).not.toContain("Данные сохранены.");
   });
 
   it("если «О себе» не загрузилось, есть «Повторить»", async () => {

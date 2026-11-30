@@ -60,6 +60,7 @@ const owner = {
   country: null,
   about: null,
   profileVisibleToFriends: true,
+  profileVisibility: "FRIENDS",
 };
 
 /** Four rows: every visibility pair the profile policy has to tell apart. */

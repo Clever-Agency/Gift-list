@@ -1,4 +1,5 @@
-// CLE-129/T8.2 (AD-7 ред. 2026-11-26, AD-29): who gets somebody's profile fields.
+// CLE-129/T8.2, CLE-154 (AD-7 ред. 2026-11-29, D-74, AD-29): who gets somebody's
+// profile fields.
 import { describe, expect, it } from "vitest";
 import {
   canSeeProfileDetails,
@@ -7,8 +8,9 @@ import {
   type ProfileDetailsRow,
 } from "./profile-details";
 
-const ANNA = { id: "u1", profileVisibleToFriends: true } as const;
-const ANNA_CLOSED = { id: "u1", profileVisibleToFriends: false } as const;
+const ANNA = { id: "u1", profileVisibility: "FRIENDS" } as const;
+const ANNA_CLOSED = { id: "u1", profileVisibility: "NOBODY" } as const;
+const ANNA_OPEN = { id: "u1", profileVisibility: "EVERYONE" } as const;
 const VIEWER = { id: "u9" } as const;
 
 const ROW: ProfileDetailsRow = {
@@ -23,37 +25,43 @@ const DETAIL_KEYS = ["about", "birthDay", "birthMonth", "country", "gender"];
 const OWN_KEYS = [...DETAIL_KEYS, "profileVisibleToFriends"].sort();
 
 describe("ProfileDetailsPolicy — кто видит поля профиля (AD-7/AD-29)", () => {
-  it("self: видит всегда, в том числе при выключенном переключателе", () => {
-    for (const owner of [ANNA, ANNA_CLOSED]) {
+  it("self: видит всегда при любом значении видимости", () => {
+    for (const owner of [ANNA, ANNA_CLOSED, ANNA_OPEN]) {
       expect(canSeeProfileDetails(owner, owner, { friend: false })).toBe(true);
     }
   });
 
-  it("друг при включённом переключателе видит поля", () => {
+  it("«Друзья»: поля видит принятый друг, подписчик и незнакомый — нет", () => {
     expect(canSeeProfileDetails(VIEWER, ANNA, { friend: true })).toBe(true);
+    expect(canSeeProfileDetails(VIEWER, ANNA, { friend: false })).toBe(false);
   });
 
-  it("друг при выключенном переключателе не видит полей", () => {
+  it("«Никто»: друг не видит полей", () => {
     expect(canSeeProfileDetails(VIEWER, ANNA_CLOSED, { friend: true })).toBe(false);
+    expect(canSeeProfileDetails(VIEWER, ANNA_CLOSED, { friend: false })).toBe(false);
   });
 
-  it("подписчик без дружбы не видит полей", () => {
-    expect(canSeeProfileDetails(VIEWER, ANNA, { friend: false })).toBe(false);
+  it("«Все»: видит любой вошедший — друг, подписчик и незнакомый", () => {
+    expect(canSeeProfileDetails(VIEWER, ANNA_OPEN, { friend: true })).toBe(true);
+    expect(canSeeProfileDetails(VIEWER, ANNA_OPEN, { friend: false })).toBe(true);
   });
 
-  it("не-друг не видит полей", () => {
-    expect(canSeeProfileDetails(VIEWER, ANNA, { friend: false })).toBe(false);
-  });
-
-  it("аноним не видит полей даже как «друг»", () => {
-    expect(canSeeProfileDetails(null, ANNA, { friend: true })).toBe(false);
-    expect(canSeeProfileDetails(null, ANNA_CLOSED, { friend: true })).toBe(false);
+  it("аноним не видит полей ни при каком значении", () => {
+    for (const owner of [ANNA, ANNA_CLOSED, ANNA_OPEN]) {
+      expect(canSeeProfileDetails(null, owner, { friend: true })).toBe(false);
+      expect(canSeeProfileDetails(null, owner, { friend: false })).toBe(false);
+    }
   });
 
   it("Block — это закрытый 404 до этой политики, поэтому факта block у неё нет", () => {
     // The type carries one fact on purpose; an impossible state cannot be passed.
     expect(Object.keys({ friend: false })).toEqual(["friend"]);
-    expect(canSeeProfileDetails(VIEWER, ANNA, { friend: false })).toBe(false);
+    expect(canSeeProfileDetails(VIEWER, ANNA_OPEN, { friend: false })).toBe(true);
+  });
+
+  it("неизвестное значение из устаревшей фикстуры закрывает поля, а не открывает", () => {
+    const stale = { id: "u1" } as unknown as { id: string; profileVisibility: "FRIENDS" };
+    expect(canSeeProfileDetails(VIEWER, stale, { friend: true })).toBe(false);
   });
 });
 
@@ -66,7 +74,14 @@ describe("profileDetailsFor — маппер блока details", () => {
     expect(details).not.toHaveProperty("profileVisibleToFriends");
   });
 
-  it("себе отдаёт поля вместе с переключателем", () => {
+  it("незнакомому отдаёт пять полей при «Все»", () => {
+    const details = profileDetailsFor(VIEWER, ANNA_OPEN, { friend: false }, ROW);
+
+    expect(details).toEqual(ROW);
+    expect(Object.keys(details ?? {}).sort()).toEqual(DETAIL_KEYS);
+  });
+
+  it("себе отдаёт поля вместе с переходным переключателем", () => {
     const details = profileDetailsFor(ANNA, ANNA, { friend: false }, ROW);
 
     expect(details).toEqual({ ...ROW, profileVisibleToFriends: true });
@@ -74,12 +89,15 @@ describe("profileDetailsFor — маппер блока details", () => {
 
     const closed = profileDetailsFor(ANNA_CLOSED, ANNA_CLOSED, { friend: false }, ROW);
     expect(closed?.profileVisibleToFriends).toBe(false);
+
+    const open = profileDetailsFor(ANNA_OPEN, ANNA_OPEN, { friend: false }, ROW);
+    expect(open?.profileVisibleToFriends).toBe(true);
   });
 
   it("остальным не отдаёт блок вообще — ключа details нет, а не null", () => {
     expect(profileDetailsFor(VIEWER, ANNA, { friend: false }, ROW)).toBeUndefined();
     expect(profileDetailsFor(VIEWER, ANNA_CLOSED, { friend: true }, ROW)).toBeUndefined();
-    expect(profileDetailsFor(null, ANNA, { friend: true }, ROW)).toBeUndefined();
+    expect(profileDetailsFor(null, ANNA_OPEN, { friend: true }, ROW)).toBeUndefined();
   });
 
   it("не подменяет «не задано» отсутствием ключа внутри блока", () => {

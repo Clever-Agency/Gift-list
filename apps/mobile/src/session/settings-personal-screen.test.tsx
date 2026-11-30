@@ -120,9 +120,11 @@ const profile: MyProfile = {
   ...user,
   birthDay: 12,
   birthMonth: 3,
+  birthYear: null,
   gender: "FEMALE",
   country: "BY",
   about: null,
+  profileVisibility: "FRIENDS",
   profileVisibleToFriends: true,
 };
 
@@ -253,7 +255,7 @@ describe("личные данные: страница (D-72)", () => {
     expect(container.querySelector('[data-testid="profile-email"]')?.textContent).toBe("a@b.test");
     expect(text()).toContain("@anya");
     expect(text()).toContain("О себе");
-    expect(container.querySelector('[data-testid="profile-birth-day"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="profile-birthday"]')).not.toBeNull();
   });
 
   it("формы раздела получают приглушённый звёздный фон", async () => {
@@ -282,7 +284,7 @@ describe("личные данные: страница (D-72)", () => {
     await mount();
 
     expect(text()).toContain("Загружаем данные профиля");
-    expect(container.querySelector('[data-testid="profile-birth-day"]')).toBeNull();
+    expect(container.querySelector('[data-testid="profile-birthday"]')).toBeNull();
   });
 });
 

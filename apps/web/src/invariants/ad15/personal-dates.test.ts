@@ -68,6 +68,7 @@ const owner = {
   country: null,
   about: null,
   profileVisibleToFriends: true,
+  profileVisibility: "FRIENDS",
 };
 
 const dates = [

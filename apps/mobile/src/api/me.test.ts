@@ -53,9 +53,11 @@ const profile = {
   ...me,
   birthDay: 14,
   birthMonth: 11,
+  birthYear: 1990,
   gender: "FEMALE",
   country: "BY",
   about: "Люблю книги",
+  profileVisibility: "FRIENDS",
   profileVisibleToFriends: true,
 };
 

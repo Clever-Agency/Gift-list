@@ -97,6 +97,20 @@ jobs:
             -c "CREATE DATABASE gift_f5_cle157_ci TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER libc"
           npm run verify:translations-postgres -w @gift-list/web
 
+      # CLE-154: backfill and CHECK of the profile visibility migration on a real
+      # PostgreSQL. The harness copies the migrations, applies every one before
+      # 20261129180000, inserts legacy rows and only then applies the new one.
+      - name: Check profile visibility migration on disposable PostgreSQL
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+          DISPOSABLE_DATABASE_URL: postgresql://ci:ci@127.0.0.1:55432/gift_f5_cle154_ci
+          DISPOSABLE_DIRECT_URL: postgresql://ci:ci@127.0.0.1:55432/gift_f5_cle154_ci
+          DISPOSABLE_PG_CONFIRM: gift_f5_cle154_ci
+        run: |
+          docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U ci -d postgres \
+            -c "CREATE DATABASE gift_f5_cle154_ci TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER libc"
+          npm run verify:profile-visibility-pg -w @gift-list/web
+
       - name: Create canary .env
         run: echo "CI_ENV_FILE_CANARY=1" > apps/web/.env
 

@@ -6,10 +6,9 @@ import { InvitePreviewView } from "./invite-preview-view";
 
 /**
  * Story 4.7 / AD-21, AD-26: the first view of an invite link, rendered by the
- * server for anonymous visitors and for messenger previews. A real session never
- * sees this page: it is handed to the SPA route `/invite/{token}`, built from the
- * validated segment only, where the own link, existing friends and the
- * confirmation are shown. The page reads only: a preview never creates an edge.
+ * server for anonymous visitors and for messenger previews. A signed-in viewer
+ * with access to the invite continues to the SPA route `/invite/{token}` for
+ * their own link, an existing friendship or confirmation. The page reads only.
  *
  * An unknown or malformed token and a `Block` render the segment `not-found.tsx`
  * through `notFound()`: a real HTTP 404 before streaming starts, one page for

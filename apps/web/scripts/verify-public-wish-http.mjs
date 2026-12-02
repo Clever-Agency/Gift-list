@@ -1,5 +1,5 @@
 /**
- * CLE-130 / Story 3.3: first HTTP responses for a public wish on the built app.
+ * CLE-130 / CLE-159: first HTTP responses for public wishes and invitations.
  * Run after npm run build with DISPOSABLE_DATABASE_URL, DISPOSABLE_DIRECT_URL
  * and DISPOSABLE_PG_CONFIRM pointing at a fresh, empty loopback database.
  */
@@ -21,6 +21,7 @@ const PRISMA_CLI = join(WEB_DIR, "..", "..", "node_modules", "prisma", "build", 
 const HOST = "127.0.0.1";
 const WISH_TITLE = "Тестовое желание CLE-130";
 const CLOSED_TITLE = "Желание не найдено — WishMoon";
+const CLOSED_INVITE_TITLE = "Приглашение не найдено — WishMoon";
 
 function freePort() {
   return new Promise(function reservePort(resolve, reject) {
@@ -60,13 +61,14 @@ async function waitForServer(baseUrl, child) {
 }
 
 async function register(baseUrl, role) {
+  const displayName = `CLE-130 ${role}`;
   const response = await request(baseUrl, "/api/v1/register", {
     method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": HOST },
     body: JSON.stringify({
       email: `${role}@cle130.invalid`,
       password: `synthetic-${randomUUID()}`,
-      displayName: `CLE-130 ${role}`,
+      displayName,
       nick: `cle130_${role}`,
     }),
   });
@@ -77,10 +79,10 @@ async function register(baseUrl, role) {
     return value.split(";", 1)[0];
   }).join("; ");
   assert(cookie, `Регистрация не выдала сессию: ${role}`);
-  return { id: result.data.user.id, cookie };
+  return { id: result.data.user.id, cookie, displayName };
 }
 
-async function checkClosed(baseUrl, path, label, headers) {
+async function readClosedPage(baseUrl, path, label, headers) {
   const response = await request(baseUrl, path, {
     headers: { "accept-language": "ru", ...headers },
   });
@@ -89,10 +91,15 @@ async function checkClosed(baseUrl, path, label, headers) {
   assert(response.headers.get("content-type")?.startsWith("text/html"), `${label}: ожидался HTML`);
   const html = await response.text();
   const head = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(html)?.[1] ?? "";
+  assert(/<meta name="robots" content="noindex(?:,[^"]*)?"/.test(head), `${label}: в <head> нет noindex`);
+  return { html, head };
+}
+
+async function checkClosed(baseUrl, path, label, headers) {
+  const { html, head } = await readClosedPage(baseUrl, path, label, headers);
   assert(!html.includes(WISH_TITLE), `${label}: в HTML есть название желания`);
   assert(head.includes(`<title>${CLOSED_TITLE}</title>`), `${label}: неверный title в <head>`);
   assert(/<meta name="description" content="[^"]+"/.test(head), `${label}: в <head> нет description`);
-  assert(/<meta name="robots" content="noindex(?:,[^"]*)?"/.test(head), `${label}: в <head> нет noindex`);
   console.log(`✓ ${label}: HTTP 404 без Location`);
 }
 
@@ -118,7 +125,14 @@ async function checkSignedInWish(baseUrl, path, appPath, giftId, headers) {
   console.log("✓ Публичное желание для вошедшего: HTTP 307 на доступную карточку приложения");
 }
 
-async function verifyWishes(baseUrl, database) {
+async function checkClosedInvite(baseUrl, path, label, headers, inviterName) {
+  const { html, head } = await readClosedPage(baseUrl, path, label, headers);
+  assert(!html.includes(inviterName), `${label}: в HTML есть имя пригласившего`);
+  assert(head.includes(`<title>${CLOSED_INVITE_TITLE}</title>`), `${label}: неверный title в <head>`);
+  console.log(`✓ ${label}: HTTP 404 без Location`);
+}
+
+async function verifyPublicLinks(baseUrl, database) {
   const owner = await register(baseUrl, "owner");
   const viewer = await register(baseUrl, "viewer");
   const { rows: [list] } = await database.query(
@@ -136,6 +150,38 @@ async function verifyWishes(baseUrl, database) {
   const path = `/l/${token}/${giftId}`;
   const appPath = `/gifts/${giftId}?listToken=${token}`;
   const headers = { cookie: viewer.cookie };
+
+  const inviteLink = await request(baseUrl, "/api/v1/me/invite-link", {
+    headers: { cookie: owner.cookie },
+  });
+  assert.equal(inviteLink.status, 200, "Ссылка-приглашение владельца");
+  const invite = await inviteLink.json();
+  const rawInviteToken = invite.data?.token;
+  assert(invite.ok && typeof rawInviteToken === "string" && rawInviteToken, "У владельца нет ссылки-приглашения");
+  const inviteToken = encodeURIComponent(rawInviteToken);
+  const invitePath = `/i/${inviteToken}`;
+
+  await checkClosedInvite(
+    baseUrl,
+    "/i/invalid-qa-epic4",
+    "Несуществующее приглашение для вошедшего",
+    headers,
+    owner.displayName,
+  );
+  const allowedInvite = await request(baseUrl, invitePath, { headers });
+  await allowedInvite.body?.cancel();
+  assert.equal(allowedInvite.status, 307, "Доступное приглашение для вошедшего");
+  const inviteLocation = allowedInvite.headers.get("location");
+  assert.equal(inviteLocation, `/invite/${inviteToken}`, "Адрес приглашения в приложении");
+  const inviteAppPage = await request(baseUrl, inviteLocation, { headers });
+  await inviteAppPage.body?.cancel();
+  assert.equal(inviteAppPage.status, 200, "Экран приглашения в приложении");
+  assert(inviteAppPage.headers.get("content-type")?.startsWith("text/html"), "Ожидался HTML приложения");
+  const invitePreview = await request(baseUrl, `/api/v1${invitePath}`, { headers });
+  assert.equal(invitePreview.status, 200, "Предпросмотр приглашения для вошедшего");
+  const preview = await invitePreview.json();
+  assert.equal(preview.data?.state, "can_accept", "Приглашение ждёт подтверждения зрителем");
+  console.log("✓ Доступное приглашение для вошедшего: HTTP 307 на экран приглашения");
 
   const anonymous = await request(baseUrl, path);
   assert.equal(anonymous.status, 200, "Публичное желание для анонима");
@@ -164,6 +210,11 @@ async function verifyWishes(baseUrl, database) {
       [blockId, blocker.id, blocked.id],
     );
     await checkClosed(baseUrl, path, label, headers);
+    await checkClosedInvite(baseUrl, invitePath, `Приглашение. ${label}`, headers, owner.displayName);
+    const guestInvite = await request(baseUrl, invitePath);
+    assert.equal(guestInvite.status, 200, `Приглашение для гостя. ${label}`);
+    assert((await guestInvite.text()).includes(owner.displayName), "Гость видит имя пригласившего");
+    console.log(`✓ Приглашение для гостя. ${label}: HTTP 200 и имя пригласившего`);
     await database.query('DELETE FROM "Block" WHERE id = $1', [blockId]);
   }
 }
@@ -237,7 +288,7 @@ async function main() {
     });
     try {
       await waitForServer(baseUrl, server);
-      await verifyWishes(baseUrl, database);
+      await verifyPublicLinks(baseUrl, database);
     } finally {
       server.kill();
       await closed;

@@ -4,34 +4,18 @@ import {
   contactMatchBatchAcceptedSchema,
   contactMatchStartedSchema,
   contactMatchVersionSchema,
-  myPhoneSchema,
   userSearchDataSchema,
   type ContactMatchBody,
   type ContactMatchVersion,
-  type MyPhone,
   type UserSearchData,
 } from "@gift-list/contracts";
 import { apiRequest, type ClientResult } from "@/api/client";
 
-type ContactResult<T> = ClientResult<T> | { ok: false; invalid: true };
+export type ContactResult<T> = ClientResult<T> | { ok: false; invalid: true };
 
 const contactMatchPath = "/api/v1/contacts/match";
 const invalidContactResult = { ok: false, invalid: true } as const;
 let contactOperation = 0;
-
-export async function fetchMyPhone(): Promise<ContactResult<MyPhone>> {
-  const result = await apiRequest<unknown>("/api/v1/me/phone");
-  if (!result.ok) return result;
-  const parsed = myPhoneSchema.safeParse(result.data);
-  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, invalid: true };
-}
-
-export async function updateMyPhone(phoneE164: string | null): Promise<ContactResult<MyPhone>> {
-  const result = await apiRequest<unknown>("/api/v1/me/phone", { method: "PATCH", body: { phoneE164 } });
-  if (!result.ok) return result;
-  const parsed = myPhoneSchema.safeParse(result.data);
-  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, invalid: true };
-}
 
 function postMatch(body: ContactMatchBody, shouldContinue: () => boolean): Promise<ClientResult<unknown>> {
   return apiRequest<unknown>(contactMatchPath, { method: "POST", body, shouldContinue });

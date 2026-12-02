@@ -29,7 +29,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
-import { fetchMyPhone, updateMyPhone } from "@/api/contacts";
+import { fetchMyPhone, updateMyPhone } from "@/api/my-phone";
 import { getMyProfile, updateMyProfile, updateName, updateNick } from "@/api/me";
 import { EmailChangeSection } from "@/profile/email-change";
 import { useAuth } from "@/session/auth-context";

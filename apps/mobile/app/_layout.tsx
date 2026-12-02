@@ -15,12 +15,13 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { IntlProvider } from "use-intl";
 import { getMessages, negotiateLocale } from "@gift-list/contracts";
 import { AppVersionGate } from "@/app-version/app-version-gate";
+import { useContactPermission } from "@/community/use-contact-permission";
 import { ActiveSectionProvider } from "@/navigation/active-section";
 import { InviteBadgeProvider } from "@/navigation/invite-badge";
 import { NotificationBadgeProvider } from "@/navigation/notification-badge-provider";
 import { contactsAvailable } from "@/platform/contacts";
 import { secureStoreAvailable } from "@/platform/secure-store";
-import { AuthProvider } from "@/session/auth-context";
+import { AuthProvider, useAuth } from "@/session/auth-context";
 
 // The faces `useFonts` loads below carry the weight in their name, so the theme maps
 // the weights onto them (one config per app: `createTamagui` registers itself).
@@ -44,6 +45,8 @@ SplashScreen.preventAutoHideAsync().catch(function ignoreNoSplash() {
  */
 function RootStack() {
   const background = useThemeColor("background");
+  const { community } = useAuth();
+  useContactPermission(community);
   return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }} />;
 }
 

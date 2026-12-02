@@ -26,6 +26,7 @@ vi.mock("@/db/client", () => ({
     friendship: { findUnique: friendshipFindUnique },
     block: { findFirst: blockFindFirst },
     subscription: { findUnique: subscriptionFindUnique },
+    contactMatch: { findUnique: vi.fn(async () => null) },
   },
 }));
 

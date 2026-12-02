@@ -723,3 +723,4 @@ export {
 } from "./i18n/index";
 
 export * from "./notifications";
+export * from "./contacts";

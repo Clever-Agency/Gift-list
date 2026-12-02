@@ -33,6 +33,7 @@ vi.mock("@/db/client", () => ({
     friendship: { findUnique: findFriendship },
     block: { findFirst: findBlock },
     subscription: { findUnique: findSubscription },
+    contactMatch: { findUnique: vi.fn(async () => null) },
   },
 }));
 vi.mock("@/lib/owner-list", () => ({ ensureOwnerList }));

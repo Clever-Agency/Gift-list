@@ -4,12 +4,14 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { apiRequest } from "@/api/client";
+import { createCommunitySession, type CommunitySession } from "@/community/community-session";
 import { openSessionEvents } from "@/platform/session-events";
 import { clearSessionToken } from "@/platform/session-token";
 import { forgetAuthEmail } from "@/session/auth-navigation";
@@ -31,6 +33,7 @@ type AuthState =
 
 type AuthContextValue = {
   state: AuthState;
+  community: CommunitySession | null;
   /** Capture before a session POST so its response can be reconciled with cross-tab changes. */
   getSessionRevision: () => number;
   /** Installs the user after login or registration creates a session. */
@@ -56,6 +59,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const remoteSessionRevision = useRef(0);
   const attempted = useRef<string | null>(null);
   const sessionEvents = useRef<ReturnType<typeof openSessionEvents>>(null);
+  const accountId = state.status === "ready" ? state.user.id : null;
+  const community = useMemo(function createCommunity() {
+    return accountId === null ? null : createCommunitySession();
+  }, [accountId]);
+  useLayoutEffect(function ownCommunitySession() {
+    if (community === null) return;
+    community.start();
+    return community.stop;
+  }, [community]);
 
   const retry = useCallback(function retrySessionRead() {
     // A retry starts from the loading state, so a guarded screen shows the shared
@@ -187,8 +199,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     }
 
-    return { state, getSessionRevision, setUser, updateUser, signOut, signOutLocally, retry };
-  }, [state, retry]);
+    return { state, community, getSessionRevision, setUser, updateUser, signOut, signOutLocally, retry };
+  }, [state, community, retry]);
 
   return (
     <AuthContext.Provider value={value}>

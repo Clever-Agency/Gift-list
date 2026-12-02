@@ -799,6 +799,25 @@ describe("поиск: меню и действия по отношению (CLE-
     expect(controlsWithText("Отменить")).toHaveLength(1);
   });
 
+  it("позднее подтверждение приглашения обновляет строку в результатах другого запроса", async function inviteAcrossQueries() {
+    let finishInvite: (result: { ok: true; data: { outcome: "INVITED" } }) => void = () => {};
+    signedInWith({
+      "/api/v1/u/alena/invite": new Promise(function defer(resolve) { finishInvite = resolve; }),
+    });
+    search.searchUsers.mockResolvedValue({ ok: true, users: [alena] });
+    await mount();
+    await type("ал");
+    await settle();
+    await pressMenuItem("Алёна", "Позвать в друзья");
+    await type("алё");
+    await settle();
+    expect(testId("search-row-alena")?.textContent).not.toContain("Ожидает ответа");
+    await act(async function inviteFinished() {
+      finishInvite({ ok: true, data: { outcome: "INVITED" } });
+    });
+    expect(testId("search-row-alena")?.textContent).toContain("Ожидает ответа");
+  });
+
   it("«Ожидает ответа» — чип высотой как кнопка", async () => {
     signedIn();
     search.searchUsers.mockResolvedValue({ ok: true, users: [ivan] });
@@ -1259,6 +1278,33 @@ describe("поиск: блокировка (Story 4.5)", () => {
     expect(testId("search-menu-alena")).toBeNull();
     expect(text()).toContain("Никого не нашли");
     expect(text()).toContain("Алёна заблокирован");
+  });
+
+  it("подтверждённый блок применяется и к позднему ответу на другой запрос", async function blockWhileQueryChanges() {
+    let finishBlock: (result: { ok: true; outcome: "BLOCKED" }) => void = () => {};
+    let finishSearch: (result: { ok: true; users: UserSearchCard[] }) => void = () => {};
+    block.blockUser.mockImplementationOnce(function delayedBlock() {
+      return new Promise(function defer(resolve) { finishBlock = resolve; });
+    });
+    await openBlockConfirm(alena, "ал");
+    await act(async function confirmBlock() {
+      confirmDialogButton("Заблокировать").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    search.searchUsers.mockImplementationOnce(function delayedSearch() {
+      return new Promise(function defer(resolve) { finishSearch = resolve; });
+    });
+    await type("алё");
+    await settle();
+    expect(search.searchUsers).toHaveBeenLastCalledWith("алё");
+    await act(async function blockThenSearch() {
+      finishBlock({ ok: true, outcome: "BLOCKED" });
+      await Promise.resolve();
+    });
+    await act(async function staleReply() {
+      finishSearch({ ok: true, users: [alena] });
+    });
+    expect(testId("search-menu-alena")).toBeNull();
+    expect(text()).toContain("Никого не нашли");
   });
 
   it("ошибка сети возвращает строку и оставляет toast «Нет сети»", async () => {

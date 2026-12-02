@@ -11,14 +11,19 @@ import {
   View,
   XStack,
   YStack,
+  type FocusTarget,
 } from "@gift-list/ui";
 import { router, Stack } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { CommunityNav } from "@/community/community-nav";
+import type { CommunitySession } from "@/community/community-session";
+import { NativeContacts } from "@/community/native-contacts";
+import type { PersonRowToast } from "@/community/person-row-actions";
 import { useSectionPages } from "@/community/section-pages";
 import type { CommunityCounts } from "@/community/sections";
 import { getBrandName } from "@/config/env";
+import { contactsAvailable } from "@/platform/contacts";
 import { useAuth } from "@/session/auth-context";
 import { prepareUserSearchQuery } from "@/search/search-query";
 import { InstallHint, useInstallHint } from "@/ui/install-hint";
@@ -27,14 +32,11 @@ import { NotificationBell } from "@/ui/notification-bell";
 import { SessionErrorScreen } from "@/ui/session-error-screen";
 import { SessionLoadingScreen } from "@/ui/session-loading-screen";
 import { SiteFooter } from "@/ui/site-footer";
+import { ToastHost } from "@/ui/toast";
 
 /**
- * «Найти знакомых» `/community/contacts` in a browser (Story 6.5, UX-DR11; the
- * address is Story 6.9 / CLE-152/П4.6): the phone syncs the address book
- * (Story 8.1), the browser does not. The page is the search subpage of the
- * section (CLE-153/П5.6): the row of five links marks «Поиск», the install hint
- * sits at the top while it is open, and the same search by nick and name is one
- * press away. The old `/friends/contacts` address redirects here.
+ * «Найти знакомых» в сообществе (Story 8.1). На телефоне здесь сверка
+ * адресной книги, а поиск по нику и имени доступен на всех платформах.
  */
 export default function FindContactsScreen() {
   const auth = useAuth();
@@ -63,10 +65,12 @@ export default function FindContactsScreen() {
     return <SessionErrorScreen size="form" onRetry={auth.retry} />;
   }
 
-  if (auth.state.status !== "ready") return <SessionLoadingScreen size="form" />;
+  if (auth.state.status !== "ready" || !auth.community) return <SessionLoadingScreen size="form" />;
 
   return (
     <FindContactsContent
+      key={auth.state.user.id}
+      session={auth.community}
       nick={auth.state.user.nick}
       onSessionExpired={handleSessionExpired}
     />
@@ -76,9 +80,11 @@ export default function FindContactsScreen() {
 FindContactsScreen.displayName = "FindContactsScreen";
 
 function FindContactsContent({
+  session,
   nick,
   onSessionExpired,
 }: {
+  session: CommunitySession;
   nick: string;
   onSessionExpired: (expired: boolean) => void;
 }) {
@@ -91,6 +97,9 @@ function FindContactsContent({
   const hint = useInstallHint();
   const placement = useInstallHintPlacement();
   const [query, setQuery] = useState("");
+  const [toast, setToast] = useState<PersonRowToast | null>(null);
+  const headingNode = useRef<FocusTarget | null>(null);
+  const native = contactsAvailable();
 
   /** The stored session is dead: clear it and let the guard open login. */
   async function expireSession(): Promise<boolean> {
@@ -100,8 +109,7 @@ function FindContactsContent({
     return signedOut.ok;
   }
 
-  // CLE-153/П5.4: the counters of the section row come from the shared first
-  // pages, so this subpage never reads a list of its own.
+  // Счётчики раздела берутся из общих первых страниц.
   const { pages } = useSectionPages(nick, function expireOnUnauthenticated() {
     void expireSession();
   });
@@ -113,6 +121,10 @@ function FindContactsContent({
       return;
     }
     router.push({ pathname: "/community/search", params: { q: prepared } });
+  }
+
+  function dismissToast() {
+    setToast(null);
   }
 
   const counts: CommunityCounts = {
@@ -131,7 +143,7 @@ function FindContactsContent({
         <PageScroll testID="find-contacts-page" keyboardShouldPersistTaps="handled">
           <PageContainer>
             <Column
-              size="form"
+              size={native ? "content" : "form"}
               flexGrow={1}
               paddingHorizontal="$page-gutter medium:$page-gutter-lg"
               paddingTop="$page-gutter"
@@ -142,6 +154,8 @@ function FindContactsContent({
               </Text>
               {/* D-51: the page title lives for the screen reader only. */}
               <View
+                ref={headingNode as never}
+                tabIndex={-1}
                 alignSelf="flex-start"
                 outlineWidth={0}
                 position="absolute"
@@ -159,11 +173,18 @@ function FindContactsContent({
               {/* «Найти знакомых» is a subpage of «Поиск»: the row marks that link
                   (CLE-153/П5.6). */}
               <CommunityNav active="search" counts={counts} />
-              {placement === "card" && hint.visible ? (
+              {!native && placement === "card" && hint.visible ? (
                 <InstallHint onClose={hint.dismiss} testID="install-hint" />
               ) : null}
               <YStack flexGrow={1} paddingTop="$2" paddingBottom="$section-gap" gap="$grid-gap">
-                <Text tone="muted">{t("explain")}</Text>
+                {native ? (
+                  <NativeContacts
+                    session={session}
+                    expireSession={expireSession}
+                    headingNode={headingNode}
+                    onToast={setToast}
+                  />
+                ) : <Text tone="muted">{t("explain")}</Text>}
                 <SearchField
                   label={t("searchLabel")}
                   placeholder={t("searchLabel")}
@@ -178,12 +199,13 @@ function FindContactsContent({
                     onSubmitEditing: openSearch,
                   }}
                 />
-                <Button label={t("searchAction")} onPress={openSearch} />
+                <Button label={t("searchAction")} onPress={openSearch} variant={native ? "outline" : "primary"} />
               </YStack>
               <SiteFooter />
             </Column>
           </PageContainer>
         </PageScroll>
+        {toast ? <ToastHost message={toast.message} tone={toast.tone} onDismiss={dismissToast} /> : null}
       </SafeArea>
     </Screen>
   );

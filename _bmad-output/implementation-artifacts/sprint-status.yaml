@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 09-30-2026 20:37
-last_updated: '12-02-2026 18:39'
+last_updated: '12-02-2026 21:36'
 project: Gift List
 project_key: NOKEY
 tracking_system: file-system
@@ -119,8 +119,8 @@ development_status:
   7-7-год-рождения-и-три-уровня-видимости: review # CLE-154: D-73, D-74; миграция birthYear + ProfileVisibility; sprint-change-proposal-2026-11-29-ui-review-2.md; ветка feature/cle-154-profile-visibility; П6.1–П6.7 готовы, ждёт ревью пакета и приёмки человеком
   epic-7-retrospective: optional
 
-  epic-8: backlog
-  8-1-телефон-в-профиле-и-сверка-книги-контактов: backlog
+  epic-8: in-progress
+  8-1-телефон-в-профиле-и-сверка-книги-контактов: review # CLE-142
   epic-8-retrospective: optional
 
   # epic-9 «Предложить идею» вынесен из первого пилота (D-42), ключей нет

@@ -58,7 +58,12 @@ const config: ExpoConfig = {
     lang: "ru",
     favicon: "./assets/favicon.png",
   },
-  plugins: ["expo-router"],
+  plugins: [
+    "expo-router",
+    ["expo-contacts", {
+      contactsPermission: "Разрешите доступ к контактам, чтобы найти знакомых в приложении.",
+    }],
+  ],
   ios: {
     bundleIdentifier: "app.giftlist.mobile",
     ...(linkHost
@@ -72,6 +77,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: "app.giftlist.mobile",
+    blockedPermissions: ["android.permission.WRITE_CONTACTS"],
     // The generated foreground already keeps the moon inside the adaptive safe
     // zone (`scripts/generate-brand-icons.mjs`); the background is plain white.
     adaptiveIcon: {

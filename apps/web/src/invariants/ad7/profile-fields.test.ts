@@ -105,6 +105,9 @@ const { state, prisma, getSession } = vi.hoisted(() => {
         return found ? { id: "b1" } : null;
       },
     },
+    contactMatch: {
+      async findUnique() { return null; },
+    },
     subscription: {
       async findUnique(args: { where: { subscriberId_targetId: { subscriberId: string; targetId: string } } }) {
         const where = args.where.subscriberId_targetId;

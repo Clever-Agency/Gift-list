@@ -489,8 +489,6 @@ function FriendsContent({
   }
 
   function openFindContacts() {
-    // Story 6.5: the browser explains the missing contacts sync first; the phone
-    // keeps its current shortcut to the search (`find-contacts-route.native.ts`).
     router.push(findContactsRoute());
   }
 

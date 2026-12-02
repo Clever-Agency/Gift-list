@@ -41,7 +41,7 @@ npm run test -w @gift-list/web
 | 9 | `UNLIMITED` → отказ брони | `actions/gift-reserve.test.ts` — «answers VALIDATION for UNLIMITED before CAS»; `lib/gift-status-store.test.ts` — CAS по `quantity: "SINGLE"`; `db/disposable-pg/reserve.pgtest.ts` — блок `UNLIMITED` (вне CI) | use-case + стор (мок), CI; Prisma — отдельно | Покрыто; нового теста нет |
 | 10 | Подписчик не получает `FRIENDS` и даты | `domain/visibility.test.ts` — «AD-15-10 - a subscriber sees PUBLIC only»: «opens PUBLIC but never FRIENDS or SECRET», «keeps only PUBLIC in a whole list read and grants no friendship», «narrows the database filter to PUBLIC»; `domain/subscription.test.ts` — «is not a friendship: the subscriber fact opens PUBLIC and never FRIENDS (D-31)»; `invariants/ad15/personal-dates.test.ts` — «AD-15 (10) — подписчик не получает даты FRIENDS и ONLY_ME» (AD-23, Story 7.5) | домен (политика) + use-case профиля, мок, CI | Покрыто; `subscriber.test.ts` (S1) проверяет тот же инвариант через `readWishlist`, личные даты — через `getProfileByNick` |
 | 11 | Регистрация по `/l/` не создаёт `Friendship`, по `/i/` создаёт | `actions/register.test.ts` — «creates no friendship and no subscription from a /l/ next path (AD-15-11)», «creates the friendship in the registration transaction when the invite token is live (AD-21)»; `actions/invite-link.test.ts` — «creates the edge once and answers FRIENDS» | use-case, мок, CI | Покрыто полностью; нового теста нет |
-| 12 | Сопоставление телефонов не пишет сырые номера | — | — | Отложено: в `schema.prisma` нет `phoneE164`/`phoneHmac`, `ContactMatch` и экрана «Найти знакомых». Владелец — Story 8.1 |
+| 12 | Сопоставление телефонов не пишет сырые номера | `invariants/ad15/contact-matching.test.ts` | Маршрут и хранилище, мок, CI | Поиск только по HMAC, запись только пар аккаунтов. Успех, валидация и ошибки хранилища не раскрывают номера |
 | 14 | Страница владельца `/gifts/{id}` читает только `GET /api/v1/me/gifts/:id`, не получает `reservation`, `reservedBy`, `status=RESERVED`, срока и этапа; анонимная `/l/:token/:giftId` не отдаёт ничего сверх `/l/:token` (D-63) | `actions/gifts.test.ts` (карточка владельца); `owner-symmetry.test.ts` — «одинаково отвечает на список, одну карточку и свой профиль»; `invariants/ad15/link-anonymity.test.ts` — «AD-15 (14) — анонимная /l/:token/:giftId» | use-case + страница, мок, CI | Покрыто: страница владельца — `owner-page.test.ts` (CLE-129 T4.3); анонимная страница желания — `link-anonymity.test.ts` (CLE-129 T4.5) |
 
 ### Новые тесты suite
@@ -63,7 +63,6 @@ npm run test -w @gift-list/web
 | Инвариант | Что не проверено | Где появится |
 |---|---|---|
 | (5) | Лента и письмо владельцу без имени держателя и `bought`, даже при старой строке с `holderVisibleToOwner=true` | Покрыто в CLE-124 S9: `lib/notification-store.test.ts` (лента и письмо) |
-| (12) | Сырые телефоны не попадают в БД и лог | Story 8.1 (`phoneE164`/`phoneHmac`, `ContactMatch`) |
 | (1), (7), (9) | Настоящая гонка двух транзакций на живом PostgreSQL | `db/disposable-pg/*.pgtest.ts`, вне CI; ручной `npm run verify:reserve-concurrency` перед merge эпика 5, «Открытый вопрос» 1 |
 
 Отложенное живёт здесь и в `_bmad-output/implementation-artifacts/deferred-work.md`, а не в зелёном прогоне: `it.skip`/`describe.skip`/`it.todo` для этих пунктов не используются.

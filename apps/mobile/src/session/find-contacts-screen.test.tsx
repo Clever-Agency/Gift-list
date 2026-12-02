@@ -3,11 +3,11 @@ import type { Me } from "@gift-list/contracts";
 import { act, cloneElement, useEffect, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CommunitySession } from "@/community/community-session";
 import { resetSectionPages } from "@/community/section-pages";
-import { AuthProvider } from "@/session/auth-context";
+import { AuthProvider, useAuth } from "@/session/auth-context";
 import { controls, settle, typeInto } from "@/test/dom";
-
-let FindContactsScreen: typeof import("../../app/(app)/community/contacts").default;
+import FindContactsScreen from "../../app/(app)/community/contacts";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 const circle = vi.hoisted(() => ({
@@ -25,9 +25,23 @@ const navigation = vi.hoisted(() => ({
 }));
 /** A JS width a test hands the screen instead of the one `clientWidth` reports. */
 const dimensions = vi.hoisted(() => ({ width: null as number | null }));
+const focus = vi.hoisted(() => ({ contacts: true }));
+const contacts = vi.hoisted(() => ({
+  contactsAvailable: vi.fn(),
+  getContactsAccess: vi.fn(),
+  readContactPhones: vi.fn(),
+  openContactSettings: vi.fn(),
+}));
+const contactApi = vi.hoisted(() => ({ matchContacts: vi.fn(), clearContactMatches: vi.fn() }));
+const invite = vi.hoisted(() => ({ copyMyInviteLink: vi.fn() }));
+const foreground = vi.hoisted(() => ({ subscribeForeground: vi.fn() }));
 
 vi.mock("@/api/client", () => api);
 vi.mock("@/api/circle", () => circle);
+vi.mock("@/api/contacts", () => contactApi);
+vi.mock("@/platform/contacts", () => contacts);
+vi.mock("@/invite/copy-link", () => invite);
+vi.mock("@/app-version/foreground", () => foreground);
 vi.mock("@/platform/session-token", () => store);
 vi.mock("@/session/device-time-zone", () => ({ deviceTimeZone: () => "Europe/Minsk" }));
 // The shared layers draw their close cross with `expo-symbols`, which loads a
@@ -52,7 +66,10 @@ vi.mock("expo-router", () => ({
   router: navigation,
   Stack: { Screen: () => null },
   useFocusEffect: function useFocusEffect(effect: () => void | (() => void)) {
-    useEffect(effect, [effect]);
+    const focused = focus.contacts;
+    useEffect(function applyFocus() {
+      if (focused) return effect();
+    }, [effect, focused]);
   },
   Link: function Link({
     href,
@@ -160,11 +177,19 @@ function text(): string {
   return document.body.textContent ?? "";
 }
 
-async function mount() {
+let activeSession: CommunitySession | null;
+
+function ContactHarness({ visible }: { visible: boolean }) {
+  const auth = useAuth();
+  useEffect(function captureSession() { activeSession = auth.community; }, [auth.community]);
+  return visible ? <FindContactsScreen /> : null;
+}
+
+async function mount(visible = true) {
   await act(async () => {
     root.render(
       <AuthProvider>
-        <FindContactsScreen />
+        <ContactHarness visible={visible} />
       </AuthProvider>,
     );
   });
@@ -180,14 +205,18 @@ async function press(label: string) {
   await settle(10);
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   vi.resetAllMocks();
   resetSectionPages();
   dimensions.width = null;
+  focus.contacts = true;
+  contacts.contactsAvailable.mockReturnValue(false);
+  activeSession = null;
+  contactApi.clearContactMatches.mockResolvedValue({ ok: true, data: { users: [] } });
+  foreground.subscribeForeground.mockReturnValue(function unsubscribe() {});
   window.localStorage.clear();
   navigation.canGoBack.mockReturnValue(false);
   answers();
-  ({ default: FindContactsScreen } = await import("../../app/(app)/community/contacts"));
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -219,6 +248,8 @@ describe("«Найти знакомых» в браузере", () => {
       "Сверка с контактами работает в приложении на телефоне. Здесь можно найти человека по нику или имени.",
     );
     expect(container.querySelector('[data-testid="find-contacts-search"]')).not.toBeNull();
+    expect(contacts.getContactsAccess).not.toHaveBeenCalled();
+    expect(contacts.readContactPhones).not.toHaveBeenCalled();
   });
 
   /**
@@ -294,4 +325,157 @@ describe("«Найти знакомых» в браузере", () => {
     await press("Искать");
     expect(navigation.push).toHaveBeenCalledWith("/community/search");
   });
+});
+
+describe("«Найти знакомых» на телефоне", function nativeContacts() {
+  const phone = "+12025550100";
+  const userCard = { displayName: "Лена", nick: "lena", relationship: "NONE", subscribed: false };
+
+  beforeEach(function useNativeAdapter() {
+    signedIn();
+    contacts.contactsAvailable.mockReturnValue(true);
+    contacts.readContactPhones.mockResolvedValue([phone]);
+  });
+
+  it("запрашивает разрешение только по кнопке и при частичном доступе показывает карточки найденных", async function limitedAccess() {
+    contacts.getContactsAccess.mockResolvedValueOnce("ask").mockResolvedValueOnce("limited");
+    contactApi.matchContacts.mockResolvedValue({ ok: true, data: { users: [userCard] } });
+    await mount();
+    expect(contacts.getContactsAccess).toHaveBeenCalledExactlyOnceWith(false);
+    expect(contacts.readContactPhones).not.toHaveBeenCalled();
+
+    await press("Разрешить доступ");
+    expect(contacts.getContactsAccess).toHaveBeenLastCalledWith(true);
+    expect(contactApi.matchContacts).toHaveBeenCalledWith([phone], expect.any(Function));
+    expect(container.querySelector('a[href="/u/lena"]')?.textContent).toContain("Лена");
+    const menu = container.querySelector<HTMLElement>('[data-testid="contact-menu-lena"]');
+    expect(menu).not.toBeNull();
+    await act(async function openMenu() { menu?.click(); });
+    await settle(10);
+    expect(text()).toContain("Позвать в друзья");
+    expect(text()).toContain("Подписаться");
+    expect(text()).not.toContain(phone);
+  });
+
+  it("оставляет поиск по нику и открывает настройки после отказа", async function denied() {
+    contacts.getContactsAccess.mockResolvedValueOnce("ask").mockResolvedValueOnce("blocked");
+    await mount();
+    await press("Разрешить доступ");
+    expect(contacts.readContactPhones).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="find-contacts-search"]')).not.toBeNull();
+    await press("Открыть настройки устройства");
+    expect(contacts.openContactSettings).toHaveBeenCalledOnce();
+  });
+
+  it("в пустом результате предлагает скопировать ссылку-приглашение", async function emptyBook() {
+    contacts.getContactsAccess.mockResolvedValue("all");
+    contacts.readContactPhones.mockResolvedValue([]);
+    invite.copyMyInviteLink.mockResolvedValue("copied");
+    contactApi.matchContacts.mockResolvedValue({ ok: true, data: { users: [] } });
+    await mount();
+    expect(contactApi.matchContacts).toHaveBeenCalledWith([], expect.any(Function));
+    await press("Скопировать ссылку-приглашение");
+    expect(invite.copyMyInviteLink).toHaveBeenCalledOnce();
+    expect(text()).toContain("Ссылка-приглашение скопирована");
+  });
+
+  it("при ошибках чтения и сети сохраняет карточки, а при отзыве разрешения очищает совпадения", async function revoked() {
+    contacts.getContactsAccess
+      .mockResolvedValueOnce("all").mockResolvedValueOnce("all").mockResolvedValueOnce("all")
+      .mockResolvedValueOnce("blocked");
+    contacts.readContactPhones.mockResolvedValueOnce([phone]).mockRejectedValueOnce(new Error("read failed"));
+    contactApi.matchContacts.mockResolvedValueOnce({ ok: true, data: { users: [userCard] } })
+      .mockResolvedValueOnce({ ok: false, network: true });
+    await mount();
+    await press("Обновить совпадения");
+    expect(text()).toContain("Не получилось сверить контакты");
+    expect(container.querySelector('a[href="/u/lena"]')).not.toBeNull();
+    await press("Повторить");
+    expect(text()).toContain("Не получилось сверить контакты");
+    expect(container.querySelector('a[href="/u/lena"]')).not.toBeNull();
+    await act(async function resume() {
+      foreground.subscribeForeground.mock.lastCall?.[0]();
+    });
+    expect(contactApi.clearContactMatches).toHaveBeenCalledOnce();
+    expect(container.querySelector('a[href="/u/lena"]')).toBeNull();
+    expect(text()).toContain("Доступ к контактам не предоставлен.");
+  });
+  it("повторяет запрос разрешения при отказе, если это разрешает ОС", async function askAgain() {
+    contacts.getContactsAccess.mockResolvedValueOnce("deniedCanAsk").mockResolvedValueOnce("all");
+    contactApi.matchContacts.mockResolvedValue({ ok: true, data: { users: [userCard] } });
+    await mount();
+    expect(contactApi.clearContactMatches).toHaveBeenCalledOnce();
+    await press("Разрешить доступ");
+    expect(contacts.getContactsAccess).toHaveBeenLastCalledWith(true);
+    expect(container.querySelector('a[href="/u/lena"]')).not.toBeNull();
+  });
+
+  it("перечитывает полную книгу при возврате и открывает недавний результат без повторной сверки", async function recoverCache() {
+    contacts.getContactsAccess.mockResolvedValue("all");
+    contactApi.matchContacts.mockResolvedValue({ ok: true, data: { users: [userCard] } });
+    await mount();
+    await act(async function resume() {
+      foreground.subscribeForeground.mock.lastCall?.[0]();
+    });
+    expect(contacts.readContactPhones).toHaveBeenCalledTimes(2);
+    expect(contactApi.matchContacts).toHaveBeenCalledOnce();
+    await mount(false);
+    await mount();
+    expect(contacts.readContactPhones).toHaveBeenCalledTimes(3);
+    expect(contactApi.matchContacts).toHaveBeenCalledOnce();
+    expect(container.querySelector('a[href="/u/lena"]')).not.toBeNull();
+  });
+
+  it("закрытый другим экраном маршрут контактов не перечитывает книгу при возврате приложения", async function blurredRoute() {
+    contacts.getContactsAccess.mockResolvedValue("all");
+    contactApi.matchContacts.mockResolvedValue({ ok: true, data: { users: [userCard] } });
+    await mount();
+    const queuedForeground = foreground.subscribeForeground.mock.lastCall?.[0];
+    focus.contacts = false;
+    await mount();
+    await act(async function resumeOtherScreen() { queuedForeground?.(); });
+    expect(contacts.readContactPhones).toHaveBeenCalledOnce();
+    expect(contactApi.matchContacts).toHaveBeenCalledOnce();
+  });
+
+  it("скрывает прежние карточки при сужении доступа и сверяет выбранные контакты после очистки", async function narrowedAccess() {
+    const limitedPhone = "+12025550101";
+    const cleared = { ok: true, data: { users: [] } };
+    let finishClear: (result: typeof cleared) => void = () => {};
+    contacts.getContactsAccess.mockResolvedValueOnce("all").mockResolvedValueOnce("limited");
+    contacts.readContactPhones.mockResolvedValueOnce([phone, limitedPhone]).mockResolvedValueOnce([limitedPhone]);
+    contactApi.matchContacts.mockResolvedValueOnce({ ok: true, data: { users: [userCard] } })
+      .mockResolvedValueOnce(cleared);
+    contactApi.clearContactMatches.mockImplementationOnce(function delayedClear() {
+      return new Promise<typeof cleared>(function defer(resolve) { finishClear = resolve; });
+    });
+    await mount();
+    expect(container.querySelector('a[href="/u/lena"]')).not.toBeNull();
+    await act(async function resume() { foreground.subscribeForeground.mock.lastCall?.[0](); });
+    expect(container.querySelector('a[href="/u/lena"]')).toBeNull();
+    expect(contactApi.clearContactMatches).toHaveBeenCalledOnce();
+    expect(contactApi.matchContacts).toHaveBeenCalledOnce();
+    await act(async function matchLimited() { finishClear(cleared); });
+    expect(contactApi.matchContacts).toHaveBeenLastCalledWith([limitedPhone], expect.any(Function));
+  });
+
+  it("поздняя сверка не возвращает строку после успешной блокировки", async function lateMatch() {
+    contacts.getContactsAccess.mockResolvedValue("all");
+    const result = { ok: true, data: { users: [userCard] } };
+    let finishMatch: (value: typeof result) => void = () => {};
+    contactApi.matchContacts.mockResolvedValueOnce(result)
+      .mockImplementationOnce(function slowMatch() {
+        return new Promise<typeof result>(function defer(resolve) { finishMatch = resolve; });
+      });
+    await mount();
+    await press("Обновить совпадения");
+    expect(contactApi.matchContacts).toHaveBeenCalledTimes(2);
+    await act(async function blockWhileMatching() {
+      activeSession?.record("lena", "blocked", function omitBlocked() { return null; });
+      finishMatch(result);
+    });
+    expect(container.querySelector('a[href="/u/lena"]')).toBeNull();
+    expect(text()).toContain("Знакомых пока не нашли");
+  });
+
 });

@@ -175,16 +175,16 @@ export type PersonRelationFacts = ProfileRelationFacts & { subscribed: boolean }
 
 /**
  * The pair of facts a «Добавить в друзья» button reads about one person
- * (Story 4.1.2, 4.2.2). While the rejection cooldown is live the relationship
- * is forced to `NONE`: a rejection leaves no edge and no pending invite, so
- * neither `FRIENDS` nor a pending direction may be shown next to the cooldown.
- * The field is absent when the window is closed or expired.
+ * (Story 4.1.2, 4.2.2). Принятие ссылки может создать дружбу во время
+ * паузы после отказа. Пауза относится только к заявкам между пользователями,
+ * которые ещё не стали друзьями.
  */
 export function profileRelationFacts(
   relationship: ProfileRelationship,
   inviteCooldown: ProfileInviteCooldown | null,
 ): ProfileRelationFacts {
-  return inviteCooldown === null ? { relationship } : { relationship: "NONE", inviteCooldown };
+  if (relationship === "FRIENDS" || inviteCooldown === null) return { relationship };
+  return { relationship: "NONE", inviteCooldown };
 }
 
 /** The viewer's own row and an anonymous viewer: no edge and no subscription. */
@@ -209,8 +209,8 @@ function pairKey(pair: FriendshipPair): string {
  *
  * The returned map has an entry for every requested id. A relation is decided by
  * the same rules as the profile button: an accepted edge wins, then the viewer's
- * outgoing invite, then an incoming one; a live rejection cooldown forces
- * `relationship: NONE` through {@link profileRelationFacts}. A Block is not part
+ * outgoing invite, then an incoming one. For non-friends a live rejection
+ * cooldown takes precedence over pending invites. A Block is not part
  * of this answer because search drops blocked rows in SQL (AD-7). The viewer's
  * own id and an anonymous viewer cost no query and answer `NONE` / `false`.
  */

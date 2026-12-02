@@ -619,15 +619,15 @@ describe("GET /api/v1/u/:nick", () => {
       expect(JSON.stringify(body)).not.toContain("отклонено");
     });
 
-    it("never reports FRIENDS while the cooldown is live", async () => {
+    it.each([true, false])("возвращает дружбу при активной паузе (rejected=%s)", async function readFriend(rejected) {
       signIn("u9");
       readProfileRelationship.mockResolvedValue("FRIENDS");
-      readProfileInviteCooldown.mockResolvedValue({ hours: 1, rejected: false });
+      readProfileInviteCooldown.mockResolvedValue({ hours: 1, rejected });
 
       const { body } = await callRoute(["Anna"]);
 
-      expect(body.data.relationship).toBe("NONE");
-      expect(body.data.inviteCooldown).toEqual({ hours: 1, rejected: false });
+      expect(body.data.relationship).toBe("FRIENDS");
+      expect(body.data).not.toHaveProperty("inviteCooldown");
     });
 
     it("omits the field when there is no live cooldown", async () => {

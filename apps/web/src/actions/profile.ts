@@ -52,9 +52,8 @@ const unauthenticated = {
  * from the accepted `Friendship` edge alone. A Block keeps the same closed
  * `NOT_FOUND` body as an unknown nick, so no relationship, card or name leaks.
  *
- * Story 4.2.2 adds the profile-only live rejection cooldown. While the window is
- * open the relationship is forced to `NONE`: a rejection leaves no edge and no
- * pending invite, so neither `FRIENDS` nor `OUTGOING_PENDING` may be shown. The
+ * Story 4.2.2 adds the live rejection cooldown for users who are not friends.
+ * Accepting an invite link can establish a friendship within that window. The
  * cooldown never reaches `/l/:token` or `/me`, because those use-cases never add
  * the field.
  *

@@ -487,6 +487,22 @@ describe("readProfileRelations (search cards, CLE-89 / CLE-70 F3)", () => {
     });
   });
 
+  it("показывает в поиске друга, который отклонил заявку до принятия ссылки", async function friendAfterRejection() {
+    db.friendship.findMany.mockResolvedValue([{ userLowId: ALPHA, userHighId: ZEBRA }]);
+    db.inviteCooldown.findMany.mockResolvedValue([
+      {
+        userLowId: ALPHA,
+        userHighId: ZEBRA,
+        until: new Date(Date.now() + 3_600_000),
+        rejectedFromUserId: ZEBRA,
+      },
+    ]);
+
+    const facts = await readProfileRelations(ZEBRA, [ALPHA]);
+
+    expect(facts.get(ALPHA)).toEqual({ relationship: "FRIENDS", subscribed: false });
+  });
+
   it("omits the cooldown field when the row has expired", async () => {
     db.inviteCooldown.findMany.mockResolvedValue([
       {
@@ -522,10 +538,9 @@ describe("profileRelationFacts", () => {
     expect(facts).not.toHaveProperty("inviteCooldown");
   });
 
-  it("forces NONE next to a live cooldown", () => {
+  it("возвращает дружбу, пока ещё действует пауза после отказа", () => {
     expect(profileRelationFacts("FRIENDS", { hours: 3, rejected: false })).toEqual({
-      relationship: "NONE",
-      inviteCooldown: { hours: 3, rejected: false },
+      relationship: "FRIENDS",
     });
   });
 });

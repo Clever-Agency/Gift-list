@@ -394,7 +394,7 @@ export const listDataSchema = z.strictObject({
   /**
    * Story 4.2.2 (AD-10 step 3, A-16): the viewer's live rejection cooldown with
    * this profile owner. Only `/u/:nick` adds it, so `/l/:token` and `/me` keep
-   * their answer unchanged. Absence means no live cooldown.
+   * their answer unchanged. An established friendship omits this field.
    */
   inviteCooldown: profileInviteCooldownSchema.optional(),
   /**

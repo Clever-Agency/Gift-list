@@ -54,7 +54,7 @@ function createsSession(method: string, path: string): boolean {
 
 export async function apiRequest<T>(
   path: string,
-  init?: { method?: string; body?: unknown },
+  init?: { method?: string; body?: unknown; shouldContinue?: () => boolean },
 ): Promise<ClientResult<T>> {
   const headers = new Headers();
   headers.set("accept", "application/json");
@@ -75,6 +75,7 @@ export async function apiRequest<T>(
 
   let response: Response;
   try {
+    if (init?.shouldContinue?.() === false) return { ok: false, network: true };
     const base = getApiBaseUrl().replace(/\/$/, "");
     response = await fetch(`${base}${path}`, {
       method: init?.method ?? "GET",
@@ -87,6 +88,7 @@ export async function apiRequest<T>(
   } catch {
     return { ok: false, network: true };
   }
+  if (init?.shouldContinue?.() === false) return { ok: false, network: true };
 
   if (Platform.OS !== "web") {
     const token = response.headers.get("set-auth-token");

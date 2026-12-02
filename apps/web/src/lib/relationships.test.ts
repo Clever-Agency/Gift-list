@@ -8,6 +8,7 @@ const db = vi.hoisted(() => ({
   inviteCooldown: { findUnique: vi.fn(), findMany: vi.fn() },
   block: { findFirst: vi.fn() },
   subscription: { findUnique: vi.fn(), findMany: vi.fn() },
+  contactMatch: { findUnique: vi.fn() },
 }));
 
 vi.mock("@/db/client", () => ({ prisma: db }));
@@ -39,6 +40,7 @@ describe("relationshipReader", () => {
     db.inviteCooldown.findUnique.mockResolvedValue(null);
     db.block.findFirst.mockResolvedValue(null);
     db.subscription.findUnique.mockResolvedValue(null);
+    db.contactMatch.findUnique.mockResolvedValue(null);
   });
 
   it("reports no relations for an anonymous visitor without reading the database", async () => {
@@ -126,6 +128,20 @@ describe("relationshipReader", () => {
       "friend",
       "subscriber",
     ]);
+  });
+
+  it("читает совпадение только в направлении от зрителя к владельцу", async () => {
+    db.contactMatch.findUnique.mockResolvedValueOnce({ scannerId: ALPHA });
+
+    await expect(relationshipReader.relationsBetween(ALPHA, ZEBRA)).resolves.toEqual({
+      ...NO_RELATION_FACTS,
+      contactMatch: true,
+    });
+    expect(db.contactMatch.findUnique).toHaveBeenCalledWith({
+      where: { scannerId_foundUserId: { scannerId: ALPHA, foundUserId: ZEBRA } },
+      select: { scannerId: true },
+    });
+    await expect(relationshipReader.relationsBetween(ZEBRA, ALPHA)).resolves.toEqual(NO_RELATION_FACTS);
   });
 
   it("reports a subscriber from a directed Subscription row (Story 4.6, AD-19)", async () => {

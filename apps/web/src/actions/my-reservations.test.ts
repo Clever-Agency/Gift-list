@@ -242,6 +242,23 @@ describe("getMyReservations", () => {
     expect(card).toMatchObject({ giftId: "g1", canOpenGift: false });
   });
 
+  it("совпадение по контактам открывает PUBLIC, а отзыв оставляет только карточку брони", async function contactRevoked() {
+    findMany.mockResolvedValue([row({ visibility: "PUBLIC" })]);
+    relationsBetween.mockResolvedValueOnce({ ...STRANGER, contactMatch: true });
+
+    const [accessible] = reservationsOf(await getMyReservations(headers));
+    expect(accessible).toMatchObject({ giftId: "g1", canOpenGift: true, priceAmount: 250 });
+
+    const [revoked] = reservationsOf(await getMyReservations(headers));
+    expect(revoked).toMatchObject({
+      giftId: "g1",
+      titleSnapshot: "Наушники",
+      canOpenGift: false,
+      description: null,
+      priceAmount: null,
+    });
+  });
+
   /** LINK_ONLY: «Мои брони» carries no list token, so it opens nothing. */
   it("keeps a link-only reservation with no detail link", async () => {
     findMany.mockResolvedValue([row({ visibility: "PUBLIC" })]);

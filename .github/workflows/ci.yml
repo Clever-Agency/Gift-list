@@ -86,6 +86,17 @@ jobs:
             -c "CREATE DATABASE gift_f5_cle131_ci TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER libc"
           npm run verify:search-postgres -w @gift-list/web
 
+      - name: Check phone changes and contact discovery on disposable PostgreSQL
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+          DISPOSABLE_DATABASE_URL: postgresql://ci:ci@127.0.0.1:55432/gift_f5_cle142_ci
+          DISPOSABLE_DIRECT_URL: postgresql://ci:ci@127.0.0.1:55432/gift_f5_cle142_ci
+          DISPOSABLE_PG_CONFIRM: gift_f5_cle142_ci
+        run: |
+          docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U ci -d postgres \
+            -c "CREATE DATABASE gift_f5_cle142_ci TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER libc"
+          npm run verify:contacts-postgres -w @gift-list/web
+
       - name: Check content translations migration on disposable PostgreSQL
         env:
           PG_SERVICE_ID: ${{ job.services.postgres.id }}

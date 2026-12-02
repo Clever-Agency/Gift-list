@@ -6,6 +6,7 @@ import {
   NICK_MAX,
   latestBirthYear,
   nickIssue,
+  normalizeInternationalPhone,
   type Gender,
   type Me,
   type ProfileFields,
@@ -21,12 +22,14 @@ import {
   focusField,
   Heading,
   Text,
+  XStack,
   YStack,
   type BirthdayValue,
 } from "@gift-list/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
 import { useLocale, useTranslations } from "use-intl";
+import { fetchMyPhone, updateMyPhone } from "@/api/contacts";
 import { getMyProfile, updateMyProfile, updateName, updateNick } from "@/api/me";
 import { EmailChangeSection } from "@/profile/email-change";
 import { useAuth } from "@/session/auth-context";
@@ -397,11 +400,146 @@ export function PersonalDetails({
           busy={nickPending}
         />
       </YStack>
+      <PhoneSection key={user.id} onToast={onToast} onExpired={onExpired} />
     </YStack>
   );
 }
 
 PersonalDetails.displayName = "PersonalDetails";
+
+function PhoneSection({ onToast, onExpired }: { onToast: ToastNote; onExpired: () => Promise<void> }) {
+  const app = useTranslations("app");
+  const profile = useTranslations("app.profile");
+  const common = useTranslations("common");
+  const inputRef = useRef<TextInputInstance | null>(null);
+  const pending = useRef(false);
+  const activeOwner = useRef(false);
+  const expiry = useRef(onExpired);
+  const [status, setStatus] = useState<ProfileFieldsStatus>("loading");
+  const [attempt, setAttempt] = useState(0);
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const [saving, setSaving] = useState(false);
+
+  // Смена владельца размонтирует форму по ключу до обработки поздних ответов.
+  useLayoutEffect(function keepActiveOwner() {
+    activeOwner.current = true;
+    return function releaseOwner() { activeOwner.current = false; };
+  }, []);
+
+  useEffect(function keepExpiry() {
+    expiry.current = onExpired;
+  });
+
+  useEffect(function loadPhone() {
+    let active = true;
+    void fetchMyPhone().then(function applyPhone(result) {
+      if (!active || !activeOwner.current) return;
+      if (result.ok) {
+        setValue(result.data.phoneE164 ?? "");
+        setStatus("ready");
+        return;
+      }
+      setStatus("error");
+      if ("code" in result && result.code === "UNAUTHENTICATED") void expiry.current();
+    });
+    return function cancelLoad() {
+      active = false;
+    };
+  }, [attempt]);
+
+  function retryPhone() {
+    setStatus("loading");
+    setAttempt((previous) => previous + 1);
+  }
+
+  function changePhone(next: string) {
+    setValue(next);
+    setError(undefined);
+  }
+
+  async function savePhone() {
+    if (pending.current) return;
+    const empty = value.trim() === "";
+    const phone = empty ? null : normalizeInternationalPhone(value);
+    if (!empty && phone === null) {
+      setError(profile("phoneInvalid"));
+      focusField(inputRef.current);
+      return;
+    }
+
+    pending.current = true;
+    setSaving(true);
+    setError(undefined);
+    const result = await updateMyPhone(phone);
+    if (!activeOwner.current) return;
+    pending.current = false;
+    setSaving(false);
+    if (result.ok) {
+      setValue(result.data.phoneE164 ?? "");
+      onToast(profile(result.data.phoneE164 === null ? "phoneRemoved" : "phoneSaved"), "info");
+      return;
+    }
+    if ("code" in result && result.code === "UNAUTHENTICATED") {
+      await onExpired();
+      return;
+    }
+    if ("code" in result && (result.code === "CONFLICT" || result.field === "phoneE164")) {
+      setError(profile(result.code === "CONFLICT" ? "phoneUnavailable" : "phoneInvalid"));
+      focusField(inputRef.current);
+      return;
+    }
+    const message = "network" in result
+      ? app("form.network")
+      : "invalid" in result
+        ? common("errors.generic")
+        : result.code === "RATE_LIMITED"
+          ? profile("phoneRateLimited")
+          : mutationErrorMessage(result, common);
+    onToast(message, "error");
+  }
+
+  if (status === "loading") {
+    return <Text kind="caption" tone="muted">{profile("phoneLoading")}</Text>;
+  }
+  if (status === "error") {
+    return (
+      <YStack gap="$grid-gap">
+        <Text kind="caption" tone="destructive" role="alert">{profile("phoneLoadError")}</Text>
+        <Button variant="outline" label={profile("retryPhone")} onPress={retryPhone} />
+      </YStack>
+    );
+  }
+
+  return (
+    <YStack gap="$grid-gap">
+      <TextField
+        label={profile("phone")}
+        value={value}
+        onChangeText={changePhone}
+        hint={profile("phoneHint")}
+        error={error}
+        inputRef={inputRef}
+        input={{
+          autoComplete: "tel",
+          textContentType: "telephoneNumber",
+          keyboardType: "phone-pad",
+          readOnly: saving,
+          maxLength: 40,
+          onSubmitEditing: savePhone,
+        }}
+      />
+      <Button
+        label={profile("save")}
+        ariaLabel={profile("savePhone")}
+        onPress={savePhone}
+        busy={saving}
+      />
+    </YStack>
+  );
+}
+
+PhoneSection.displayName = "PhoneSection";
 
 /**
  * Country names come from the built-in `Intl.DisplayNames` (D-64.3), sorted by
@@ -724,22 +862,25 @@ function AboutFields({
         error={errors.birthday}
         testID="profile-birthday"
       />
-      <OptionField
-        label={profile("birthYear")}
-        value={birthYear === null ? null : String(birthYear)}
-        emptyLabel={profile("birthYearNone")}
-        options={years}
-        onChange={changeBirthYear}
-        hint={profile("birthYearHint")}
-        error={errors.birthYear}
-        search={{
-          label: profile("birthYearSearch"),
-          placeholder: profile("birthYearSearchPlaceholder"),
-          clearLabel: profile("birthYearSearchClear"),
-          empty: profile("birthYearSearchEmpty"),
-        }}
-        testID="profile-birth-year"
-      />
+      {/* OptionField заполняет ширину ряда и сохраняет высоту поля в прокрутке. */}
+      <XStack>
+        <OptionField
+          label={profile("birthYear")}
+          value={birthYear === null ? null : String(birthYear)}
+          emptyLabel={profile("birthYearNone")}
+          options={years}
+          onChange={changeBirthYear}
+          hint={profile("birthYearHint")}
+          error={errors.birthYear}
+          search={{
+            label: profile("birthYearSearch"),
+            placeholder: profile("birthYearSearchPlaceholder"),
+            clearLabel: profile("birthYearSearchClear"),
+            empty: profile("birthYearSearchEmpty"),
+          }}
+          testID="profile-birth-year"
+        />
+      </XStack>
       <ChoiceList
         label={profile("gender")}
         heading={profile("gender")}
@@ -765,21 +906,23 @@ function AboutFields({
           onPress={chooseNoGender}
         />
       </ChoiceList>
-      <OptionField
-        label={profile("country")}
-        value={country}
-        emptyLabel={profile("countryNone")}
-        options={countries}
-        onChange={changeCountry}
-        error={errors.country}
-        search={{
-          label: profile("countrySearch"),
-          placeholder: profile("countrySearchPlaceholder"),
-          clearLabel: profile("countrySearchClear"),
-          empty: profile("countryEmpty"),
-        }}
-        testID="profile-country"
-      />
+      <XStack>
+        <OptionField
+          label={profile("country")}
+          value={country}
+          emptyLabel={profile("countryNone")}
+          options={countries}
+          onChange={changeCountry}
+          error={errors.country}
+          search={{
+            label: profile("countrySearch"),
+            placeholder: profile("countrySearchPlaceholder"),
+            clearLabel: profile("countrySearchClear"),
+            empty: profile("countryEmpty"),
+          }}
+          testID="profile-country"
+        />
+      </XStack>
       <TextField
         label={profile("about")}
         value={about}

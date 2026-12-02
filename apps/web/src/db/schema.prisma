@@ -45,6 +45,9 @@ model User {
   nameNormalized          String
   email                   String            @unique
   emailVerified           Boolean           @default(false)
+  /// AD-18: номер владельца и HMAC-SHA256 для сверки адресной книги.
+  phoneE164               String?           @unique
+  phoneHmac               String?           @unique
   image                   String?
   nick                    String
   nickNormalized          String            @unique
@@ -109,10 +112,50 @@ model User {
   blocksReceived            Block[]            @relation("BlockBlocked")
   subscriptionsMade         Subscription[]     @relation("SubscriptionSubscriber")
   subscriptionsReceived     Subscription[]     @relation("SubscriptionTarget")
+  contactMatchesMade        ContactMatch[]     @relation("ContactMatchScanner")
+  contactMatchesReceived    ContactMatch[]     @relation("ContactMatchFoundUser")
+  contactSync               ContactSync?
+  contactSyncCandidates     ContactSyncCandidate[]
 
   inviteCooldownsAsLow        InviteCooldown[] @relation("InviteCooldownLow")
   inviteCooldownsAsHigh       InviteCooldown[] @relation("InviteCooldownHigh")
   inviteCooldownsRejectedFrom InviteCooldown[] @relation("InviteCooldownRejectedFrom")
+}
+
+/// Направленное совпадение. Исходные данные адресной книги здесь не хранятся.
+model ContactMatch {
+  scannerId   String
+  foundUserId String
+  scanner     User @relation("ContactMatchScanner", fields: [scannerId], references: [id], onDelete: Cascade)
+  foundUser   User @relation("ContactMatchFoundUser", fields: [foundUserId], references: [id], onDelete: Cascade)
+
+  @@id([scannerId, foundUserId])
+  @@index([foundUserId])
+}
+
+/// Версия меняется при начале сверки, публикации или отзыве.
+model ContactSync {
+  scannerId       String @id
+  version         String @db.Uuid
+  lastCommittedId String? @db.Uuid
+  batchCount      Int?
+  nextBatch       Int @default(0)
+  expiresAt       DateTime? @db.Timestamptz(3)
+  scanner         User @relation(fields: [scannerId], references: [id], onDelete: Cascade)
+  candidates      ContactSyncCandidate[]
+
+  @@index([expiresAt])
+}
+
+/// Результаты отдельных пакетов до публикации полной сверки.
+model ContactSyncCandidate {
+  scannerId   String
+  foundUserId String
+  sync        ContactSync @relation(fields: [scannerId], references: [scannerId], onDelete: Cascade)
+  foundUser   User @relation(fields: [foundUserId], references: [id], onDelete: Cascade)
+
+  @@id([scannerId, foundUserId])
+  @@index([foundUserId])
 }
 
 model Session {

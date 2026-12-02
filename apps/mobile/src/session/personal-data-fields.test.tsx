@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { Me, MyProfile, PersonalDate } from "@gift-list/contracts";
-import { act, cloneElement, useState, type ReactElement } from "react";
+import { act, cloneElement, useEffect, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MyDatesSection } from "@/profile/my-dates";
@@ -180,7 +180,9 @@ let container: HTMLElement;
 function respond(session: unknown) {
   api.apiRequest.mockImplementation((path: string) =>
     Promise.resolve(
-      path === "/api/v1/me" ? session : { ok: true, data: { signedOut: true } },
+      path === "/api/v1/me" ? session
+        : path === "/api/v1/me/phone" ? { ok: true, data: { phoneE164: null } }
+        : { ok: true, data: { signedOut: true } },
     ),
   );
 }
@@ -323,10 +325,15 @@ async function pressLabel(label: string) {
  * page chrome, and «Мои даты» still needs its CRUD rules after the old profile
  * tab left. `settings-personal-screen.test.tsx` mounts the real page.
  */
+let switchAccount: (user: Me) => void;
+
 function PersonalFieldsHarness() {
   const auth = useAuth();
   const [toast, setToast] = useState<{ message: string; tone: "info" | "error" } | null>(null);
   const profileData = useMyProfileFields(expireSession);
+  useEffect(function captureSessionSetter() {
+    switchAccount = auth.setUser;
+  }, [auth.setUser]);
 
   function showToast(message: string, tone: "info" | "error") {
     setToast({ message, tone });
@@ -780,6 +787,85 @@ describe("профиль: смена email", () => {
     await press("Отправить письмо");
 
     expect(store.clearSessionToken).toHaveBeenCalled();
+  });
+});
+
+describe("личные данные: номер телефона", function phoneFields() {
+  it.each(["GET", "PATCH"])("поздний 401 от %s телефона не завершает новую сессию", async function stalePhone401(method) {
+    const next = { ...user, id: "another-user", name: "Ольга", nick: "olga" };
+    const unauthorized = { ok: false, code: "UNAUTHENTICATED", message: "" } as const;
+    let activeUser = user;
+    let complete: (result: typeof unauthorized) => void = () => {};
+    api.apiRequest.mockImplementation(async function answer(path: string, init?: { method?: string }) {
+      if (path === "/api/v1/me/phone") {
+        if (activeUser === user && (init?.method ?? "GET") === method) {
+          return new Promise<typeof unauthorized>(function defer(resolve) { complete = resolve; });
+        }
+        return { ok: true, data: { phoneE164: activeUser === next ? "+12025550107" : null } };
+      }
+      if (path === "/api/v1/session") return { ok: true, data: { signedOut: true } };
+      return { ok: true, data: activeUser };
+    });
+    await mount();
+    if (method === "PATCH") {
+      await type("Номер телефона", "+12025550101");
+      await pressLabel("Сохранить номер телефона");
+    }
+
+    await act(async function changeOwner() {
+      activeUser = next;
+      switchAccount(next);
+    });
+    await act(async function staleReply() {
+      complete(unauthorized);
+    });
+    expect(api.apiRequest.mock.calls.some(([path]) => path === "/api/v1/session")).toBe(false);
+    expect(field("Номер телефона").value).toBe("+12025550107");
+  });
+
+  it("отдельно загружает, нормализует, сохраняет и удаляет номер", async function saveAndClear() {
+    let phoneE164: string | null = "+12025550101";
+    api.apiRequest.mockImplementation(async function answer(path: string, init?: {
+      method?: string;
+      body: { phoneE164: string | null };
+    }) {
+      if (path === "/api/v1/me/phone") {
+        if (init?.method === "PATCH") phoneE164 = init.body.phoneE164;
+        return { ok: true, data: { phoneE164 } };
+      }
+      return { ok: true, data: user };
+    });
+    await mount();
+    expect(field("Номер телефона").value).toBe("+12025550101");
+    await type("Номер телефона", "+1 (202) 555-0102");
+    await pressLabel("Сохранить номер телефона");
+    expect(api.apiRequest).toHaveBeenLastCalledWith("/api/v1/me/phone", {
+      method: "PATCH", body: { phoneE164: "+12025550102" },
+    });
+    expect(field("Номер телефона").value).toBe("+12025550102");
+    await type("Номер телефона", "");
+    await pressLabel("Сохранить номер телефона");
+    expect(api.apiRequest).toHaveBeenLastCalledWith("/api/v1/me/phone", {
+      method: "PATCH", body: { phoneE164: null },
+    });
+    expect(field("Номер телефона").value).toBe("");
+    expect(text()).toContain("Номер телефона удалён.");
+  });
+
+  it("отклоняет местный номер на клиенте и показывает конфликт под полем", async function validation() {
+    respond({ ok: true, data: user });
+    await mount();
+    api.apiRequest.mockClear();
+    await type("Номер телефона", "2025550101");
+    await pressLabel("Сохранить номер телефона");
+    expect(api.apiRequest).not.toHaveBeenCalled();
+    expect(text()).toContain("Укажите номер с кодом страны, например +375…");
+    api.apiRequest.mockResolvedValueOnce({ ok: false, code: "CONFLICT", message: "private details" });
+    await type("Номер телефона", "+12025550101");
+    await pressLabel("Сохранить номер телефона");
+    expect(text()).toContain("Не получилось сохранить этот номер.");
+    expect(text()).not.toContain("private details");
+    expect(field("Номер телефона").value).toBe("+12025550101");
   });
 });
 

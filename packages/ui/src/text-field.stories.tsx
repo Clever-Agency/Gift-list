@@ -273,6 +273,21 @@ export const Focused: Story = {
   },
 };
 
+export const Phone: Story = {
+  tags: ["!dev"],
+  globals: { viewport: { value: "w360", isRotated: false } },
+  args: {
+    label: "Телефон",
+    value: "",
+    hint: "Укажите номер с кодом страны, например +375…",
+    input: { type: "tel", autoComplete: "tel", keyboardType: "phone-pad" },
+  },
+  render: Playground.render,
+  play: function focusPhone({ canvasElement }) {
+    canvasElement.querySelector<HTMLInputElement>('input[type="tel"]')?.focus();
+  },
+};
+
 /** A multi-line field: the description starts at the top and the box is `rows` lines tall. */
 export const Multiline: Story = {
   tags: ["!dev"],

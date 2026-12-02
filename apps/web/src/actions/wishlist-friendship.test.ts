@@ -85,6 +85,7 @@ const fake = vi.hoisted(() => {
         where: { OR: Subscription[] } | Subscription;
       }): Promise<{ count: number }>;
     };
+    contactMatch: { findUnique(): Promise<null> };
     notification: {
       createMany(args: { data: { eventKey: string; kind: string; actorId: string; recipientId: string }; skipDuplicates: boolean }): Promise<{ count: number }>;
     };
@@ -242,6 +243,9 @@ const fake = vi.hoisted(() => {
         );
         return { count: before - state.blocks.length };
       },
+    },
+    contactMatch: {
+      async findUnique() { return null; },
     },
     subscription: {
       async findUnique(args) {

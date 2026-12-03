@@ -64,7 +64,7 @@ const RESERVATION_CARD_SELECT =
 type Violation = { readonly file: string; readonly call: string };
 
 function isTestFile(name: string): boolean {
-  return name.endsWith(".test.ts") || name.endsWith(".test.tsx");
+  return name.endsWith(".test.ts") || name.endsWith(".test.tsx") || name.endsWith(".pgtest.ts");
 }
 
 function isSource(name: string): boolean {

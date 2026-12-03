@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 09-30-2026 20:37
-last_updated: '12-02-2026 21:36'
+last_updated: '12-03-2026 20:56'
 project: Gift List
 project_key: NOKEY
 tracking_system: file-system
@@ -125,11 +125,11 @@ development_status:
 
   # epic-9 «Предложить идею» вынесен из первого пилота (D-42), ключей нет
 
-  epic-10: backlog
+  epic-10: in-progress
   10-1-роль-admin-и-редакционные-подборки: backlog
   10-2-модерация-своих-тегов: backlog
   10-3-админка-разделы-404-многоязычный-контент: backlog # CLE-157: D-82, AD-31; миграция 3 таблиц переводов; sprint-change-proposal-2026-11-29-ui-review-2.md; ветка feature/cle-157-admin-i18n
-  10-4-удаление-тега: backlog # CLE-157: D-83, AD-32; CustomTagDecision.DELETED; та же ветка feature/cle-157-admin-i18n
+  10-4-удаление-тега: review # CLE-157: D-83, AD-32; CustomTagDecision.DELETED; та же ветка feature/cle-157-admin-i18n. CLE-147: конкурентное сохранение желания.
   epic-10-retrospective: optional
 action_items:
   - id: "epic-3-retro-public-link-http"

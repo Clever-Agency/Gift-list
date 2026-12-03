@@ -18,6 +18,7 @@ const {
   tagDeleteMany,
   tagCreateMany,
   moderationFindMany,
+  executeRaw,
   transaction,
   relationsBetween,
   PrismaClientKnownRequestError,
@@ -49,6 +50,7 @@ const {
       tagDeleteMany: vi.fn(),
       tagCreateMany: vi.fn(),
       moderationFindMany: vi.fn(),
+      executeRaw: vi.fn(),
       transaction: vi.fn(),
       relationsBetween: vi.fn(),
       PrismaClientKnownRequestError,
@@ -240,6 +242,7 @@ beforeEach(() => {
   tagDeleteMany.mockReset();
   tagCreateMany.mockReset();
   moderationFindMany.mockReset();
+  executeRaw.mockReset();
   transaction.mockReset();
   relationsBetween.mockReset();
   getSession.mockResolvedValue({ user: { id: "u1" }, session: { token: "t" } });
@@ -258,13 +261,15 @@ beforeEach(() => {
   tagDeleteMany.mockResolvedValue({ count: 0 });
   tagCreateMany.mockResolvedValue({ count: 0 });
   moderationFindMany.mockResolvedValue([]);
+  executeRaw.mockResolvedValue(0);
   relationsBetween.mockResolvedValue(holderRelations());
   // A stand-in for an interactive transaction: it runs the callback with the
   // same mocked delegates, so the test sees the order of the writes.
   transaction.mockImplementation(
     async (callback: (tx: unknown) => Promise<unknown>) =>
       callback({
-        gift: { findFirst: txFindFirst, findUnique: txFindUnique, update, updateMany: releaseMany, deleteMany },
+        $executeRaw: executeRaw,
+        gift: { create, findFirst: txFindFirst, findUnique: txFindUnique, update, updateMany: releaseMany, deleteMany },
         notification: { createMany: notificationCreateMany },
         tag: { findMany: tagFindMany },
         giftTag: { deleteMany: tagDeleteMany, createMany: tagCreateMany },
@@ -1889,6 +1894,8 @@ describe("gift tags", () => {
       where: { id: { in: ["tag_dream"] } },
       select: { id: true },
     });
+    expect(executeRaw).toHaveBeenCalledBefore(tagFindMany);
+    expect(executeRaw).toHaveBeenCalledBefore(moderationFindMany);
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -1912,6 +1919,7 @@ describe("gift tags", () => {
     await createGift(headers, { title: "Книга" });
 
     expect(tagFindMany).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
     expect(create).toHaveBeenCalledWith(
       expect.not.objectContaining({ data: expect.objectContaining({ tags: expect.anything() }) }),
     );
@@ -2019,6 +2027,15 @@ describe("gift tags", () => {
 
     expect(result).toMatchObject({ ok: false, code: "VALIDATION", field: "tags" });
     expect(result).not.toHaveProperty("data");
+  });
+
+  it("reports an expired tagged transaction as retryable", async function expiredTransaction() {
+    transaction.mockRejectedValueOnce(new PrismaClientKnownRequestError("Transaction expired", {
+      code: "P2028", meta: { timeout: 5000, timeTaken: 5030 },
+    }));
+    const result = await createGift(headers, { title: "Книга", tags: [{ text: "книги" }] });
+    expect(result).toMatchObject({ ok: false, code: "CONFLICT", field: "tags" });
+    expect(create).not.toHaveBeenCalled();
   });
 
   /** Q-10/F4: a unique `GiftTag` index wins the race; there is no partial write. */
@@ -2156,6 +2173,8 @@ describe("gift tags", () => {
     );
 
     expect(transaction).toHaveBeenCalledTimes(1);
+    expect(executeRaw).toHaveBeenCalledBefore(tagFindMany);
+    expect(executeRaw).toHaveBeenCalledBefore(moderationFindMany);
     expect(update).toHaveBeenCalledWith({
       where: snapshot(),
       data: {},
@@ -2272,6 +2291,7 @@ describe("gift tags", () => {
 
     expect(tagDeleteMany).toHaveBeenCalledWith({ where: { giftId: "g1" } });
     expect(tagCreateMany).not.toHaveBeenCalled();
+    expect(executeRaw).not.toHaveBeenCalled();
     expect(card.tags).toEqual([]);
   });
 

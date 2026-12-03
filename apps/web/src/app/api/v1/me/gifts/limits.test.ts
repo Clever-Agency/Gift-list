@@ -10,6 +10,7 @@ const {
   findFirst,
   txFindFirst,
   update,
+  executeRaw,
   transaction,
   moderationFindMany,
   PrismaClientKnownRequestError,
@@ -31,6 +32,7 @@ const {
     findFirst: vi.fn(),
     txFindFirst: vi.fn(),
     update: vi.fn(),
+    executeRaw: vi.fn(),
     transaction: vi.fn(),
     moderationFindMany: vi.fn(),
     PrismaClientKnownRequestError,
@@ -42,7 +44,6 @@ vi.mock("@/db/client", () => ({
   prisma: {
     list: { findUnique, findMany },
     gift: { create, findFirst, update, findMany },
-    customTagModeration: { findMany: moderationFindMany },
     $transaction: transaction,
   },
 }));
@@ -122,6 +123,7 @@ beforeEach(() => {
   findFirst.mockReset();
   txFindFirst.mockReset();
   update.mockReset();
+  executeRaw.mockReset();
   transaction.mockReset();
   moderationFindMany.mockReset();
   getSession.mockResolvedValue({ user: { id: "u1" }, session: { token: "t" } });
@@ -131,10 +133,16 @@ beforeEach(() => {
   txFindFirst.mockResolvedValue(giftRow());
   create.mockResolvedValue(giftRow());
   update.mockResolvedValue({ id: "g1" });
+  executeRaw.mockResolvedValue(0);
   moderationFindMany.mockResolvedValue([]);
   transaction.mockImplementation(
-    async (callback: (tx: unknown) => Promise<unknown>) =>
-      callback({ gift: { findFirst: txFindFirst, update } }),
+    async function runTransaction(callback: (tx: unknown) => Promise<unknown>) {
+      return callback({
+        $executeRaw: executeRaw,
+        gift: { create, findFirst: txFindFirst, update },
+        customTagModeration: { findMany: moderationFindMany },
+      });
+    },
   );
 });
 
@@ -234,6 +242,7 @@ describe("POST /api/v1/me/gifts body ceiling", () => {
     const { POST } = await import("./route");
     const res = await POST(post(body));
     expect(res.status).toBe(201);
+    expect(transaction).toHaveBeenCalledTimes(1);
     expect(create).toHaveBeenCalledTimes(1);
   });
 

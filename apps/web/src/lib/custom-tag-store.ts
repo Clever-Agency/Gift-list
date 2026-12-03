@@ -18,6 +18,21 @@ import {
   type TagCatalogRow,
 } from "@/domain/tag";
 
+const tagModerationLockKey = "gift-list:tag-moderation";
+
+// Every read after waiting for the lock must see the preceding commit.
+export const tagModerationTransactionOptions = { isolationLevel: "ReadCommitted" } as const;
+
+// Multiple wishes can save tags concurrently. Moderation waits for those writes
+// to commit, and later saves wait for moderation before resolving their tags.
+export async function lockTagModerationForSave(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${tagModerationLockKey}, 0))`;
+}
+
+async function lockTagModerationForDecision(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${tagModerationLockKey}, 0))`;
+}
+
 /**
  * Story 10.2 / AD-22: what one normalized text was decided to. Only the
  * moderation store and the custom-tag write path read it; nothing reaches a
@@ -40,8 +55,7 @@ export type CustomTagDecisionRow = {
  * is linked to its catalog tag immediately; a rejected one stays custom. An
  * empty input reads nothing.
  *
- * `db` is a transaction client on the edit path, so the lookup sees the same
- * snapshot as the tag replacement; the create path passes the client itself.
+ * Both save paths read through the transaction that holds the shared lock.
  */
 export async function readCustomTagDecisions(
   db: Prisma.TransactionClient,
@@ -170,6 +184,7 @@ export async function approveCustomTag(
 
   try {
     return await prisma.$transaction(async function approve(tx) {
+      await lockTagModerationForDecision(tx);
       const decided = await tx.customTagModeration.findUnique({
         where: { normalizedText },
         select: { id: true },
@@ -253,7 +268,7 @@ export async function approveCustomTag(
       });
 
       return { ok: true as const, tagId, linkedTags: ids.length };
-    });
+    }, tagModerationTransactionOptions);
   } catch (error) {
     if (isUniqueViolation(error)) {
       const decided = await prisma.customTagModeration.findUnique({
@@ -261,8 +276,7 @@ export async function approveCustomTag(
         select: { id: true },
       });
       if (decided !== null) return { ok: false, reason: "ALREADY_DECIDED" };
-      // The only other unique key here is the slug, checked before the insert
-      // but reachable by a concurrent approval.
+      // The only other unique key here is the catalog slug.
       return { ok: false, reason: input.mode === "new" ? "SLUG_TAKEN" : "ALREADY_DECIDED" };
     }
     throw error;
@@ -295,6 +309,28 @@ export type DeleteCustomTagOutcome =
   | { readonly ok: true; readonly removedTags: number }
   | { readonly ok: false; readonly reason: "ALREADY_DECIDED" | "EMPTY_TEXT" };
 
+async function deleteCustomTagRows(
+  tx: Prisma.TransactionClient,
+  normalizedTexts: ReadonlySet<string>,
+): Promise<number> {
+  if (normalizedTexts.size === 0) return 0;
+
+  // Use the same normalization as the queue and the save path.
+  const rows = await tx.giftTag.findMany({
+    where: { tagId: null, customText: { not: null } },
+    select: { id: true, customText: true },
+  });
+  const ids = rows.flatMap(function matchingRowId(row) {
+    return row.customText !== null && normalizedTexts.has(normalizeCustomTagText(row.customText))
+      ? [row.id]
+      : [];
+  });
+  if (ids.length === 0) return 0;
+
+  const { count } = await tx.giftTag.deleteMany({ where: { id: { in: ids } } });
+  return count;
+}
+
 /**
  * Story 10.4 / D-83: delete one custom tag text from every wish. One transaction:
  * the decision row (`DELETED`) and the `GiftTag` rows of every matching spelling,
@@ -312,35 +348,20 @@ export async function deleteCustomTag(normalizedText: string): Promise<DeleteCus
 
   try {
     return await prisma.$transaction(async function removeText(tx) {
+      await lockTagModerationForDecision(tx);
       const decided = await tx.customTagModeration.findUnique({
         where: { normalizedText: key },
         select: { id: true },
       });
       if (decided !== null) return { ok: false as const, reason: "ALREADY_DECIDED" as const };
 
-      // Prisma cannot compare a value computed in JS, so the rows are read and
-      // filtered in the domain, exactly like the queue groups them.
-      const rows = await tx.giftTag.findMany({
-        where: { tagId: null, customText: { not: null } },
-        select: { id: true, customText: true },
-      });
-      const ids = rows
-        .filter(function sameText(row) {
-          return row.customText !== null && normalizeCustomTagText(row.customText) === key;
-        })
-        .map(function idOf(row) {
-          return row.id;
-        });
-
-      if (ids.length > 0) {
-        await tx.giftTag.deleteMany({ where: { id: { in: ids } } });
-      }
+      const removedTags = await deleteCustomTagRows(tx, new Set([key]));
       await tx.customTagModeration.create({
         data: { normalizedText: key, decision: "DELETED" },
       });
 
-      return { ok: true as const, removedTags: ids.length };
-    });
+      return { ok: true as const, removedTags };
+    }, tagModerationTransactionOptions);
   } catch (error) {
     // A concurrent decision on the same text won the unique index.
     if (isUniqueViolation(error)) return { ok: false, reason: "ALREADY_DECIDED" };
@@ -355,31 +376,38 @@ export type DeleteCatalogTagOutcome =
 
 /**
  * Story 10.4 / D-83: delete one catalog tag. One transaction: every `GiftTag`
- * row of that tag (fixed ones and approved custom texts alike), the moderation
- * decisions that approved a text into it, then the tag itself (translations
- * cascade). Decisions become `DELETED` with no tag id, so a text that was
- * approved into the removed tag cannot silently return as a fresh custom tag;
- * the decision rows stay as the audit line. Owners are not notified.
+ * row of that tag, the custom-only rows left unlinked at approval, the
+ * moderation decisions, and the catalog tag with its translations. Decisions
+ * become `DELETED` with no tag id, so approved texts cannot be added again.
+ * Owners are not notified.
  */
 export async function deleteCatalogTag(tagId: string): Promise<DeleteCatalogTagOutcome> {
   try {
     return await prisma.$transaction(async function removeTag(tx) {
+      await lockTagModerationForDecision(tx);
       const tag = await tx.tag.findUnique({ where: { id: tagId }, select: { id: true } });
       if (tag === null) return { ok: false as const, reason: "TAG_MISSING" as const };
 
       // `GiftTag.tag` is Restrict and `CustomTagModeration.tag` is Restrict:
       // both references go before the catalog row itself.
       const { count } = await tx.giftTag.deleteMany({ where: { tagId } });
-      await tx.customTagModeration.updateMany({
+      const decisions = await tx.customTagModeration.updateManyAndReturn({
         where: { tagId },
         data: { decision: "DELETED", tagId: null },
+        select: { normalizedText: true },
       });
+      const normalizedTexts = new Set(
+        decisions.map(function approvedText(decision) {
+          return decision.normalizedText;
+        }),
+      );
+      const unlinkedCount = await deleteCustomTagRows(tx, normalizedTexts);
       await tx.tag.delete({ where: { id: tagId } });
 
-      return { ok: true as const, removedTags: count };
-    });
+      return { ok: true as const, removedTags: count + unlinkedCount };
+    }, tagModerationTransactionOptions);
   } catch (error) {
-    // Another delete removed the row between the read and the write.
+    // Cover a catalog removal outside the moderation path.
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2025"

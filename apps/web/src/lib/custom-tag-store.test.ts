@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 
 const {
   transaction,
+  executeRaw,
   tagFindMany,
   giftTagFindMany,
   moderationFindMany,
@@ -17,7 +18,7 @@ const {
   txGiftTagDeleteMany,
   txModerationFindUnique,
   txModerationCreate,
-  txModerationUpdateMany,
+  txModerationUpdateManyAndReturn,
   txTagDelete,
   PrismaClientKnownRequestError,
 } = vi.hoisted(() => {
@@ -34,6 +35,7 @@ const {
 
   return {
     transaction: vi.fn(),
+    executeRaw: vi.fn(),
     tagFindMany: vi.fn(),
     giftTagFindMany: vi.fn(),
     moderationFindMany: vi.fn(),
@@ -45,13 +47,14 @@ const {
     txGiftTagDeleteMany: vi.fn(),
     txModerationFindUnique: vi.fn(),
     txModerationCreate: vi.fn(),
-    txModerationUpdateMany: vi.fn(),
+    txModerationUpdateManyAndReturn: vi.fn(),
     txTagDelete: vi.fn(),
     PrismaClientKnownRequestError,
   };
 });
 
 const tx = {
+  $executeRaw: executeRaw,
   tag: { findUnique: txTagFindUnique, create: txTagCreate, delete: txTagDelete },
   giftTag: {
     findMany: txGiftTagFindMany,
@@ -61,7 +64,7 @@ const tx = {
   customTagModeration: {
     findUnique: txModerationFindUnique,
     create: txModerationCreate,
-    updateMany: txModerationUpdateMany,
+    updateManyAndReturn: txModerationUpdateManyAndReturn,
   },
 };
 
@@ -101,6 +104,7 @@ const customRows = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  executeRaw.mockResolvedValue(0);
   transaction.mockImplementation(
     async (callback: (client: unknown) => Promise<unknown>) => callback(tx),
   );
@@ -114,7 +118,7 @@ beforeEach(() => {
   txGiftTagUpdateMany.mockResolvedValue({ count: 0 });
   txModerationFindUnique.mockResolvedValue(null);
   txModerationCreate.mockResolvedValue({ id: "m1" });
-  txModerationUpdateMany.mockResolvedValue({ count: 0 });
+  txModerationUpdateManyAndReturn.mockResolvedValue([]);
   txGiftTagDeleteMany.mockResolvedValue({ count: 0 });
   txTagDelete.mockResolvedValue({ id: "tag_phone" });
 });
@@ -207,6 +211,7 @@ describe("approveCustomTag", () => {
     const outcome = await approveCustomTag(approval);
 
     expect(outcome).toEqual({ ok: true, tagId: "tag_phone", linkedTags: 2 });
+    expect(executeRaw).toHaveBeenCalledBefore(txModerationFindUnique);
     expect(txTagCreate).toHaveBeenCalledWith({
       data: {
         slug: "iphone",
@@ -358,8 +363,10 @@ describe("deleteCustomTag", () => {
       { id: "t2", customText: "  айфон " },
       { id: "t3", customText: "Ноутбук" },
     ]);
+    txGiftTagDeleteMany.mockResolvedValue({ count: 2 });
 
     expect(await deleteCustomTag("  АЙФОН ")).toEqual({ ok: true, removedTags: 2 });
+    expect(executeRaw).toHaveBeenCalledBefore(txModerationFindUnique);
 
     // SECRET wishes are not filtered here: the text leaves them too, while the
     // admin still sees none of their data.
@@ -414,20 +421,44 @@ describe("deleteCustomTag", () => {
 });
 
 describe("deleteCatalogTag", () => {
-  it("removes the tag rows, closes the approved texts and deletes the catalog row", async () => {
+  it("removes the linked rows and unlinked variants, then deletes the catalog tag", async () => {
+    txTagFindUnique.mockResolvedValue({ id: "tag_phone" });
+    txGiftTagDeleteMany.mockResolvedValueOnce({ count: 4 }).mockResolvedValueOnce({ count: 2 });
+    txModerationUpdateManyAndReturn.mockResolvedValue([
+      { normalizedText: "айфон" },
+      { normalizedText: "смартфон apple" },
+    ]);
+    txGiftTagFindMany.mockResolvedValue([
+      { id: "t1", customText: " АйФон " },
+      { id: "t2", customText: "Смартфон   Apple" },
+      { id: "t3", customText: "Ноутбук" },
+    ]);
+
+    expect(await deleteCatalogTag("tag_phone")).toEqual({ ok: true, removedTags: 6 });
+    expect(executeRaw).toHaveBeenCalledBefore(txTagFindUnique);
+
+    expect(txGiftTagDeleteMany).toHaveBeenNthCalledWith(1, { where: { tagId: "tag_phone" } });
+    expect(txModerationUpdateManyAndReturn).toHaveBeenCalledWith({
+      where: { tagId: "tag_phone" },
+      data: { decision: "DELETED", tagId: null },
+      select: { normalizedText: true },
+    });
+    expect(txGiftTagFindMany).toHaveBeenCalledWith({
+      where: { tagId: null, customText: { not: null } },
+      select: { id: true, customText: true },
+    });
+    expect(txGiftTagDeleteMany).toHaveBeenNthCalledWith(2, { where: { id: { in: ["t1", "t2"] } } });
+    expect(txTagDelete).toHaveBeenCalledWith({ where: { id: "tag_phone" } });
+  });
+
+  it("skips the custom row search when no text was approved into the tag", async () => {
     txTagFindUnique.mockResolvedValue({ id: "tag_phone" });
     txGiftTagDeleteMany.mockResolvedValue({ count: 4 });
 
     expect(await deleteCatalogTag("tag_phone")).toEqual({ ok: true, removedTags: 4 });
 
-    expect(txGiftTagDeleteMany).toHaveBeenCalledWith({ where: { tagId: "tag_phone" } });
-    // The decisions keep an audit line, but no reference to the removed tag, so
-    // the text cannot return as a fresh custom tag.
-    expect(txModerationUpdateMany).toHaveBeenCalledWith({
-      where: { tagId: "tag_phone" },
-      data: { decision: "DELETED", tagId: null },
-    });
-    expect(txTagDelete).toHaveBeenCalledWith({ where: { id: "tag_phone" } });
+    expect(txGiftTagFindMany).not.toHaveBeenCalled();
+    expect(txGiftTagDeleteMany).toHaveBeenCalledTimes(1);
   });
 
   it("refuses an id that is not in the catalog", async () => {

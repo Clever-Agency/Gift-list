@@ -14,6 +14,7 @@ const {
   tagDeleteMany,
   tagCreateMany,
   moderationFindMany,
+  executeRaw,
   transaction,
   PrismaClientKnownRequestError,
 } = vi.hoisted(() => {
@@ -40,6 +41,7 @@ const {
     tagDeleteMany: vi.fn(),
     tagCreateMany: vi.fn(),
     moderationFindMany: vi.fn(),
+    executeRaw: vi.fn(),
     transaction: vi.fn(),
     PrismaClientKnownRequestError,
   };
@@ -50,9 +52,6 @@ vi.mock("@/db/client", () => ({
   prisma: {
     list: { findUnique },
     gift: { create, findFirst, update, updateMany: releaseMany },
-    tag: { findMany: tagFindMany },
-    giftTag: { deleteMany: tagDeleteMany, createMany: tagCreateMany },
-    customTagModeration: { findMany: moderationFindMany },
     $transaction: transaction,
   },
 }));
@@ -136,6 +135,7 @@ beforeEach(() => {
   tagDeleteMany.mockReset();
   tagCreateMany.mockReset();
   moderationFindMany.mockReset();
+  executeRaw.mockReset();
   transaction.mockReset();
   getSession.mockResolvedValue({ user: { id: "u1" }, session: { token: "t" } });
   findUnique.mockResolvedValue({ id: "l1" });
@@ -148,14 +148,17 @@ beforeEach(() => {
   tagDeleteMany.mockResolvedValue({ count: 0 });
   tagCreateMany.mockResolvedValue({ count: 0 });
   moderationFindMany.mockResolvedValue([]);
+  executeRaw.mockResolvedValue(0);
   transaction.mockImplementation(
-    async (callback: (tx: unknown) => Promise<unknown>) =>
-      callback({
-        gift: { findFirst: txFindFirst, update, updateMany: releaseMany },
+    async function runTransaction(callback: (tx: unknown) => Promise<unknown>) {
+      return callback({
+        $executeRaw: executeRaw,
+        gift: { create, findFirst: txFindFirst, update, updateMany: releaseMany },
         tag: { findMany: tagFindMany },
         giftTag: { deleteMany: tagDeleteMany, createMany: tagCreateMany },
         customTagModeration: { findMany: moderationFindMany },
-      }),
+      });
+    },
   );
 });
 
@@ -171,6 +174,8 @@ describe("POST /api/v1/me/gifts tags", () => {
     const body = await res.json();
 
     expect(res.status).toBe(201);
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(executeRaw).toHaveBeenCalledBefore(tagFindMany);
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -202,6 +207,7 @@ describe("POST /api/v1/me/gifts tags", () => {
       message: "Invalid input",
       field: "tags.0.catalogId",
     });
+    expect(transaction).toHaveBeenCalledTimes(1);
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -405,6 +411,7 @@ describe("PATCH /api/v1/me/gifts/[id] tags", () => {
     });
     expect(update).not.toHaveBeenCalled();
     expect(tagDeleteMany).not.toHaveBeenCalled();
+    expect(tagCreateMany).not.toHaveBeenCalled();
   });
 
   it("answers 404 for another user's gift without writing tags", async () => {

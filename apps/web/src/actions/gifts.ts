@@ -27,7 +27,11 @@ import { normalizeCustomTagText } from "@/domain/tag";
 import { NO_RELATIONS, VisibilityPolicy } from "@/domain/visibility";
 import { firstIssueField } from "@/lib/api-v1";
 import { auth } from "@/lib/auth";
-import { readCustomTagDecisions } from "@/lib/custom-tag-store";
+import {
+  lockTagModerationForSave,
+  readCustomTagDecisions,
+  tagModerationTransactionOptions,
+} from "@/lib/custom-tag-store";
 import { giftStatusTransaction, recordGiftEvent } from "@/lib/gift-status-store";
 import { enqueueGiftNotification, notificationGiftSnapshot } from "@/lib/notification-store";
 import { relationshipReader } from "@/lib/relationships";
@@ -366,10 +370,9 @@ function constraintNames(error: Prisma.PrismaClientKnownRequestError): string[] 
 }
 
 /**
- * A failure of the tag write itself. P2003: a catalog row was deleted between
- * the existence check and the insert (ADMIN deletion is Story 10.2), so the
- * id is no longer valid input. P2002: a concurrent replacement hit one of the
- * `GiftTag` unique indexes.
+ * Tag validation errors and database constraint failures. P2003: the catalog
+ * foreign key failed. P2002: a replacement hit one of the `GiftTag` unique
+ * indexes.
  *
  * P2003 is mapped only when the adapter names the catalog FK
  * (`GiftTag_tagId_fkey`); the root `modelName` of a nested create is `Gift`, so
@@ -379,7 +382,24 @@ function constraintNames(error: Prisma.PrismaClientKnownRequestError): string[] 
  * another table stays an infrastructure failure and is rethrown.
  */
 function tagWriteFailure(error: unknown): ActionResult<GiftCard> | null {
+  if (error instanceof MissingCatalogTagError) return validation(catalogTagField(error.index));
+  if (error instanceof DeletedCustomTagError) return deletedTagValidation(error.index);
   if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return null;
+
+  // Prisma 7 reports the elapsed time and budget only for an expired
+  // interactive transaction. Other transaction failures still propagate.
+  if (
+    error.code === "P2028" &&
+    typeof error.meta?.timeout === "number" &&
+    typeof error.meta.timeTaken === "number"
+  ) {
+    return {
+      ok: false,
+      code: "CONFLICT",
+      message: "Timed out saving tags. Please retry.",
+      field: "tags",
+    };
+  }
 
   const names = constraintNames(error);
   const hasNames = names.length > 0;
@@ -408,13 +428,8 @@ function tagWriteFailure(error: unknown): ActionResult<GiftCard> | null {
 }
 
 /**
- * Fixed tag ids must exist before anything is written. On update the check runs
- * inside the same transaction as the tag replacement, so a catalog change cannot
- * slip between the check and the insert and a missing id rolls everything back.
- * On create the check runs before the nested create; the create itself is one
- * atomic statement, and a catalog row deleted between check and insert surfaces
- * as a P2003 that `tagWriteFailure` maps to the same VALIDATION (ADMIN deletion
- * is Story 10.2).
+ * Fixed tag ids must exist before anything is written. Callers hold the shared
+ * moderation lock from this check through the tag write.
  *
  * CLE-79/D3: answers the index of the first missing fixed tag in the request's
  * `tags` array (the same order `toTagRows` writes), so the caller can point the
@@ -442,6 +457,21 @@ async function firstMissingFixedTagIndex(
     return "catalogId" in tag && !known.has(tag.catalogId);
   });
   return missingIndex === -1 ? null : missingIndex;
+}
+
+async function prepareGiftTags(
+  db: Prisma.TransactionClient,
+  tags: readonly GiftTagInput[],
+): Promise<GiftTagCreate[]> {
+  if (tags.length === 0) return [];
+
+  await lockTagModerationForSave(db);
+  const missingTagIndex = await firstMissingFixedTagIndex(db, tags);
+  if (missingTagIndex !== null) throw new MissingCatalogTagError(missingTagIndex);
+
+  const tagPlan = await toTagRows(db, tags);
+  if (tagPlan.deletedIndex !== null) throw new DeletedCustomTagError(tagPlan.deletedIndex);
+  return tagPlan.rows;
 }
 
 /**
@@ -517,26 +547,22 @@ export async function createGift(headers: Headers, body: unknown): Promise<Actio
     return validation("expiresOn");
   }
 
-  const tags = parsed.data.tags;
-  const missingTagIndex = await firstMissingFixedTagIndex(prisma, tags);
-  if (missingTagIndex !== null) return validation(catalogTagField(missingTagIndex));
+  const input = parsed.data;
+  const listId = list.id;
 
-  const tagPlan = await toTagRows(prisma, tags);
-  if (tagPlan.deletedIndex !== null) return deletedTagValidation(tagPlan.deletedIndex);
-  const tagRows = tagPlan.rows;
-  try {
-    const row = await prisma.gift.create({
+  async function saveGift(db: Prisma.TransactionClient): Promise<ActionResult<GiftCard>> {
+    const tagRows = await prepareGiftTags(db, input.tags);
+    const row = await db.gift.create({
       data: {
-        listId: list.id,
-        title: parsed.data.title,
-        description: parsed.data.description,
-        priceAmount: parsed.data.priceAmount,
-        priceCurrency: parsed.data.priceCurrency,
-        linkUrl: parsed.data.linkUrl,
-        visibility: parsed.data.visibility,
-        quantity: parsed.data.quantity,
-        expiresOn:
-          parsed.data.expiresOn === null ? null : calendarDayToDate(parsed.data.expiresOn),
+        listId,
+        title: input.title,
+        description: input.description,
+        priceAmount: input.priceAmount,
+        priceCurrency: input.priceCurrency,
+        linkUrl: input.linkUrl,
+        visibility: input.visibility,
+        quantity: input.quantity,
+        expiresOn: input.expiresOn === null ? null : calendarDayToDate(input.expiresOn),
         status: "OPEN",
         // An absent key keeps the create identical to a body without tags.
         ...(tagRows.length > 0 ? { tags: { create: tagRows } } : {}),
@@ -548,10 +574,14 @@ export async function createGift(headers: Headers, body: unknown): Promise<Actio
       ok: true,
       data: giftCardSchema.parse(toOwnerGiftCard(row, requestLocale(headers))),
     };
+  }
+
+  if (input.tags.length === 0) return saveGift(prisma);
+
+  try {
+    return await prisma.$transaction(saveGift, tagModerationTransactionOptions);
   } catch (error) {
-    // The nested create is one statement, so a tag that lost the race leaves
-    // no gift behind; only the tag write is mapped to the envelope.
-    const tagFailure = tagRows.length > 0 ? tagWriteFailure(error) : null;
+    const tagFailure = tagWriteFailure(error);
     if (tagFailure) return tagFailure;
     throw error;
   }
@@ -631,6 +661,7 @@ export async function updateGift(
   if (!parsed.success) return validation(firstIssueField(parsed.error));
 
   const { tags, ...input } = parsed.data;
+  const transactionOptions = tags?.length ? tagModerationTransactionOptions : undefined;
   const ownerId = session.user.id;
 
   // AD-25/D2/Н1: a price is a pair. A currency alone needs the stored amount
@@ -759,18 +790,7 @@ export async function updateGift(
 
         // Fail fast on an unknown catalog tag or a text deleted by ADMIN: nothing
         // is written for a bad body.
-        let tagRows: GiftTagCreate[] | null = null;
-        if (tags !== undefined) {
-          const missingTagIndex = await firstMissingFixedTagIndex(tx, tags);
-          if (missingTagIndex !== null) throw new MissingCatalogTagError(missingTagIndex);
-
-          // Story 10.2: read the decisions before deleting anything, so the write
-          // orders (`tagId`, `customText`) follow the moderation state. D-83: a
-          // deleted text is refused here, before the field update.
-          const tagPlan = await toTagRows(tx, tags);
-          if (tagPlan.deletedIndex !== null) throw new DeletedCustomTagError(tagPlan.deletedIndex);
-          tagRows = tagPlan.rows;
-        }
+        const tagRows = tags === undefined ? null : await prepareGiftTags(tx, tags);
 
         // AD-8/AD-9 + D-49: the write lands only on the snapshot the decision
         // above was taken from, and the snapshot is `updatedAt` alone — not the
@@ -830,7 +850,7 @@ export async function updateGift(
           ok: true as const,
           data: giftCardSchema.parse(toOwnerGiftCard(row, requestLocale(headers))),
         };
-      });
+      }, transactionOptions);
 
       // Story 5.4 (NFR-6): the edit is reported only after the commit, and only
       // when the holder could still see the wish and a significant field really
@@ -846,14 +866,6 @@ export async function updateGift(
       }
       return result;
     } catch (error) {
-      if (error instanceof DeletedCustomTagError) {
-        return deletedTagValidation(error.index);
-      }
-
-      if (error instanceof MissingCatalogTagError) {
-        return validation(catalogTagField(error.index));
-      }
-
       if (tags !== undefined) {
         const tagFailure = tagWriteFailure(error);
         if (tagFailure) return tagFailure;

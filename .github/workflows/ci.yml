@@ -108,6 +108,16 @@ jobs:
             -c "CREATE DATABASE gift_f5_cle157_ci TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C' LOCALE_PROVIDER libc"
           npm run verify:translations-postgres -w @gift-list/web
 
+      - name: Check concurrent tag deletion and wish saving
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+          DISPOSABLE_DATABASE_URL: postgresql://ci:ci@127.0.0.1:55432/gift_f5_cle147_ci
+          DISPOSABLE_DIRECT_URL: postgresql://ci:ci@127.0.0.1:55432/gift_f5_cle147_ci
+          DISPOSABLE_PG_CONFIRM: gift_f5_cle147_ci
+        run: |
+          docker exec "$PG_SERVICE_ID" createdb -U ci gift_f5_cle147_ci
+          npm run verify:tag-deletion-postgres -w @gift-list/web
+
       # CLE-154: backfill and CHECK of the profile visibility migration on a real
       # PostgreSQL. The harness copies the migrations, applies every one before
       # 20261129180000, inserts legacy rows and only then applies the new one.

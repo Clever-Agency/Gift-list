@@ -352,6 +352,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-5-8-avtotesty-invariantov-ad15.md`
   summary: Инвариант (12) «сопоставление телефонов не пишет сырые номера» непроверяем: нет полей `phoneE164`/`phoneHmac`, модели `ContactMatch` и экрана «Найти знакомых», а `relationships.ts` до 8.1 честно отвечает `contactMatch: false`. Тест «сырые номера не попадают ни в БД, ни в лог» появляется вместе со Story 8.1.
   evidence: Спека, «Отложено» п. 3 и «Открытый вопрос» 4; `schema.prisma` не содержит телефонных полей и `ContactMatch`.
+  resolution: Story 8.1, CLE-142. `apps/web/src/invariants/ad15/contact-matching.test.ts` проверяет аргументы запросов, тело ответа и журнал при успехе и ошибке.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-5-8-avtotesty-invariantov-ad15.md`
   summary: Настоящая гонка двух транзакций (инварианты 1, 7, 9) в CI не проверяется: `ci.yml` гоняет только `npm test`, а `verify:reserve-concurrency`, `verify:disposable-pg` и `verify:friendship-concurrency` требуют одноразового PostgreSQL. Консервативно ручной `npm run verify:reserve-concurrency` остаётся шагом перед merge Epic 5; добавление сервиса PostgreSQL в workflow — отдельное решение. 2026-11-22 (CLE-87): ручной прогон на одноразовом PostgreSQL 18.7 (Docker, UTF8, 127.0.0.1): `verify:disposable-pg` 18/18, `verify:reserve-concurrency` 2/2, `verify:friendship-concurrency` 5/5; доказательства — `opencode-microtasks/fixup-F5-evidence-2026-11-22T005936.md`, `opencode-microtasks/4.1.1-R1-pg-evidence-2026-11-22T005946.md`. Подключение PostgreSQL к CI по-прежнему отдельное решение.
@@ -426,3 +427,25 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-2-navigatsiya-prilozheniya.md`
   summary: Прежние ключи каталога `app.myWishlist.logout`, `app.myWishlist.search`, `app.myWishlist.friends`, `app.myWishlist.settings` больше не используются экраном «Мой вишлист» (строки и «Выйти» ушли в «Профиль»), но остаются в `app.json`. Удалять их или оставить ради совместимости — решение координатора/волны A; 6.2 каталог не трогает.
   evidence: Отчёт волны D (`T10-report.md`, «Новые тексты интерфейса»); `apps/mobile/app/(app)/(tabs)/index.tsx` больше не ссылается на эти ключи, `packages/contracts/src/i18n/ru/app.json` вне diff подзадач E/F.
+
+## Deferred from: CLE-124 — подарок всегда сюрприз (2026-11-25)
+
+- source_spec: `_bmad-output/planning-artifacts/sprint-change-proposal-2026-11-25-surprise.md` (§1, §4)
+  summary: Закрыто/отменено решением D-49. Владельческие уведомления `RESERVATION_CREATED`, `RESERVATION_RELEASED` (owner), `RESERVATION_OWNER_ASK`, `RESERVATION_AUTO_RELEASE` (owner) не создаются; `GIFT_GIVEN` с вопросом «Подарок у вас?» владельцу не создаётся. Прежние долги Story 5.2, 5.4, 5.5, 5.6, 5.8 про владельческие уведомления и действия с бронью закрыты/отменены; `deferred-work.md` не дублирует их новыми.
+  evidence: PR #120 (S4a) уже выключил создание; старые строки прячутся при чтении, миграции и чистки БД нет. Нормативная запись — PRD D-49, AD-7, AD-14, Story 5.2/5.6/5.7.
+
+- source_spec: `_bmad-output/planning-artifacts/sprint-change-proposal-2026-11-25-surprise.md` (§1, §4)
+  summary: Закрыто уточнением 2026-11-25 (вечер, S9b-docs): старые брони в фазе `GIVEN` обрабатываются таймером как новые — через 168 ч после Срока бронь снимается, фаза от снятия не защищает. Отдельного решения «показывать как „Срок истёк“ / снимать / оставить» больше не нужно: снимает тот же cron. Новых полей и миграции нет; старые владельческие уведомления только скрываются при чтении.
+  evidence: `ARCHITECTURE-SPINE.md` AD-9 (переход cron `RESERVED→OPEN` в любой фазе, включая `GIVEN`); `gift-status-store.ts` и `reservationPhase` в схеме остаются; данные staging содержат старые фазы.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-cle-132-viewer-change.md`
+  summary: Проверить конкурентную запись и очистку токена в SecureStore на телефоне.
+  evidence: CLE-132 сверяет сессию по действующей cookie при пересечении входа и выхода в разных вкладках. В нативном хранилище запись токена при входе и ранее начатое асинхронное удаление при выходе требуют отдельной проверки на устройстве.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-cle-132-viewer-change.md`
+  summary: Проверить смену зрителя на отдельной странице желания с открытым диалогом брони.
+  evidence: В `/gifts/[id]` эффект во время загрузки сессии пропускает чтение, а карточка и состояние диалогов хранятся отдельно от вишлиста. Проверить, что между сменой сессии и новым ответом карточка прежнего пользователя исчезает и диалог закрывается.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-cle-160-friend-profile-status.md`
+  summary: Проверить обновление уже открытого профиля при возвращении в приложение после изменения дружбы в другой сессии.
+  evidence: Экран кэширует завершённое чтение по владельцу сессии, нику и номеру попытки. В CLE-160 проверяется новое открытие профиля после принятия ссылки.

@@ -101,13 +101,10 @@ describe("cardGrid", () => {
 });
 
 /**
- * W12.23: on the web the grid takes its numbers from the measured content area, not
- * from the window. The boundaries are the ones the coordinator measured in a browser:
- * a 600 px window with a classic ~15 px scrollbar leaves a 585 px column, so the cards
- * get 585 − 2·24 = 537 px; the same window without a scrollbar leaves 552 px.
- *
- * v8: the column count no longer follows `card-min`; the content area only decides
- * between two and three columns (`GRID_COLUMNS`).
+ * `cardGridForContent` is the shared grid math: `cardGrid` derives the content width
+ * from the window and hands it here. The phone's `useCardGrid` is the one caller in
+ * the app now — the web draws a CSS grid and never asks for a pixel width (D-84 п. 18)
+ * — but the helper stays the reference the web breakpoint rule is checked against.
  */
 describe("cardGridForContent", () => {
   const WIDE = spacing["bp-expanded"] - spacing["page-gutter-lg"] * 2;
@@ -140,9 +137,8 @@ describe("cardGridForContent", () => {
   });
 
   /**
-   * The window-based helper stays the source of the phone's numbers and of the web's
-   * first frame: it only derives the content width and hands it to the same math, so
-   * the two can never disagree.
+   * The window-based helper is the one source of the phone's numbers: it only derives
+   * the content width and hands it to the same math, so the two can never disagree.
    */
   it("is the same math as `cardGrid`: only the source of the width differs", () => {
     for (let windowWidth = 280; windowWidth <= 1600; windowWidth += 20) {

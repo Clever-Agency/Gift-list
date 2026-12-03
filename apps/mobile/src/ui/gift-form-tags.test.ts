@@ -8,6 +8,7 @@ import {
   giftTagKey,
   giftTagLabel,
   giftTagsEqual,
+  giftTagsIssue,
   giftTagsKey,
   isCustomTag,
   isFixedTag,
@@ -75,15 +76,15 @@ describe("customTagIssue: правило своего тега", () => {
 
   it("trim применяется до проверки длины", () => {
     expect(customTagIssue("  мечта  ", [])).toBeNull();
-    expect(customTagIssue(`  ${"a".repeat(30)}  `, [])).toBeNull();
+    expect(customTagIssue(`  ${"a".repeat(20)}  `, [])).toBeNull();
   });
 
-  it("30 кодовых точек принимаются, 31 — нет", () => {
-    const thirtyEmoji = "😀".repeat(30);
-    expect(textLength(thirtyEmoji)).toBe(30);
-    expect(thirtyEmoji.length).toBe(60);
-    expect(customTagIssue(thirtyEmoji, [])).toBeNull();
-    expect(customTagIssue("😀".repeat(31), [])).toBe("tooLong");
+  it("20 кодовых точек принимаются, 21 — нет", () => {
+    const twentyEmoji = "😀".repeat(20);
+    expect(textLength(twentyEmoji)).toBe(20);
+    expect(twentyEmoji.length).toBe(40);
+    expect(customTagIssue(twentyEmoji, [])).toBeNull();
+    expect(customTagIssue("😀".repeat(21), [])).toBe("tooLong");
   });
 
   it("NUL отклоняется до запроса: PostgreSQL его не хранит", () => {
@@ -95,5 +96,39 @@ describe("customTagIssue: правило своего тега", () => {
     expect(customTagIssue("Своё", [custom])).toBeNull();
     // Совпадение с подписью фиксированного тега — не дубль: у них разные uniques.
     expect(customTagIssue("мечта", [dream])).toBeNull();
+  });
+});
+
+describe("giftTagsIssue: сохранённый набор и лимиты D-66", () => {
+  /** Five fixed tags are enough to fill the set; the sixth one is the limit. */
+  const five = [dream, need, { catalogId: "a", label: "а" }, { catalogId: "b", label: "б" }, custom];
+
+  it("до пяти тегов сохраняется, шестой — нет", () => {
+    expect(giftTagsIssue([])).toBeNull();
+    expect(giftTagsIssue(five)).toBeNull();
+    expect(giftTagsIssue([...five, { text: "шестое" }])).toBe("tooMany");
+    // Старое желание могло сохранить и больше: проверка считает весь набор.
+    expect(giftTagsIssue([...five, { text: "шестое" }, { text: "седьмое" }])).toBe(
+      "tooMany",
+    );
+  });
+
+  it("свой тег из 20 кодовых точек принимается, из 21 — нет", () => {
+    const twenty = { text: "😀".repeat(20) };
+    expect(textLength(twenty.text)).toBe(20);
+    expect(giftTagsIssue([twenty])).toBeNull();
+    expect(giftTagsIssue([{ text: "😀".repeat(21) }])).toBe("tooLong");
+  });
+
+  it("длинная подпись фиксированного тега не блокирует сохранение", () => {
+    // Метка каталога — данные сервера (колонка шире нового лимита): на провод
+    // уходит только catalogId, сервер её не проверяет, и форма не должна
+    // запрещать сохранение, которое сервер разрешит.
+    expect(giftTagsIssue([{ catalogId: "old", label: "я".repeat(30) }])).toBeNull();
+  });
+
+  it("при обоих нарушениях сначала сообщается о числе тегов", () => {
+    const longSet = [...five, { text: "😀".repeat(21) }];
+    expect(giftTagsIssue(longSet)).toBe("tooMany");
   });
 });

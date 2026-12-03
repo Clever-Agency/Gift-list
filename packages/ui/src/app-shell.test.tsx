@@ -56,7 +56,7 @@ const windowMedia = vi.hoisted(() => {
   };
 });
 
-import { CalendarCheck, Heart, Search, User, Users } from "./icons";
+import { CalendarCheck, Heart, Home, Settings, Users } from "./icons";
 import { AppShell, useTabBarInset } from "./app-shell";
 import { NavItem } from "./nav-item";
 import { Sidebar } from "./sidebar";
@@ -80,34 +80,34 @@ function ShellStory() {
       skipLabel="Перейти к содержимому"
       sidebar={
         <Sidebar brand="Подарки" label="Разделы" testID="sidebar">
-          <NavItem variant="side" label="Мой вишлист" icon={<Heart />} selected href="/" />
-          <NavItem variant="side" label="Поиск" icon={<Search />} selected={false} href="/search" />
+          <NavItem variant="side" label="Главная" icon={<Home />} selected href="/" />
+          <NavItem variant="side" label="Мой вишлист" icon={<Heart />} selected={false} href="/u/alena" />
           <NavItem
             variant="side"
-            label="Друзья"
-            secondary="Друзья, 2 запроса"
+            label="Сообщество"
+            secondary="Сообщество, 2 запроса"
             icon={<Users />}
             badge={2}
             selected={false}
-            href="/friends"
+            href="/community/friends"
           />
           <NavItem
             variant="side"
-            label="Мои брони"
+            label="Брони"
             icon={<CalendarCheck />}
             selected={false}
             href="/reservations"
           />
-          <NavItem variant="side" label="Профиль" icon={<User />} selected={false} href="/profile" />
+          <NavItem variant="side" label="Настройки" icon={<Settings />} selected={false} href="/settings" />
         </Sidebar>
       }
       tabBar={
         <TabBar label="Разделы" testID="tab-bar">
-          <NavItem label="Вишлист" icon={<Heart />} selected href="/" />
-          <NavItem label="Поиск" icon={<Search />} selected={false} href="/search" />
-          <NavItem label="Друзья" icon={<Users />} badge={2} selected={false} href="/friends" />
+          <NavItem label="Главная" icon={<Home />} selected href="/" />
+          <NavItem label="Мой вишлист" icon={<Heart />} selected={false} href="/u/alena" />
+          <NavItem label="Сообщество" icon={<Users />} badge={2} selected={false} href="/community/friends" />
           <NavItem label="Брони" icon={<CalendarCheck />} selected={false} href="/reservations" />
-          <NavItem label="Профиль" icon={<User />} selected={false} href="/profile" />
+          <NavItem label="Настройки" icon={<Settings />} selected={false} href="/settings" />
         </TabBar>
       }
     >
@@ -139,9 +139,33 @@ describe("AppShell (compact и medium)", () => {
     const barSlot = container.querySelector<HTMLElement>("[data-testid='shell-tab-bar']") as HTMLElement;
     expect(barSlot).not.toBeNull();
     expect(declarationsFor(barSlot, "display").map((one) => one.value)).not.toContain("none");
-    expect(barSlot.textContent).toContain("Вишлист");
+    expect(barSlot.querySelector("a[aria-label='Мой вишлист']")).not.toBeNull();
 
     expect(container.querySelector("[data-testid='inset']")?.textContent).toBe("56");
+  });
+});
+
+function AnonymousStory() {
+  return (
+    <AppShell testID="shell" skipLabel="Перейти к содержимому">
+      <Text>Содержимое без навигации</Text>
+      <InsetProbe />
+    </AppShell>
+  );
+}
+
+AnonymousStory.displayName = "AnonymousStory";
+
+describe("AppShell без навигации (экран без входа)", () => {
+  it("нет ни меню, ни вкладок, и высота панели — 0", async () => {
+    windowMedia.setWidth(360);
+    const { container, render } = mounted();
+    await render(<AnonymousStory />);
+
+    expect(container.querySelector("[data-testid='shell-sidebar']")).toBeNull();
+    expect(container.querySelector("[data-testid='shell-tab-bar']")?.textContent).toBe("");
+    expect(container.querySelector("[data-testid='inset']")?.textContent).toBe("0");
+    expect(container.querySelectorAll("main#main-content")).toHaveLength(1);
   });
 });
 
@@ -163,7 +187,7 @@ describe("AppShell (expanded)", () => {
     // The bar is hidden by style, not unmounted: its TabList routes stay registered.
     const barSlot = container.querySelector<HTMLElement>("[data-testid='shell-tab-bar']") as HTMLElement;
     expect(declarationsFor(barSlot, "display").map((one) => one.value)).toContain("none");
-    expect(container.textContent).toContain("Вишлист");
+    expect(container.textContent).toContain("Мой вишлист");
 
     expect(container.querySelectorAll("main#main-content")).toHaveLength(1);
     expect(container.querySelector("[data-testid='inset']")?.textContent).toBe("0");

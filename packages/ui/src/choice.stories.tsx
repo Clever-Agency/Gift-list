@@ -166,6 +166,34 @@ export const ListWithError: Story = {
   },
 };
 
+/** A required group (D-84): the contrast `*` follows the heading, the group is `aria-required`. */
+function ChoiceListRequiredStory() {
+  return (
+    <ChoiceList label="Кто видит" heading="Кто видит" variant="row" required>
+      <Choice
+        variant="row"
+        label="Все"
+        hint="Видно любому вошедшему"
+        selected
+        onPress={noop}
+      />
+      <Choice variant="row" label="Друзья" hint="Только принятым друзьям" selected={false} onPress={noop} />
+    </ChoiceList>
+  );
+}
+
+ChoiceListRequiredStory.displayName = "ChoiceListRequiredStory";
+
+export const ListRequired: Story = {
+  render: function ListRequiredStory() {
+    return (
+      <YStack width={360} maxWidth="100%">
+        <ChoiceListRequiredStory />
+      </YStack>
+    );
+  },
+};
+
 /** `row`: resting, without a hint line. */
 export const RowUnselected: Story = {
   tags: ["!dev"],
@@ -252,6 +280,39 @@ export const ListLocked: Story = {
     return (
       <YStack width={360} maxWidth="100%">
         <ChoiceListLockedStory />
+      </YStack>
+    );
+  },
+};
+
+/**
+ * The profile setting of CLE-154 as the screen draws it: three levels in the
+ * product words and the group description that lists what the setting opens.
+ * Docs-only — the screen itself is not a catalog component.
+ */
+function ChoiceListProfileVisibilityStory() {
+  return (
+    <ChoiceList
+      label="Кто видит мои данные"
+      heading="Кто видит мои данные"
+      variant="row"
+      description="Касается дня рождения без года, пола, страны и «О себе». Друзья также получают напоминание о вашем дне рождения. Видимость «Моих дат» настраивается у каждой даты отдельно."
+    >
+      <Choice variant="row" label="Никто" selected={false} onPress={noop} />
+      <Choice variant="row" label="Друзья" selected onPress={noop} />
+      <Choice variant="row" label="Все" selected={false} onPress={noop} />
+    </ChoiceList>
+  );
+}
+
+ChoiceListProfileVisibilityStory.displayName = "ChoiceListProfileVisibilityStory";
+
+export const ListProfileVisibility: Story = {
+  tags: ["!dev"],
+  render: function ListProfileVisibilityStory() {
+    return (
+      <YStack width={360} maxWidth="100%">
+        <ChoiceListProfileVisibilityStory />
       </YStack>
     );
   },

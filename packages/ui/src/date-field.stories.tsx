@@ -33,13 +33,16 @@ const meta = {
         component: `
 The date field of a wish (\`DESIGN.md\` → Поле даты). In the browser it is a real \`<input type="date">\` — the picker, the keyboard and the locale are the browser's own; on a phone it is a button that opens the system picker (\`date-field.native.tsx\`). The package is controlled: \`value\` and \`onChange\` belong to the caller.
 
+The field and the «Сбросить» button share one 48 px line (\`$control-height\`) and are centred vertically: the date text, the browser's calendar button and the clear button all sit on the same middle axis (D-84, п. 23).
+
 What is not a prop:
 
-- \`value\` is \`YYYY-MM-DD\`, or \`""\` when no day is chosen; the clear button appears only with a day set.
-- \`min\` is an inclusive lower bound the browser enforces in its own picker; the server checks the owner's time zone for the real rule.
+- \`value\` is \`YYYY-MM-DD\`, or \`""\` when no day is chosen; the clear button appears only with a day set and a \`clearable\` field.
+- \`min\` and \`max\` are inclusive bounds the browser enforces in its own picker; the server checks the owner's time zone for the real rule.
+- \`clearable={false}\` hides the clear button of a date that cannot be empty, e.g. a reservation deadline.
 - \`placeholder\`, \`displayValue\` and \`doneLabel\` are the phone half's copy (the empty button, the chosen day, the sheet's done action); the browser input has its own empty state, so the catalog does not turn them.
 - The error is one string: rendered once under the field, announced as an alert and linked with \`aria-describedby\` and \`aria-invalid\`. The «есть ошибка» handle stands a ready-made message in.
-- Hover and focus are CSS states, not props: hover the field, open the picker or press Tab.
+- Hover and focus are CSS states, not props: hover the field, open the picker or press Tab. The keyboard ring is the shared \`$ring\` 2 px ring with a 2 px offset, the same one every field and button draws (CLE-135); the 1 px frame turns \`$ring\` too.
         `.trim(),
       },
     },
@@ -71,6 +74,12 @@ What is not a prop:
       type: "string",
       control: "text",
     }),
+    max: propDoc({
+      description:
+        "An inclusive upper bound, `YYYY-MM-DD`: the browser greys later days out in its picker. The real rule is checked by the server in the owner's time zone.",
+      type: "string",
+      control: "text",
+    }),
     error: propDoc({
       description:
         "A validation error from the screen: shown in `destructive` under the field, announced with `role=\"alert\"` and linked to the input. An error replaces the hint. The «есть ошибка» handle stands a ready-made message in.",
@@ -85,10 +94,23 @@ What is not a prop:
     }),
     clearLabel: propDoc({
       description:
-        "The visible text and the accessible name of the clear button, e.g. «Сбросить». It exists only while a day is set.",
+        "The visible text and the accessible name of the clear button, e.g. «Сбросить». It exists only while a day is set and `clearable` is not `false`.",
       type: "string",
-      required: true,
       control: "text",
+    }),
+    clearable: propDoc({
+      description:
+        "`false` hides the clear button: the date cannot be empty, e.g. a reservation deadline. Defaults to `true`.",
+      type: "boolean",
+      defaultValue: "true",
+      control: "boolean",
+    }),
+    required: propDoc({
+      description:
+        "The date cannot be empty (D-84): a contrast `*` after the label and `aria-required` on the input. A phone hears the word passed as `requiredLabel`.",
+      type: "boolean",
+      defaultValue: "false",
+      control: "boolean",
     }),
     placeholder: propDoc({
       description: "Phone only: the text of the empty button before a day is chosen.",
@@ -128,6 +150,8 @@ What is not a prop:
     onChange: noop,
     hint: "После этого дня желание уйдёт в архив",
     clearLabel: "Сбросить",
+    clearable: true,
+    required: false,
     testID: "date-field",
     hasError: false,
   },
@@ -139,7 +163,7 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * The sandbox: pick a day in the browser's own calendar and press «Сбросить» —
- * both really change the value. `label`, `hint` and `min` are in the panel;
+ * both really change the value. `label`, `hint`, `min` and `max` are in the panel;
  * «есть ошибка» stands a ready-made message in.
  */
 export const Playground: Story = {
@@ -165,6 +189,17 @@ export const WithError: Story = {
   },
 };
 
+/**
+ * A required date (D-84), e.g. a reservation deadline: the contrast `*` follows
+ * the label, the input carries `aria-required` and «Сбросить» is hidden.
+ */
+export const Required: Story = {
+  args: { required: true, clearLabel: undefined },
+  render: function RequiredStory(args) {
+    return <DateFieldStory {...args} />;
+  },
+};
+
 /** No day chosen: the hint under the field, no clear button. */
 export const Empty: Story = {
   tags: ["!dev"],
@@ -174,7 +209,7 @@ export const Empty: Story = {
   },
 };
 
-/** A day is set: the «Сбросить» button appears next to the input. */
+/** A day is set: the «Сбросить» button appears in the same 48 px line as the input, both centred. */
 export const WithDate: Story = {
   tags: ["!dev"],
   render: function WithDateStory(args) {
@@ -187,6 +222,22 @@ export const WithMin: Story = {
   tags: ["!dev"],
   args: { min: "2026-11-19", value: "" },
   render: function WithMinStory(args) {
+    return <DateFieldStory {...args} />;
+  },
+};
+
+/** `min` and `max` keep the picker inside a window, e.g. today … today + 30 of a reservation. */
+export const WithRange: Story = {
+  tags: ["!dev"],
+  args: {
+    label: "Подарю до",
+    value: "2026-12-10",
+    min: "2026-11-26",
+    max: "2026-12-26",
+    hint: "Не позже 26.12.2026",
+    clearable: false,
+  },
+  render: function WithRangeStory(args) {
     return <DateFieldStory {...args} />;
   },
 };

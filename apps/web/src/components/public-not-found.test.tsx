@@ -1,6 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AUTHOR_MAILTO, getMessages } from "@gift-list/contracts";
+import { AUTHOR_MAILTO } from "@gift-list/contracts";
+import { getWebMessages } from "@gift-list/contracts/web-messages";
 import { createGiftListConfig, GiftListProvider } from "@gift-list/ui";
 import { PublicNotFound } from "./public-not-found";
 
@@ -9,10 +10,13 @@ const config = createGiftListConfig({
   heading: "var(--font-heading)",
 });
 
-function render(message: string): string {
+function render(
+  message: string,
+  extras?: { body?: string; action?: { href: string; label: string } },
+): string {
   return renderToString(
     <GiftListProvider config={config}>
-      <PublicNotFound locale="ru" message={message} />
+      <PublicNotFound locale="ru" message={message} {...extras} />
     </GiftListProvider>,
   );
 }
@@ -24,14 +28,14 @@ function levelOneHeadings(html: string): number {
 
 describe("PublicNotFound: shared page-level 404", () => {
   it("renders the catalog sentence as the only h1 and the full public footer", () => {
-    const messages = getMessages("ru");
+    const messages = getWebMessages("ru");
     const html = render(messages.web.wishlist.notFound);
 
     expect(messages.web.wishlist.notFound).toBe("Список не найден.");
     expect(levelOneHeadings(html)).toBe(1);
     expect(html).toContain("Список не найден.");
     expect(html).toContain(`href="${AUTHOR_MAILTO}"`);
-    expect(html).toContain("Написать автору");
+    expect(html).toContain("Написать в техподдержку");
     expect(html).toContain("Сделано с любовью командой cleverAgency");
     expect(html).toContain('role="contentinfo"');
     expect(html).toContain('id="main-content"');
@@ -42,7 +46,7 @@ describe("PublicNotFound: shared page-level 404", () => {
   });
 
   it("shows exactly the sentence it is given and no owner, wishes or actions", () => {
-    const messages = getMessages("ru");
+    const messages = getWebMessages("ru");
     const html = render(messages.web.invite.notFound);
 
     expect(messages.web.invite.notFound).toBe("Приглашение не найдено.");
@@ -54,5 +58,20 @@ describe("PublicNotFound: shared page-level 404", () => {
     expect(html).not.toContain("/register");
     expect(html).not.toContain("/login");
     expect(html).not.toContain("Пока нет открытых желаний");
+  });
+
+  /**
+   * Story 10.3 (D-82): the root boundary adds the neutral explanation and the
+   * way back; the segment 404s stay one sentence, so the extra block is opt-in.
+   */
+  it("adds the optional body and way out on the root 404", () => {
+    const copy = getWebMessages("ru").common.notFound;
+    const html = render(copy.title, { body: copy.body, action: { href: "/", label: copy.toHome } });
+
+    expect(levelOneHeadings(html)).toBe(1);
+    expect(html).toContain("Страница не найдена");
+    expect(html).toContain("Такой страницы нет. Проверьте ссылку.");
+    expect(html).toContain("На главную");
+    expect(html).toContain('href="/"');
   });
 });

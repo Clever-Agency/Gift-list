@@ -124,12 +124,12 @@ export default function ResetScreen() {
           <Text aria-live="polite">{t("reset.done")}</Text>
         ) : null}
         {stale ? (
-          <Text role="alert" aria-live="polite">
+          <Text role="alert">
             {common("errors.reason.RESET_LINK_STALE")}
           </Text>
         ) : null}
         {!saved && !stale && issue && !issue.field ? (
-          <Text role="alert" aria-live="polite">
+          <Text role="alert">
             {issue.text}
           </Text>
         ) : null}
@@ -150,6 +150,7 @@ export default function ResetScreen() {
               label={t("form.password")}
               value={password}
               onChangeText={change}
+              required
               error={issue?.field === "password" ? issue.text : undefined}
               hint={password.length < PASSWORD_MIN ? t("form.passwordRules") : undefined}
               showLabel={t("form.showPassword")}
@@ -167,6 +168,7 @@ export default function ResetScreen() {
               label={t("form.confirmPassword")}
               value={confirm}
               onChangeText={changeConfirm}
+              required
               error={confirmPasswordText(password, confirm, confirmSettled, t)}
               showLabel={t("form.showPassword")}
               input={{

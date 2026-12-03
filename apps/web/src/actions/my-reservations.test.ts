@@ -33,6 +33,7 @@ type Row = {
   status: "OPEN" | "RESERVED" | "CLOSED";
   title: string;
   titleSnapshotOnReserve: string | null;
+  description: string | null;
   reservationDueAt: Date | null;
   reservationTimeZone: string | null;
   reservationPhase: "ACTIVE" | "AWAITING_GIVER" | "AWAITING_OWNER" | "GIVEN" | null;
@@ -41,6 +42,8 @@ type Row = {
   holderVisibleToOthers: boolean;
   visibility: "PUBLIC" | "FRIENDS" | "SECRET";
   archivedAt: Date | null;
+  priceAmount: number | null;
+  priceCurrency: "USD" | "EUR" | "CNY" | "BYN" | "RUB" | null;
   reservedById: string | null;
   list: { ownerId: string; owner: { nick: string } };
 };
@@ -51,6 +54,7 @@ function row(overrides: Partial<Row> = {}): Row {
     status: "RESERVED",
     title: "Наушники",
     titleSnapshotOnReserve: "Наушники",
+    description: "Беспроводные, с шумоподавлением",
     // End of the picked day: 2026-12-10 00:00 UTC is the day 2026-12-09.
     reservationDueAt: new Date("2026-12-10T00:00:00.000Z"),
     reservationTimeZone: "UTC",
@@ -60,6 +64,8 @@ function row(overrides: Partial<Row> = {}): Row {
     holderVisibleToOthers: true,
     visibility: "FRIENDS",
     archivedAt: null,
+    priceAmount: 250,
+    priceCurrency: "RUB",
     reservedById: HOLDER,
     list: { ownerId: OWNER, owner: { nick: "anna" } },
     ...overrides,
@@ -96,7 +102,7 @@ describe("getMyReservations", () => {
   /**
    * A-14: the query is scoped by the holder and the live status only. No list
    * id, visibility filter or owner input can widen it, and the selected columns
-   * carry neither `publicToken` nor any price, tag or owner name.
+   * carry neither `publicToken` nor any tag or owner name.
    */
   it("reads only the caller's RESERVED rows, earliest due date first", async () => {
     await getMyReservations(headers);
@@ -114,6 +120,7 @@ describe("getMyReservations", () => {
         status: true,
         title: true,
         titleSnapshotOnReserve: true,
+        description: true,
         reservationDueAt: true,
         reservationTimeZone: true,
         reservationPhase: true,
@@ -122,6 +129,8 @@ describe("getMyReservations", () => {
         holderVisibleToOthers: true,
         visibility: true,
         archivedAt: true,
+        priceAmount: true,
+        priceCurrency: true,
         reservedById: true,
         list: { select: { ownerId: true, owner: { select: { nick: true } } } },
       },
@@ -156,9 +165,21 @@ describe("getMyReservations", () => {
         bought: false,
         holderVisibleToOwner: false,
         holderVisibleToOthers: true,
+        description: "Беспроводные, с шумоподавлением",
+        priceAmount: 250,
+        priceCurrency: "RUB",
+        photoUrl: null,
         canOpenGift: true,
       },
     ]);
+  });
+
+  it("drops the description and the price after an unfriend", async () => {
+    findMany.mockResolvedValue([row()]);
+
+    const [card] = reservationsOf(await getMyReservations(headers));
+
+    expect(card).toMatchObject({ canOpenGift: false, description: null, priceAmount: null });
   });
 
   it("keeps the title snapshot and the current owner nick", async () => {
@@ -204,6 +225,8 @@ describe("getMyReservations", () => {
       giftId: "g1",
       phase: "AWAITING_OWNER",
       bought: true,
+      priceAmount: null,
+      priceCurrency: null,
       canOpenGift: false,
     });
     expect(relationsBetween).toHaveBeenCalledWith(HOLDER, OWNER);
@@ -217,6 +240,23 @@ describe("getMyReservations", () => {
     const [card] = reservationsOf(await getMyReservations(headers));
 
     expect(card).toMatchObject({ giftId: "g1", canOpenGift: false });
+  });
+
+  it("совпадение по контактам открывает PUBLIC, а отзыв оставляет только карточку брони", async function contactRevoked() {
+    findMany.mockResolvedValue([row({ visibility: "PUBLIC" })]);
+    relationsBetween.mockResolvedValueOnce({ ...STRANGER, contactMatch: true });
+
+    const [accessible] = reservationsOf(await getMyReservations(headers));
+    expect(accessible).toMatchObject({ giftId: "g1", canOpenGift: true, priceAmount: 250 });
+
+    const [revoked] = reservationsOf(await getMyReservations(headers));
+    expect(revoked).toMatchObject({
+      giftId: "g1",
+      titleSnapshot: "Наушники",
+      canOpenGift: false,
+      description: null,
+      priceAmount: null,
+    });
   });
 
   /** LINK_ONLY: «Мои брони» carries no list token, so it opens nothing. */
@@ -281,12 +321,16 @@ describe("getMyReservations", () => {
     expect(Object.keys(card ?? {}).sort()).toEqual([
       "bought",
       "canOpenGift",
+      "description",
       "dueAt",
       "giftId",
       "holderVisibleToOthers",
       "holderVisibleToOwner",
       "ownerNick",
       "phase",
+      "photoUrl",
+      "priceAmount",
+      "priceCurrency",
       "status",
       "titleSnapshot",
     ]);
@@ -298,9 +342,6 @@ describe("getMyReservations", () => {
       "listToken",
       "visibility",
       "reservationTimeZone",
-      "priceAmount",
-      "priceCurrency",
-      "description",
       "linkUrl",
       "ownerId",
       "ownerName",

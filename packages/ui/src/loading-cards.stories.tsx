@@ -23,6 +23,7 @@ What is not a prop:
 - The cards are \`UI/Skeleton\` blocks in the shape of \`WishCard\`; they never shimmer (\`DESIGN.md\` → Движение).
 - The region is \`role="status"\` with \`aria-busy\` and the \`label\` as its accessible name, so a screen reader hears «Загружаем вишлист».
 - The block is rendered inside the page's own \`PageScroll\` / \`PageContainer\`, so it never introduces another scroller. The page grid and the card width belong to the caller.
+- On the web the skeletons stand in the same CSS grid as the cards (\`DESIGN.md\` → Layout → columns, D-84 п. 18): two columns up to the \`expanded\` breakpoint and three from it, each skeleton filling its cell. Pass \`width="100%"\` from a page; a pixel width is only for a single skeleton.
         `.trim(),
       },
     },
@@ -42,7 +43,7 @@ What is not a prop:
     }),
     width: propDoc({
       description:
-        "The width of each skeleton card: a number of px, or a string such as «100%» when the page grid sets it.",
+        "The width of each skeleton card: a number of px (a single skeleton) or «100%» when the page grid sets it. On the web the skeletons are a CSS grid, so a page passes «100%».",
       type: "number | string",
       control: "text",
     }),
@@ -66,8 +67,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * The sandbox: turn the count and the card width — the row wraps as the page grid
- * would. The region stays named, so its `aria-label` is the only text it has.
+ * The sandbox: turn the count and the card width. On the web the skeletons stand in
+ * the two-column CSS grid of the cards and fill their cells. The region stays named,
+ * so its `aria-label` is the only text it has.
  */
 export const Playground: Story = {
   render: function PlaygroundStory(args) {
@@ -79,7 +81,7 @@ export const Playground: Story = {
   },
 };
 
-/** Six cards in the page grid at 360 px: the row wraps, nothing overflows. */
+/** Six cards in the page grid at 360 px: two columns, nothing overflows. */
 export const ManyNarrow: Story = {
   args: { count: 6, width: "100%" },
   render: function ManyNarrowStory(args) {

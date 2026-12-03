@@ -16,11 +16,12 @@ import {
   GIFT_DESCRIPTION_MAX,
   GIFT_LINK_URL_MAX,
   GIFT_TAG_TEXT_MAX,
+  GIFT_TAGS_MAX,
   GIFT_TITLE_MAX,
   textLength,
 } from "@gift-list/contracts";
 import { parsePriceToMinor } from "@/ui/gift-price";
-import type { CustomTagIssue } from "@/ui/gift-form-tags";
+import type { CustomTagIssue, GiftTagsIssue } from "@/ui/gift-form-tags";
 
 /** Fields that can carry an inline error; the currency rides with the price. */
 export type GiftFormField =
@@ -187,8 +188,7 @@ export function tagErrorKey(
 /**
  * Where the copy for a field error lives: a dedicated `app.giftForm.error.*`
  * key, or the shared validation sentence when the form has no wording of its
- * own (`visibility`). `quantity` gets its own sentence because the realistic
- * server rejection is a frozen type, not malformed input.
+ * own (`visibility`, `quantity`).
  */
 export type GiftFormErrorCopy =
   | { catalog: "giftForm"; key: string; values?: { max: number } }
@@ -208,6 +208,8 @@ export type GiftFormErrorContext = {
   link?: string;
   /** The custom tag problem behind a `tags` error, if any. */
   tagIssue?: CustomTagIssue | null;
+  /** The stored-cap problem of the selected set behind a `tags` error, if any (D-66). */
+  tagLimitIssue?: GiftTagsIssue | null;
   /** The server field behind a `tags` error, e.g. `tags.0.catalogId`. */
   tagServerField?: string;
 };
@@ -236,15 +238,30 @@ export function fieldErrorCopy(
     case "visibility":
       return { catalog: "common", key: "errors.code.VALIDATION" };
     case "quantity":
-      // The realistic rejection is a wish that became non-OPEN during the edit:
-      // a generic "check your input" would ask for a change the server forbids.
-      return { catalog: "giftForm", key: "error.quantityLocked" };
+      // D-49 (CLE-124): a reserved wish edits its quantity like an open one, so a
+      // rejected value has no wording of its own any more.
+      return { catalog: "common", key: "errors.code.VALIDATION" };
     case "expiresOn":
       // NOTE FOR UX: EXPERIENCE.md has no sentence for a past «Убрать в архив после».
       return { catalog: "giftForm", key: "error.expiresOnPast" };
     case "tags":
-      if (context.tagIssue === "tooLong")
-        return { catalog: "giftForm", key: "error.tagTooLong", values: { max: GIFT_TAG_TEXT_MAX } };
+      // D-66: a wish saved before the limits cannot be saved until the set fits
+      // them; the coarser problem (the count) is reported before the length.
+      if (context.tagLimitIssue === "tooMany")
+        return {
+          catalog: "giftForm",
+          key: "error.tagsTooMany",
+          values: { max: GIFT_TAGS_MAX },
+        };
+      if (
+        context.tagLimitIssue === "tooLong" ||
+        context.tagIssue === "tooLong"
+      )
+        return {
+          catalog: "giftForm",
+          key: "error.tagTooLong",
+          values: { max: GIFT_TAG_TEXT_MAX },
+        };
       if (context.tagIssue === "duplicate")
         return { catalog: "giftForm", key: "error.tagDuplicate" };
       if (context.tagIssue === "empty")

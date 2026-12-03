@@ -4,9 +4,9 @@ import {
   GIFT_DESCRIPTION_MAX,
   GIFT_LINK_URL_MAX,
   GIFT_TAG_TEXT_MAX,
+  GIFT_TAGS_MAX,
   GIFT_TITLE_MAX,
   giftInputSchema,
-  giftReservationWarningSchema,
   giftRestoreSchema,
   giftUpdateSchema,
   giftVisibilityPreviewQuerySchema,
@@ -168,6 +168,8 @@ describe("gift tags", () => {
     const atLimit = "😀".repeat(GIFT_TAG_TEXT_MAX);
     const overLimit = "😀".repeat(GIFT_TAG_TEXT_MAX + 1);
 
+    // D-66: the visible limit is 20 code points, not the 30 of the VARCHAR column.
+    expect(GIFT_TAG_TEXT_MAX).toBe(20);
     // A surrogate pair is two JS units but one code point, like PostgreSQL's VARCHAR.
     expect(atLimit.length).toBeGreaterThan(GIFT_TAG_TEXT_MAX);
     expect(giftInputSchema.safeParse({ title: "Книга", tags: [{ text: atLimit }] }).success).toBe(
@@ -176,6 +178,31 @@ describe("gift tags", () => {
     expect(
       giftInputSchema.safeParse({ title: "Книга", tags: [{ text: overLimit }] }).success,
     ).toBe(false);
+  });
+
+  it("accepts a 20-character tag and rejects 21, in Cyrillic and emoji alike", () => {
+    for (const character of ["я", "😀"]) {
+      expect(
+        giftInputSchema.safeParse({ title: "Книга", tags: [{ text: character.repeat(20) }] }).success,
+      ).toBe(true);
+      expect(
+        giftInputSchema.safeParse({ title: "Книга", tags: [{ text: character.repeat(21) }] }).success,
+      ).toBe(false);
+    }
+  });
+
+  it("accepts five tags and rejects six with the field `tags`", () => {
+    const five = Array.from({ length: GIFT_TAGS_MAX }, function tag(_unused, index) {
+      return { text: `тег-${index}` };
+    });
+    const six = [...five, { text: "лишний" }];
+
+    expect(GIFT_TAGS_MAX).toBe(5);
+    expect(giftInputSchema.safeParse({ title: "Книга", tags: five }).success).toBe(true);
+
+    const parsed = giftInputSchema.safeParse({ title: "Книга", tags: six });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) expect(parsed.error.issues[0]?.path).toEqual(["tags"]);
   });
 
   it("rejects a tag with both sources or with neither", () => {
@@ -248,9 +275,24 @@ describe("gift tags", () => {
   });
 
   it("applies the same tag rules to an edit body", () => {
-    for (const tags of [[{ text: "   " }], [{ text: "😀".repeat(GIFT_TAG_TEXT_MAX + 1) }], [{ catalogId: "tag_1", aggregateEligible: true }]]) {
+    for (const tags of [
+      [{ text: "   " }],
+      [{ text: "😀".repeat(GIFT_TAG_TEXT_MAX + 1) }],
+      [{ catalogId: "tag_1", aggregateEligible: true }],
+      Array.from({ length: GIFT_TAGS_MAX + 1 }, function tag(_unused, index) {
+        return { text: `тег-${index}` };
+      }),
+    ]) {
       expect(giftUpdateSchema.safeParse({ tags }).success).toBe(false);
     }
+  });
+
+  it("does not inspect stored tags when an edit body omits them", () => {
+    // D-66: an older wish may hold seven tags; a PATCH without `tags` must pass
+    // the contract, because the stored set is not part of the request.
+    const parsed = giftUpdateSchema.safeParse({ title: "Книга" });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data).not.toHaveProperty("tags");
   });
 });
 
@@ -583,25 +625,6 @@ describe("giftVisibilityPreview", () => {
   });
 });
 
-/** Story 5.2 / FR-31: the owner's preflight before releasing a reservation. */
-describe("giftReservationWarning", () => {
-  it.each(["BOUGHT", "GIVEN", null] as const)("accepts the %s warning", (warning) => {
-    expect(giftReservationWarningSchema.parse({ warning })).toEqual({ warning });
-  });
-
-  it("rejects an unknown warning value", () => {
-    expect(giftReservationWarningSchema.safeParse({ warning: "RETURNED" }).success).toBe(false);
-  });
-
-  it("rejects a missing warning and any key the preflight does not answer", () => {
-    expect(giftReservationWarningSchema.safeParse({}).success).toBe(false);
-    expect(giftReservationWarningSchema.safeParse({ warning: "BOUGHT", holderId: "u2" }).success).toBe(
-      false,
-    );
-    expect(giftReservationWarningSchema.safeParse({ warning: "BOUGHT", bought: true }).success).toBe(false);
-  });
-});
-
 /**
  * Story 5.5 (FR-25, AD-7/AD-12): the holder's reservation card, the list around
  * it and the one-action body of `PATCH /me/reservations/:giftId`.
@@ -617,6 +640,10 @@ describe("reservation cards and actions", () => {
     bought: false,
     holderVisibleToOwner: false,
     holderVisibleToOthers: true,
+    description: null,
+    priceAmount: null,
+    priceCurrency: null,
+    photoUrl: null,
     canOpenGift: true,
   };
 
@@ -626,10 +653,28 @@ describe("reservation cards and actions", () => {
     expect(reservationListSchema.parse({ reservations: [] })).toEqual({ reservations: [] });
   });
 
-  /** AD-7: the card is a closed set, so no price, tags, visibility or zone leaks in. */
+  /** Story 5.9 (D-84): the card reads like the wish card, with the current note. */
+  it("accepts the description of an open wish and requires the field", () => {
+    const withNote = { ...card, description: "Тёплый, 200×220 см" };
+
+    expect(reservationCardSchema.parse(withNote)).toEqual(withNote);
+    expect(reservationCardSchema.safeParse({ ...card, description: undefined }).success).toBe(false);
+  });
+
+  /** AD-12 (ред. 2026-11-26): the current price and a future photo are part of the card. */
+  it("accepts the price of an open wish and the photo field", () => {
+    const priced = { ...card, priceAmount: 149.9, priceCurrency: "BYN" };
+
+    expect(reservationCardSchema.parse(priced)).toEqual(priced);
+    expect(reservationCardSchema.parse({ ...priced, photoUrl: "https://cdn.example/p.jpg" }))
+      .toMatchObject({ photoUrl: "https://cdn.example/p.jpg" });
+    expect(reservationCardSchema.safeParse({ ...card, priceCurrency: "GBP" }).success).toBe(false);
+  });
+
+  /** AD-7: the card is a closed set, so no tags, visibility or zone leaks in. */
   it("rejects fields outside the card", () => {
     for (const extra of [
-      { priceAmount: 100 },
+      { linkUrl: "https://shop.example/p" },
       { visibility: "PUBLIC" },
       { reservationTimeZone: "UTC" },
       { ownerName: "Анна" },
@@ -665,7 +710,9 @@ describe("reservation cards and actions", () => {
   it.each([
     { action: "extend", dueOn: "2026-12-08" },
     { action: "bought", value: true },
+    { action: "given" },
     { action: "visibility", holderVisibleToOwner: true, holderVisibleToOthers: false },
+    { action: "visibility", holderVisibleToOthers: false },
   ])("accepts the %j action", (body) => {
     expect(reservationActionBodySchema.parse(body)).toEqual(body);
   });
@@ -687,6 +734,7 @@ describe("reservation cards and actions", () => {
         value: true,
       }).success,
     ).toBe(false);
+    expect(reservationActionBodySchema.safeParse({ action: "given", value: true }).success).toBe(false);
   });
 
   it("rejects an empty action, a missing field and an impossible day", () => {
@@ -716,7 +764,7 @@ describe("reservation cards and actions", () => {
     expect(dueOn.success).toBe(false);
     if (!dueOn.success) expect(dueOn.error.issues[0]?.path).toEqual(["dueOn"]);
     expect(holder.success).toBe(false);
-    if (!holder.success) expect(holder.error.issues[0]?.path).toEqual(["holderVisibleToOwner"]);
+    if (!holder.success) expect(holder.error.issues[0]?.path).toEqual(["holderVisibleToOthers"]);
   });
 
   it("tells a missing action apart from a field error", () => {

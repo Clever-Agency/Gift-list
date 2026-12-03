@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { Badge } from "./badge";
-import { CalendarCheck, Heart, Search, User, Users } from "./icons";
+import { CalendarCheck, Heart, Home, Settings, Users } from "./icons";
 import { NavItem } from "./nav-item";
 import { TabBar } from "./tab-bar";
 import tabBarNativeSource from "./tab-bar.native.tsx?raw";
@@ -15,8 +15,8 @@ describe("TabBar", () => {
     const { container, render } = mounted();
     await render(
       <TabBar label="Разделы" testID="tabs">
-        <NavItem label="Вишлист" icon={<Heart />} selected href="/" />
-        <NavItem label="Поиск" icon={<Search />} selected={false} href="/search" />
+        <NavItem label="Главная" icon={<Home />} selected href="/" />
+        <NavItem label="Настройки" icon={<Settings />} selected={false} href="/settings" />
       </TabBar>,
     );
 
@@ -38,33 +38,42 @@ describe("TabBar", () => {
     );
   });
 
-  it("пять разделов в порядке UX-A13, badge только у «Друзей»", async () => {
+  it("пять разделов D-69: только иконки, имена в aria-label, badge у «Сообщества»", async () => {
     const { container, render } = mounted();
     await render(
       <TabBar label="Разделы">
-        <NavItem label="Вишлист" icon={<Heart />} selected href="/" />
-        <NavItem label="Поиск" icon={<Search />} selected={false} href="/search" />
-        <NavItem label="Друзья" icon={<Users />} badge={2} selected={false} href="/friends" />
+        <NavItem label="Главная" icon={<Home />} selected href="/" />
+        <NavItem label="Мой вишлист" icon={<Heart />} selected={false} href="/u/anya" />
+        <NavItem
+          label="Сообщество"
+          secondary="Сообщество, 2 запроса"
+          icon={<Users />}
+          badge={2}
+          selected={false}
+          href="/community/friends"
+        />
         <NavItem label="Брони" icon={<CalendarCheck />} selected={false} href="/reservations" />
-        <NavItem label="Профиль" icon={<User />} selected={false} href="/profile" />
+        <NavItem label="Настройки" icon={<Settings />} selected={false} href="/settings" />
       </TabBar>,
     );
 
     const links = Array.from(container.querySelectorAll("a"));
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/",
-      "/search",
-      "/friends",
+      "/u/anya",
+      "/community/friends",
       "/reservations",
-      "/profile",
+      "/settings",
     ]);
-    expect(links.map((link) => link.textContent)).toEqual([
-      "Вишлист",
-      "Поиск",
-      "2Друзья",
+    expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
+      "Главная",
+      "Мой вишлист",
+      "Сообщество, 2 запроса",
       "Брони",
-      "Профиль",
+      "Настройки",
     ]);
+    // No visible caption: only the decorative count is text.
+    expect(links.map((link) => link.textContent)).toEqual(["", "", "2", "", ""]);
     expect(container.querySelectorAll("a[aria-current='page']")).toHaveLength(1);
     // One count pill, hidden from the reader: the icon glyphs are aria-hidden too.
     const pills = Array.from(container.querySelectorAll("[aria-hidden='true']")).filter(
@@ -77,12 +86,12 @@ describe("TabBar", () => {
     const { container, render } = mounted();
     await render(
       <TabBar label="Разделы">
-        <NavItem label="Друзья" icon={<Users />} badge={0} selected={false} href="/friends" />
+        <NavItem label="Сообщество" icon={<Users />} badge={0} selected={false} href="/community/friends" />
         <Badge count={0} />
       </TabBar>,
     );
 
-    expect(container.textContent).toBe("Друзья");
+    expect(container.textContent).toBe("");
   });
 
   it("displayName совпадает с именем компонента", () => {

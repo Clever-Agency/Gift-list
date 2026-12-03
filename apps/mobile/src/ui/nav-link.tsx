@@ -17,7 +17,8 @@ export function NavLink({
   children,
 }: {
   href: Href;
-  onPress?: () => void;
+  /** Runs before the router follows `href`; on the web it receives the click event. */
+  onPress?: (event?: unknown) => void;
   children: ReactNode;
 }) {
   return (

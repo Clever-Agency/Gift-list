@@ -259,8 +259,8 @@ describe("fieldErrorCopy", () => {
       key: "errors.code.VALIDATION",
     });
     expect(fieldErrorCopy("quantity")).toEqual({
-      catalog: "giftForm",
-      key: "error.quantityLocked",
+      catalog: "common",
+      key: "errors.code.VALIDATION",
     });
   });
 
@@ -268,7 +268,7 @@ describe("fieldErrorCopy", () => {
     expect(fieldErrorCopy("tags")).toEqual({
       catalog: "giftForm",
       key: "error.tags",
-      values: { max: 30 },
+      values: { max: 20 },
     });
     expect(fieldErrorCopy("tags", { tagIssue: "empty" })).toEqual({
       catalog: "giftForm",
@@ -285,11 +285,32 @@ describe("fieldErrorCopy", () => {
     expect(fieldErrorCopy("tags", { tagIssue: "tooLong" })).toEqual({
       catalog: "giftForm",
       key: "error.tagTooLong",
-      values: { max: 30 },
+      values: { max: 20 },
     });
     expect(fieldErrorCopy("tags", { tagServerField: "tags.0.catalogId" })).toEqual({
       catalog: "giftForm",
       key: "error.tagUnavailable",
+    });
+  });
+
+  it("names the stored-cap problem of a set saved before the limits", () => {
+    expect(fieldErrorCopy("tags", { tagLimitIssue: "tooMany" })).toEqual({
+      catalog: "giftForm",
+      key: "error.tagsTooMany",
+      values: { max: 5 },
+    });
+    expect(fieldErrorCopy("tags", { tagLimitIssue: "tooLong" })).toEqual({
+      catalog: "giftForm",
+      key: "error.tagTooLong",
+      values: { max: 20 },
+    });
+    // The count is the coarser problem: it wins over a long custom tag.
+    expect(
+      fieldErrorCopy("tags", { tagLimitIssue: "tooMany", tagIssue: "tooLong" }),
+    ).toEqual({
+      catalog: "giftForm",
+      key: "error.tagsTooMany",
+      values: { max: 5 },
     });
   });
 

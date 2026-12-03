@@ -33,10 +33,11 @@ function readyTabs(requestsBadge: number): SegmentTab[] {
 }
 
 /**
- * `DESIGN.md` → Мелкие элементы: the segment «Друзья · Подписки · Запросы» — text
- * `label`, the selected one 600 with a 2 px `primary` underline. The arrows move
- * between tabs, Home and End jump to the ends. The sandbox really selects, so the
- * underline and the `aria-selected` state are live.
+ * `DESIGN.md` → SegmentTabs / Мелкие элементы: switches inside one form — text
+ * `label`, the selected one in a `$muted` fill at weight 600, without a bottom bar
+ * or an underline. It is not navigation between sections (that is `NavTabs`). The
+ * arrows move between tabs, Home and End jump to the ends. The sandbox really
+ * selects, so the fill and the `aria-selected` state are live.
  */
 const meta = {
   title: "UI/SegmentTabs",
@@ -46,14 +47,14 @@ const meta = {
     docs: {
       description: {
         component: `
-The segment «Друзья · Подписки · Запросы» (\`DESIGN.md\` → Мелкие элементы): text \`label\`, the selected one 600 with a 2 px \`primary\` underline.
+The segment «Друзья · Подписки · Запросы» (\`DESIGN.md\` → SegmentTabs / Мелкие элементы): text \`label\`, the selected one in a \`$muted\` fill at weight 600, without a bottom bar or an underline. It is a switch inside one form, not navigation between sections — those get their own addresses and use \`NavTabs\`.
 
 What is not a prop:
 
 - The tab list is a ready-made set of the product sections: the «бейдж запросов» handle changes only the count of «Запросы», not the array shape.
 - The group is a \`tablist\` of real tabs (\`aria-selected\`). The arrows move between them and activate the neighbour (WAI-ARIA APG, automatic activation); Home and End jump to the ends.
-- The count badge is drawn next to its tab and read with its name, e.g. «Запросы, 3»; the badge number is never colour-only information.
-- The screen owns \`value\` and \`onChange\`; the sandbox keeps the selection locally, so a press really moves the underline.
+- The count badge is drawn right of its tab in the same row and read with its name, e.g. «Запросы, 3»; the badge number is never colour-only information.
+- The screen owns \`value\` and \`onChange\`; the sandbox keeps the selection locally, so a press really moves the fill.
         `.trim(),
       },
     },

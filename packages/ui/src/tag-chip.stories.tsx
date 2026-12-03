@@ -38,14 +38,16 @@ const meta = {
     docs: {
       description: {
         component: `
-The tag chip of the picker and the gift card. A fixed catalogue tag is a \`checkbox\` with its own state; a custom tag is a chip with a cross that removes it and, when \`onPress\` is set, a pressable label that edits it. \`variant="card"\` is the same visual without any control semantics.
+The tag chip of the picker and the gift card. A fixed catalogue tag is a \`checkbox\` with its own state; a custom tag is a chip with a cross that removes it and, when \`onPress\` is set, a pressable label that edits it. \`variant="card"\` is the same visual without any control semantics: on a card the tags ride on the photo, so the chip has a translucent \`surface\` plate under the text and reads on any picture (CLE-150).
+
+The cross is a 16 px \`Close\` icon in a 44 × 44 target, muted at rest and darker on hover and press — not a typed «×» (D-84).
 
 What is not a prop:
 
 - The error is an object (\`{ id, message }\`): the screen renders the message once and passes its id, so the screen reader reads the same text on the chip without a duplicate node. The «есть ошибка» handle stands a ready-made error in.
 - The copy comes from the caller: fixed labels come from the server catalogue, the package never translates them.
 - Hover, press and focus are CSS states, not props: hover a chip, hold it, press Tab.
-- A long custom label wraps inside its chip instead of overflowing; the 44 px touch target stays.
+- A card chip clips a long custom label with an ellipsis in one line, and a numeric \`TagChipList\` keeps the row on one line: two long tags shrink instead of wrapping over the photo, while the «+N» chip keeps its size. \`slots="all"\` (the wish page) may wrap (CLE-150). A picker chip wraps its label and keeps the 44 px touch target.
         `.trim(),
       },
     },
@@ -121,6 +123,12 @@ What is not a prop:
         "An item-specific validation error from the screen: the chip is outlined in `$destructive`, marked invalid and described by the message rendered once by the caller. Ignored by a static card chip. The «есть ошибка» handle stands a ready-made error in.",
       type: "{ id: string; message: string }",
       control: false,
+    }),
+    shrink: propDoc({
+      description:
+        "Card chip only: the chip may shrink in a one-line row, so a long label is cut with an ellipsis instead of wrapping. The «+N» chip of `TagChipList` never shrinks (`CLE-150`).",
+      type: "boolean",
+      defaultValue: "false",
     }),
     testID: propDoc({
       description: "A stable handle for tests; reaches the web DOM as `data-testid`.",
@@ -227,7 +235,7 @@ export const Playground: Story = {
   },
 };
 
-/** A custom tag with a cross: the cross is the accessible «Убрать тег …». */
+/** A custom tag with a cross: the cross is a 16 px `Close` icon in a 44 × 44 target, and it is the accessible «Убрать тег …». */
 export const CustomTagRemovable: Story = {
   args: {
     variant: "custom",
@@ -238,6 +246,7 @@ export const CustomTagRemovable: Story = {
   render: function CustomTagRemovableStory(args) {
     return <ChipPreview {...args} />;
   },
+  globals: { viewport: { value: "w360" } },
 };
 
 /** Unselected catalogue tags are quiet; selected ones unfill, darken and show a check. */
@@ -371,7 +380,7 @@ export const CustomTagTrigger: Story = {
   },
 };
 
-/** A gift card shows up to three tags and one «+N» for the rest. */
+/** A gift card row: two places, so five tags read as «мечта +4» (CLE-150). */
 export const CardList: Story = {
   tags: ["!dev"],
   render: function CardListStory() {
@@ -391,7 +400,79 @@ export const CardList: Story = {
   },
 };
 
-/** Long Cyrillic labels wrap inside the chips and the row does not overflow at 360 px. */
+/**
+ * Long tags (CLE-150, п. 1 ревью): the card row stays on one line — two 20-character
+ * tags share the width and each is cut with an ellipsis, while the «+N» chip (five
+ * tags read as «тег +4») keeps its size. The wish page (`slots="all"`) wraps instead.
+ */
+export const LongTags: Story = {
+  tags: ["!dev"],
+  render: function LongTagsStory() {
+    return (
+      <YStack width={320} gap="$4">
+        <TagChipList
+          labels={["пледы и покрывала на", "настольные книги про"]}
+          moreLabel={function moreLabel(count) {
+            return `+${count}`;
+          }}
+        />
+        <TagChipList
+          labels={["тег", "нужно сейчас", "для дома", "когда-нибудь", "на праздник"]}
+          moreLabel={function moreLabel(count) {
+            return `+${count}`;
+          }}
+          moreAccessibilityLabel={function moreAccessibilityLabel(count, hidden) {
+            return `Ещё ${count} тега: ${hidden.join(", ")}`;
+          }}
+        />
+        <TagChipList
+          labels={["пледы и покрывала на", "настольные книги про"]}
+          slots="all"
+          moreLabel={function moreLabel(count) {
+            return `+${count}`;
+          }}
+        />
+      </YStack>
+    );
+  },
+  globals: { viewport: { value: "w360" } },
+};
+
+/**
+ * The card chip over a picture: the translucent plate keeps the label readable on a
+ * dark photo and on a light one in both themes (`DESIGN.md` → WishCard, CLE-150).
+ */
+export const CardOverPhoto: Story = {
+  tags: ["!dev"],
+  render: function CardOverPhotoStory() {
+    return (
+      <XStack gap="$3" flexWrap="wrap">
+        <YStack
+          width={200}
+          height={160}
+          justifyContent="flex-end"
+          padding="$2"
+          borderRadius="$lg"
+          backgroundColor="$scrim"
+        >
+          <TagChip variant="card" label="мечта" />
+        </YStack>
+        <YStack
+          width={200}
+          height={160}
+          justifyContent="flex-end"
+          padding="$2"
+          borderRadius="$lg"
+          backgroundColor="$muted"
+        >
+          <TagChip variant="card" label="очень длинный собственный тег" />
+        </YStack>
+      </XStack>
+    );
+  },
+};
+
+/** Long Cyrillic labels wrap inside the picker chips and the card row does not overflow at 360 px. */
 export const LongLabelsNarrow: Story = {
   tags: ["!dev"],
   render: function LongLabelsNarrowStory() {
@@ -404,7 +485,7 @@ export const LongLabelsNarrow: Story = {
           onRemove={noop}
         />
         <TagChipList
-          labels={["мечта", "очень длинный собственный тег владельца", "когда-нибудь"]}
+          labels={["очень длинный собственный тег владельца", "мечта"]}
           moreLabel={function moreLabel(count) {
             return `+${count}`;
           }}

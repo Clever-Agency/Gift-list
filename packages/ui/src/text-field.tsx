@@ -5,9 +5,12 @@ import { forwardRef, useId, useState, type ComponentProps, type ComponentRef } f
 import { a11yHintProps } from "./a11y-hint";
 import { focusRing } from "./focus-ring";
 import { fontFor } from "./font-style";
+import { useHoverTransition } from "./hover";
 import { Close, Eye, EyeOff, Search } from "./icons";
 import { passwordToggleA11yProps } from "./password-toggle-a11y";
 import { Pressable } from "./pressable";
+import { RequiredMark } from "./required-mark";
+import { requiredA11yLabel, requiredA11yProps } from "./required-a11y";
 import { Text } from "./text";
 import { useThemeColor } from "./theme-color";
 import { spacing } from "./tokens";
@@ -55,6 +58,7 @@ export type TextFieldInputProps = Omit<
   | "aria-invalid"
   | "aria-describedby"
   | "children"
+  | "transition"
 >;
 
 export type TextFieldProps = {
@@ -65,6 +69,17 @@ export type TextFieldProps = {
   error?: string;
   /** Shown in `muted-foreground` under the field when there is no error. */
   hint?: string;
+  /**
+   * The form cannot be sent while the field is empty (D-84): a `*` after the
+   * label and `aria-required` on the input. Optional fields get no mark at all.
+   */
+  required?: boolean;
+  /**
+   * Phone only: the word the `*` stands for, e.g. «обязательно». The browser
+   * reads `aria-required`; a phone has no such state, so it hears the word in
+   * the accessible name.
+   */
+  requiredLabel?: string;
   /** Multi-line (`<textarea>` on the web), `rows` lines tall. */
   multiline?: boolean;
   rows?: number;
@@ -101,16 +116,19 @@ type FieldShellProps = {
   label: string;
   error?: string;
   hint?: string;
+  /** Draws the `*` after the label (D-84). */
+  required?: boolean;
   children: React.ReactNode;
 };
 
 /** The label, the control and the described-by line shared by both fields. */
-function FieldShell({ id, label, error, hint, children }: FieldShellProps) {
+function FieldShell({ id, label, error, hint, required, children }: FieldShellProps) {
   const described = error || hint;
   return (
     <YStack gap="$1">
       <Text kind="label" render="label" htmlFor={id}>
         {label}
+        {required ? <RequiredMark /> : null}
       </Text>
       {children}
       {described ? (
@@ -119,8 +137,11 @@ function FieldShell({ id, label, error, hint, children }: FieldShellProps) {
           id={`${id}-description`}
           kind="caption"
           tone={error ? "destructive" : "muted"}
+          // An error is an alert: it is assertive on its own, so a `polite`
+          // live region next to it would contradict the role. A hint is not a
+          // message to interrupt; it stays polite.
           role={error ? "alert" : undefined}
-          aria-live="polite"
+          aria-live={error ? undefined : "polite"}
         >
           {described}
         </Text>
@@ -138,23 +159,28 @@ FieldShell.displayName = "FieldShell";
  * and `aria-invalid`; on the phone the same text is the accessibility hint.
  */
 export const TextField = forwardRef<FieldInputRef, TextFieldProps>(function TextField(
-  { label, value, onChangeText, error, hint, multiline, rows, input },
+  { label, value, onChangeText, error, hint, required, requiredLabel, multiline, rows, input },
   ref,
 ) {
   const id = useId();
   const described = error || hint;
   const Control = multiline ? TextAreaFrame : InputFrame;
+  // Only the web changes the frame colour on hover (CLE-129). Even a null
+  // transition replaces the native TextInput with the animation driver's View.
+  const transition = useHoverTransition();
   return (
-    <FieldShell id={id} label={label} error={error} hint={hint}>
+    <FieldShell id={id} label={label} error={error} hint={hint} required={required}>
       <Control
         {...(withEnterKeyHint(input) as object)}
         ref={ref as never}
         id={id}
+        {...(isWeb ? { transition } : undefined)}
         value={value}
         onChangeText={onChangeText}
         invalid={Boolean(error)}
-        aria-label={label}
+        aria-label={requiredA11yLabel(label, required, requiredLabel)}
         aria-invalid={error ? true : undefined}
+        {...requiredA11yProps(required)}
         {...a11yHintProps({
           hint: described,
           describedBy: described ? `${id}-description` : undefined,
@@ -184,10 +210,14 @@ export type PasswordFieldProps = Omit<TextFieldProps, "multiline" | "rows"> & {
  * needed. A hidden password shows `Eye`, a revealed one `EyeOff`.
  */
 export const PasswordField = forwardRef<FieldInputRef, PasswordFieldProps>(
-  function PasswordField({ label, value, onChangeText, error, hint, showLabel, input }, ref) {
+  function PasswordField(
+    { label, value, onChangeText, error, hint, required, requiredLabel, showLabel, input },
+    ref,
+  ) {
     const id = useId();
     const [visible, setVisible] = useState(false);
     const described = error || hint;
+    const transition = useHoverTransition();
 
     function handleToggleVisibility() {
       setVisible((current) => !current);
@@ -200,7 +230,7 @@ export const PasswordField = forwardRef<FieldInputRef, PasswordFieldProps>(
     }
 
     return (
-      <FieldShell id={id} label={label} error={error} hint={hint}>
+      <FieldShell id={id} label={label} error={error} hint={hint} required={required}>
         <YStack position="relative" justifyContent="center">
           <InputFrame
             {...(withEnterKeyHint(input) as object)}
@@ -211,11 +241,13 @@ export const PasswordField = forwardRef<FieldInputRef, PasswordFieldProps>(
             onChangeText={onChangeText}
             secureTextEntry={!visible}
             type={visible ? "text" : "password"}
+            {...(isWeb ? { transition } : undefined)}
             // The text never runs under the toggle: its width is the field's right inset.
             paddingRight={spacing["touch-target"]}
             invalid={Boolean(error)}
-            aria-label={label}
+            aria-label={requiredA11yLabel(label, required, requiredLabel)}
             aria-invalid={error ? true : undefined}
+            {...requiredA11yProps(required)}
             {...a11yHintProps({
               hint: described,
               describedBy: described ? `${id}-description` : undefined,
@@ -276,6 +308,7 @@ export const SearchField = forwardRef<FieldInputRef, SearchFieldProps>(function 
   const canClear = value.length > 0;
   const mutedIcon = useThemeColor("muted-foreground");
   const clearIcon = useThemeColor("foreground");
+  const transition = useHoverTransition();
 
   function clear() {
     onChangeText("");
@@ -299,6 +332,7 @@ export const SearchField = forwardRef<FieldInputRef, SearchFieldProps>(function 
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
+          {...(isWeb ? { transition } : undefined)}
           // The icons own the field's edges: the text starts after the magnifier
           // and ends before the clear button.
           paddingLeft={spacing["touch-target"]}

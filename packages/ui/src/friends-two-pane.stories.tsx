@@ -4,7 +4,6 @@ import type { ComponentType, ReactNode } from "react";
 import { propDoc } from "../../../.storybook/argTypes";
 import { FriendsTwoPane, type FriendsTwoPaneProps } from "./friends-two-pane";
 import { PersonRow } from "./person-row";
-import { StatusPill } from "./status-pill";
 import { WishCard } from "./wish-card";
 
 /**
@@ -26,9 +25,9 @@ const FRIENDS = [
 ];
 
 const WISHES = [
-  { title: "Наушники с шумоподавлением", price: "24 990 ₽", status: "open" as const, label: "Свободно" },
-  { title: "Свеча «Ель и мандарин»", price: "1 490 ₽", status: "reserved" as const, label: "Забронировано" },
-  { title: "Сборник стихов", price: "890 ₽", status: "open" as const, label: "Свободно" },
+  { title: "Наушники с шумоподавлением", price: "24 990 ₽", reserved: false },
+  { title: "Свеча «Ель и мандарин»", price: "1 490 ₽", reserved: true },
+  { title: "Сборник стихов", price: "890 ₽", reserved: false },
 ];
 
 /** The left pane as the screen draws it: plain rows with dividers and the ⋮ menu. */
@@ -66,7 +65,8 @@ function FriendWishlist() {
               key={item.title}
               title={item.title}
               price={item.price}
-              status={<StatusPill status={item.status} label={item.label} />}
+              reserved={item.reserved}
+              reservedLabel={item.reserved ? "Забронировано" : undefined}
               width={210}
             />
           );

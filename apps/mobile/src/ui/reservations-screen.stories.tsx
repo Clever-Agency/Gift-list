@@ -7,9 +7,10 @@ import {
 } from "./reservations-screen";
 
 /**
- * Экран «Мои брони» (Story 5.5): заголовок, карточки, пустое состояние, ошибка и
- * скелет загрузки. Экран рисует переданное состояние: запросы, сессию и слои
- * держит маршрут, поэтому каталог показывает его без сети.
+ * Экран «Мои брони» (Story 5.5): заголовок, сетка карточек, пустое состояние,
+ * ошибка и скелет загрузки. Карточки — как у «Моих желаний»: две колонки до
+ * `bp-expanded`, три от него. Экран рисует переданное состояние: запросы, сессию и
+ * слои держит маршрут, поэтому каталог показывает его без сети.
  */
 const meta = {
   title: "App/ReservationsScreen",
@@ -37,6 +38,10 @@ function card(overrides: Partial<ReservationCardData> = {}): ReservationCardData
     bought: false,
     holderVisibleToOwner: false,
     holderVisibleToOthers: true,
+    description: null,
+    priceAmount: null,
+    priceCurrency: null,
+    photoUrl: null,
     canOpenGift: true,
     ...overrides,
   };
@@ -45,7 +50,11 @@ function card(overrides: Partial<ReservationCardData> = {}): ReservationCardData
 const ready = {
   status: "ready",
   reservations: [
-    card(),
+    card({
+      priceAmount: 250000,
+      priceCurrency: "RUB",
+      description: "Мягкий и тёплый плед крупной вязки, 200×220 см",
+    }),
     card({
       giftId: "gift-2",
       titleSnapshot: "Свитер с оленями",
@@ -62,29 +71,33 @@ const ready = {
       phase: "GIVEN",
       canOpenGift: false,
     }),
+    card({
+      giftId: "gift-4",
+      titleSnapshot: "Сертификат на мастер-класс по керамике для двоих",
+      ownerNick: "vera",
+      dueAt: "2026-12-12",
+      priceAmount: 1200000,
+      priceCurrency: "RUB",
+    }),
   ],
 } satisfies ReservationsState;
 
 const base = {
   state: ready,
-  expanded: new Set<string>(),
   busyIds: new Set<string>(),
   onRetry: noop,
   onBack: noop,
   onOpenGift: noop,
   onMenu: noop,
-  onExtend: noop,
-  onToggleVisibility: noop,
-  onBoughtChange: noop,
-  onVisibilityChange: noop,
+  onRelease: noop,
 } satisfies ReservationsScreenProps;
 
-/** Список: три фазы, «Куплено», одна карточка без ссылки на деталь. */
+/** Сетка: две колонки на 360 px, четыре карточки с ценой, «Куплено» и без ссылки. */
 export const List: Story = {
   args: base,
 };
 
-/** Корень вкладки «Брони»: ссылки «К моему вишлисту» нет, панель держит safe area. */
+/** Корень вкладки «Брони»: ссылки «К броням» нет, панель держит safe area. */
 export const WithoutBack: Story = {
   tags: ["!dev"],
   args: { ...base, onBack: undefined },

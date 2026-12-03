@@ -2,9 +2,13 @@ import { ButtonFrame as BehaviorFrame, ButtonText as BehaviorText } from "@tamag
 import { View, styled } from "@tamagui/core";
 import { XStack } from "@tamagui/stacks";
 import { forwardRef, type ComponentRef, type ReactNode } from "react";
+import { a11yHintProps } from "./a11y-hint";
 import { fontFor } from "./font-style";
 import { focusRing } from "./focus-ring";
+import { hoverTransition } from "./hover";
+import { linkReset } from "./link-reset";
 import { layerFade } from "./motion";
+import { RequiredMark } from "./required-mark";
 import { Spinner } from "./spinner";
 import { useThemeColor } from "./theme-color";
 import type { ColorToken } from "./tokens";
@@ -70,6 +74,10 @@ const ICON_BOX_SIZE = { sm: 32, md: 44 } as const;
 
 const Frame = styled(BehaviorFrame, {
   name: "GLButton",
+  // `href` makes the web root a real `<a>`; without this reset the browser paints
+  // its own underline and link colours (red on press) around the token-coloured
+  // label (`docs/ui-rules.md` → Ссылки и кнопки, п. 25).
+  ...linkReset,
   borderWidth: 1,
   borderColor: "transparent",
   paddingHorizontal: "$card-padding",
@@ -333,6 +341,13 @@ export type ButtonProps = {
    * the web DOM as `aria-describedby`.
    */
   ariaDescribedBy?: string;
+  /**
+   * The same explanation for a phone screen reader: it reaches React Native as
+   * `accessibilityHint`, which has no DOM equivalent. The web keeps reading the
+   * visible text through `ariaDescribedBy`; the two are passed together, one per
+   * platform (`a11y-hint.ts` / `a11y-hint.native.ts`).
+   */
+  hint?: string;
   /** Called on a live press only — never while `disabled` or `busy`. */
   onPress?: () => void;
   /**
@@ -374,12 +389,21 @@ export type ButtonProps = {
   fullWidth?: boolean;
   /**
    * A navigation target. On the web the root becomes a real `<a href>` with the
-   * same look, so a page action that only navigates (registration, login, a public
-   * page) keeps the browser's own click, new tab and context menu. A blocked button
-   * stays a `<button>` and ignores the target. A phone has no anchor: the caller
-   * hands navigation to the router.
+   * same look — no browser underline, no `:link` / `:visited` / `:active` colour —
+   * so a page action that only navigates (registration, login, a public page) keeps
+   * the browser's own click, new tab and context menu. A blocked button stays a
+   * `<button>` and ignores the target. A phone has no anchor: the caller hands
+   * navigation to the router through `onPress`.
    */
   href?: string;
+  /**
+   * Draws the `*` of a required field right of the visible label (D-84,
+   * `DESIGN.md` → Обязательное поле). It exists for controls whose visible
+   * caption is a button — the phone's date field of a reservation. The star is
+   * `aria-hidden`; the accessible name is still `label`/`ariaLabel`, so the phone
+   * keeps the word «обязательно» once in its name (the caller passes it).
+   */
+  required?: boolean;
   /** A stable handle for tests; reaches the web DOM as `data-testid`. */
   testID?: string;
   /**
@@ -409,6 +433,7 @@ export const Button = forwardRef<ComponentRef<typeof Frame>, ButtonProps>(functi
     shape = "square",
     ariaLabel,
     ariaDescribedBy,
+    hint,
     onPress,
     variant = "primary",
     disabled = false,
@@ -416,6 +441,7 @@ export const Button = forwardRef<ComponentRef<typeof Frame>, ButtonProps>(functi
     busy = false,
     fullWidth,
     href,
+    required = false,
     testID,
     type = "button",
   },
@@ -455,6 +481,9 @@ export const Button = forwardRef<ComponentRef<typeof Frame>, ButtonProps>(functi
   // «Уменьшить движение»: the spinner slot fades in with the project's fade, 100 ms
   // instead of 160 ms (`motion.ts`), the same rule the layers follow.
   const reduce = useReduceMotion();
+  // A live button lifts its fill, frame and opacity on hover with the `quick`
+  // preset (160 ms); a blocked one keeps the resting look (CLE-129).
+  const hover = hoverTransition(reduce);
   // The spinner needs a plain colour on a phone (no `currentColor`); the token is
   // the label's, so the arc matches its text in both themes (v8).
   const spinnerColor = useThemeColor(LABEL_COLOR[variant]);
@@ -470,11 +499,12 @@ export const Button = forwardRef<ComponentRef<typeof Frame>, ButtonProps>(functi
       role={link ? "link" : "button"}
       tabIndex={native ? -1 : 0}
       aria-label={ariaLabel ?? label}
-      aria-describedby={ariaDescribedBy}
+      {...a11yHintProps({ hint, describedBy: ariaDescribedBy })}
       aria-disabled={blocked}
       aria-busy={busy || undefined}
       data-testid={testID}
       testID={testID}
+      transition={blocked ? null : hover}
       onPress={blocked ? undefined : onPress}
     >
       {/*
@@ -490,6 +520,10 @@ export const Button = forwardRef<ComponentRef<typeof Frame>, ButtonProps>(functi
           iconSize={iconSize}
           shape={shape}
           opacity={busy ? 0 : undefined}
+          // A blocked button keeps its resting look: the transparent box under the
+          // pointer must not take the hover of the icon box.
+          pointerEvents={blocked ? "none" : undefined}
+          transition={blocked ? null : hover}
           testID="button-icon"
           // A `<button>` may hold phrasing content only: the box is a `span` too.
           render={<span />}
@@ -499,6 +533,7 @@ export const Button = forwardRef<ComponentRef<typeof Frame>, ButtonProps>(functi
       ) : (
         <Label variant={variant} opacity={busy ? 0 : undefined}>
           {label}
+          {required ? <RequiredMark /> : null}
         </Label>
       )}
       <SpinnerSlot

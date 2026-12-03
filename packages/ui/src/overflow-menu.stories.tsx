@@ -16,11 +16,13 @@ const items: OverflowMenuItem[] = [
 ];
 
 /**
- * `DESIGN.md` → PersonRow / Мелкие элементы: the vertical ⋮ trigger is 44 × 44 and
+ * `DESIGN.md` → OverflowMenu / PersonRow / Мелкие элементы: the trigger is a 44 × 44
+ * button with the `MoreVertical` icon (16 px) — never the text character «⋮» — and it
  * opens the `{components.user-menu}` bottom sheet with the person's name in the
- * heading. Destructive items are red and stay last, after the divider.
+ * heading. The accessible name of the trigger is required. Destructive items are red
+ * and stay last, after the divider.
  *
- * The sandbox is live: the menu opens with the real ⋮ trigger and closes with Esc,
+ * The sandbox is live: the menu opens with the real icon trigger and closes with Esc,
  * a scrim press or a pick. The list of actions is the ready-made set of the row.
  */
 const meta = {
@@ -31,13 +33,14 @@ const meta = {
     docs: {
       description: {
         component: `
-The ⋮ menu of a person row (\`DESIGN.md\` → PersonRow / Мелкие элементы): a 44 × 44 trigger and the \`{components.user-menu}\` bottom sheet with the person's name in the heading.
+The overflow menu of a person row (\`DESIGN.md\` → OverflowMenu / PersonRow / Мелкие элементы): a 44 × 44 trigger with the \`MoreVertical\` icon and the \`{components.user-menu}\` bottom sheet with the person's name in the heading.
 
 What is not a prop:
 
+- The trigger is an icon-only control: the visible mark is \`MoreVertical\` 16 px, the accessible name is the required \`label\`, e.g. «Действия: Алёна».
 - The list of actions is a ready-made set in the sandbox; the component orders it itself, so destructive items always go last, after one divider.
-- The trigger is a sibling of the profile link, never its child: a press on ⋮ must not open the profile. \`forwardRef\` reaches the trigger, so a screen can put focus back on it after an action.
-- The glyph is only the visible mark; the accessible name of the trigger is \`label\`, e.g. «Действия: Алёна».
+- A disabled item keeps its place, reads muted and carries the reason in \`hint\`: the menu never hides an action it cannot run or promises a press that does nothing.
+- The trigger is a sibling of the profile link, never its child: a press on the icon must not open the profile. \`forwardRef\` reaches the trigger, so a screen can put focus back on it after an action.
 - The layer is \`BottomSheet\`: Esc, a scrim press and a pick close it, and a phone shows the same sheet with the system «назад».
         `.trim(),
       },
@@ -50,7 +53,7 @@ What is not a prop:
   argTypes: {
     label: propDoc({
       description:
-        "The accessible name of the trigger, e.g. «Действия: Алёна» (`EXPERIENCE.md` → подпись ⋮ для диктора). The visible glyph is only the ellipsis.",
+        "The accessible name of the trigger, e.g. «Действия: Алёна» (`EXPERIENCE.md` → подпись ⋮ для диктора). The trigger is icon-only, so the name is never empty.",
       type: "string",
       required: true,
       control: "text",
@@ -68,13 +71,6 @@ What is not a prop:
       required: true,
       control: false,
     }),
-    glyph: propDoc({
-      description:
-        "The visible glyph of the trigger; the vertical `⋮` by default (`DESIGN.md` → v8).",
-      type: "string",
-      control: "text",
-      defaultValue: "⋮",
-    }),
     testID: propDoc({
       description: "A stable handle for tests; reaches the web DOM as `data-testid`.",
       type: "string",
@@ -85,7 +81,6 @@ What is not a prop:
     label: "Действия: Алёна",
     title: "Алёна",
     items,
-    glyph: "⋮",
     testID: "overflow-menu",
   },
 } satisfies Meta<typeof OverflowMenu>;
@@ -95,8 +90,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * The sandbox: change the trigger name, the heading and the glyph, then press the
- * real ⋮ to open the sheet. The menu is live — Esc, the scrim and a pick close it.
+ * The sandbox: change the trigger name and the heading, then press the real icon to
+ * open the sheet. The menu is live — Esc, the scrim and a pick close it.
  */
 export const Playground: Story = {
   render: function PlaygroundStory(args) {
@@ -183,4 +178,33 @@ export const LongContentNarrow: Story = {
     );
   },
   globals: { viewport: { value: "w360" } },
+};
+
+/**
+ * A disabled row keeps its place and explains itself: the copy action of the
+ * owner's profile has nothing to share while the list has no wish open to
+ * everyone, so the row stays visible, reads muted and carries the reason.
+ */
+export const DisabledItem: Story = {
+  tags: ["!dev"],
+  render: function DisabledItemStory() {
+    return (
+      <YStack width={360} maxWidth="100%" padding="$2" backgroundColor="$surface">
+        <OverflowMenu
+          label="Действия: Аня"
+          title="Аня"
+          items={[
+            { key: "edit", label: "Редактировать", onPress: noop },
+            {
+              key: "copy",
+              label: "Скопировать ссылку",
+              onPress: noop,
+              disabled: true,
+              hint: "Нет желаний, открытых для всех: приватные и архивные не показываются.",
+            },
+          ]}
+        />
+      </YStack>
+    );
+  },
 };

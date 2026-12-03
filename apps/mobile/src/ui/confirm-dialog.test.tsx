@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { IntlProvider } from "use-intl";
+import { getMessages } from "@gift-list/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { controlByLabel, dialogElement, escape, pressScrim, settle } from "@/test/dom";
 import { declarationsFor } from "@/test/tamagui-css";
@@ -11,6 +13,7 @@ import {
   ConfirmDialog,
   type DiscardConfirmDialogProps,
   type DestructiveConfirmDialogProps,
+  type IrreversibleConfirmDialogProps,
 } from "@/ui/confirm-dialog";
 
 /** The same catalogue the app ships: «Сохранить изменения?» is `app.giftForm.discard`. */
@@ -29,6 +32,8 @@ const catalog = JSON.parse(
 };
 const discard = catalog.giftForm.discard;
 const closeLabel = catalog.toast.close;
+const irreversibleBody = getMessages("ru").common.irreversible;
+const messages = getMessages("ru");
 
 vi.mock("expo-symbols", async () => {
   const React = await import("react");
@@ -95,18 +100,20 @@ async function renderConfirm(overrides: Partial<DestructiveConfirmDialogProps> =
   const onClosed = vi.fn();
   function element(next: Partial<DestructiveConfirmDialogProps> = {}) {
     return (
-      <ConfirmDialog
-        visible
-        title="Удалить «Наушники»?"
-        body="Желание исчезнет из вишлиста. Это нельзя отменить."
-        confirmLabel="Удалить"
-        cancelLabel="Отмена"
-        onConfirm={onConfirm}
-        onCancel={onCancel}
-        onClosed={onClosed}
-        {...overrides}
-        {...next}
-      />
+      <IntlProvider locale="ru" messages={messages}>
+        <ConfirmDialog
+          visible
+          title="Удалить «Наушники»?"
+          body="Желание исчезнет из вишлиста. Это нельзя отменить."
+          confirmLabel="Удалить"
+          cancelLabel="Отмена"
+          onConfirm={onConfirm}
+          onCancel={onCancel}
+          onClosed={onClosed}
+          {...overrides}
+          {...next}
+        />
+      </IntlProvider>
     );
   }
   await act(async () => {
@@ -135,20 +142,22 @@ async function renderDiscard(overrides: Partial<DiscardConfirmDialogProps> = {})
   const onClosed = vi.fn();
   function element(next: Partial<DiscardConfirmDialogProps> = {}) {
     return (
-      <ConfirmDialog
-        visible
-        variant="discard"
-        title={discard.title}
-        confirmLabel={discard.confirm}
-        declineLabel={discard.decline}
-        closeLabel={closeLabel}
-        onConfirm={onConfirm}
-        onDecline={onDecline}
-        onClose={onClose}
-        onClosed={onClosed}
-        {...overrides}
-        {...next}
-      />
+      <IntlProvider locale="ru" messages={messages}>
+        <ConfirmDialog
+          visible
+          variant="discard"
+          title={discard.title}
+          confirmLabel={discard.confirm}
+          declineLabel={discard.decline}
+          closeLabel={closeLabel}
+          onConfirm={onConfirm}
+          onDecline={onDecline}
+          onClose={onClose}
+          onClosed={onClosed}
+          {...overrides}
+          {...next}
+        />
+      </IntlProvider>
     );
   }
   await act(async () => {
@@ -161,6 +170,46 @@ async function renderDiscard(overrides: Partial<DiscardConfirmDialogProps> = {})
     onClose,
     onClosed,
     async rerender(next: Partial<DiscardConfirmDialogProps> = {}) {
+      await act(async () => {
+        host.render(element(next));
+      });
+      await settle(300);
+    },
+  };
+}
+
+/** The irreversible step: the question, the fixed catalogue sentence and «Отмена». */
+async function renderIrreversible(overrides: Partial<IrreversibleConfirmDialogProps> = {}) {
+  const onConfirm = vi.fn();
+  const onCancel = vi.fn();
+  const onClosed = vi.fn();
+  function element(next: Partial<IrreversibleConfirmDialogProps> = {}) {
+    return (
+      <IntlProvider locale="ru" messages={messages}>
+        <ConfirmDialog
+          visible
+          variant="irreversible"
+          title="Купил «Наушники»?"
+          confirmLabel="Купил"
+          cancelLabel="Отмена"
+          onConfirm={onConfirm}
+          onCancel={onCancel}
+          onClosed={onClosed}
+          {...overrides}
+          {...next}
+        />
+      </IntlProvider>
+    );
+  }
+  await act(async () => {
+    host.render(element());
+  });
+  await settle();
+  return {
+    onConfirm,
+    onCancel,
+    onClosed,
+    async rerender(next: Partial<IrreversibleConfirmDialogProps> = {}) {
       await act(async () => {
         host.render(element(next));
       });
@@ -293,6 +342,51 @@ describe("ConfirmDialog: действия", () => {
     expect(discardMode.onClose).toHaveBeenCalledTimes(1);
     expect(discardMode.onConfirm).not.toHaveBeenCalled();
     expect(discardMode.onDecline).not.toHaveBeenCalled();
+  });
+});
+
+describe("ConfirmDialog: необратимое действие", () => {
+  it("вопрос в заголовке, текст «Отменить это действие будет нельзя.» из каталога", async () => {
+    await renderIrreversible();
+
+    expect(dialogElement()?.getAttribute("role")).toBe("alertdialog");
+    expect(heading()?.textContent).toBe("Купил «Наушники»?");
+    expect(pageText()).toContain(irreversibleBody);
+    expect(irreversibleBody).toBe("Отменить это действие будет нельзя.");
+    expect(pageText()).toContain("Купил");
+    expect(pageText()).toContain("Отмена");
+  });
+
+  it("подтверждение — destructive, открывается с фокусом на «Отмене»", async () => {
+    await renderIrreversible();
+
+    const confirm = button("Купил");
+    const background = declarationsFor(confirm, "background-color")
+      .filter((one) => !one.selector.includes(":where("))
+      .map((one) => one.value);
+    expect(background).toContain("var(--destructive)");
+    expect(document.activeElement).toBe(button("Отмена"));
+  });
+
+  it("«Отмена» и Esc закрывают без действия, «Купил» зовёт onConfirm", async () => {
+    const first = await renderIrreversible();
+    await act(async () => button("Отмена").click());
+    expect(first.onCancel).toHaveBeenCalledTimes(1);
+    expect(first.onConfirm).not.toHaveBeenCalled();
+
+    await act(async () => host.render(<div />));
+    await settle(300);
+    const second = await renderIrreversible();
+    await act(async () => escape());
+    expect(second.onCancel).toHaveBeenCalledTimes(1);
+    expect(second.onConfirm).not.toHaveBeenCalled();
+
+    await act(async () => host.render(<div />));
+    await settle(300);
+    const third = await renderIrreversible();
+    await act(async () => button("Купил").click());
+    expect(third.onConfirm).toHaveBeenCalledTimes(1);
+    expect(third.onCancel).not.toHaveBeenCalled();
   });
 });
 
@@ -439,16 +533,18 @@ describe("ConfirmDialog: слой закрылся", () => {
       }
 
       return (
-        <ConfirmDialog
-          visible={open}
-          title="Удалить «Наушники»?"
-          body="Желание исчезнет из вишлиста. Это нельзя отменить."
-          confirmLabel="Удалить"
-          cancelLabel="Отмена"
-          onConfirm={vi.fn()}
-          onCancel={handleCancel}
-          onClosed={onClosed}
-        />
+        <IntlProvider locale="ru" messages={messages}>
+          <ConfirmDialog
+            visible={open}
+            title="Удалить «Наушники»?"
+            body="Желание исчезнет из вишлиста. Это нельзя отменить."
+            confirmLabel="Удалить"
+            cancelLabel="Отмена"
+            onConfirm={vi.fn()}
+            onCancel={handleCancel}
+            onClosed={onClosed}
+          />
+        </IntlProvider>
       );
     }
 

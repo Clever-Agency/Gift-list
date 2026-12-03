@@ -2,8 +2,10 @@ import {
   isNotFound,
   listDataSchema,
   type GiftCard,
+  type ProfileDetails,
   type ProfileInviteCooldown,
   type ProfileRelationship,
+  type VisiblePersonalDate,
 } from "@gift-list/contracts";
 import { apiRequest, type ClientResult } from "@/api/client";
 import { profileRoute } from "@/profile/profile-route";
@@ -27,6 +29,12 @@ export type ProfileResult =
       gifts: GiftCard[];
       owner: ProfileOwner;
       relationship: ProfileRelationship;
+      /**
+       * The owner's immutable share token (AD-6). Only the owner's own profile
+       * answer carries it; another viewer's answer has no such key, so the copy
+       * action of the header can never hand a visitor the owner's link.
+       */
+      publicToken?: string;
       /** Present only while the server reports a live rejection cooldown. */
       inviteCooldown?: ProfileInviteCooldown;
       /**
@@ -35,6 +43,18 @@ export type ProfileResult =
        * subscription the server did not report.
        */
       subscribed?: boolean;
+      /**
+       * CLE-129/T8.4 (AD-7, AD-29): the profile details the server allowed this
+       * viewer — a birthday pair without a year, gender, country and «Обо мне».
+       * Absence means the block was hidden, so the screen shows nothing of it and
+       * never rebuilds a hidden field from any other source.
+       */
+      details?: ProfileDetails;
+      /**
+       * Story 7.5 (AD-23): the dates the server allowed this viewer. Absence
+       * means none were visible; the screen draws no block then.
+       */
+      dates?: VisiblePersonalDate[];
     }
   | { ok: true; access: "not_found" }
   | { ok: false; invalid: true }
@@ -78,6 +98,12 @@ export async function fetchProfile(nick: string): Promise<ProfileResult> {
     // Only `/u/:nick` adds this closed field (Story 4.1.2). A body without it
     // cannot claim a friendship: the weakest relation is the safe default.
     relationship: parsed.data.relationship ?? "NONE",
+    // AD-6: only the owner's own profile answer carries the share token; a
+    // stranger, a friend or a subscriber gets no key, so the header menu of their
+    // profile has nothing to copy.
+    ...(parsed.data.publicToken === undefined
+      ? {}
+      : { publicToken: parsed.data.publicToken }),
     // Story 4.2.3: the profile-only live rejection window. Absence means the
     // window is closed, so the screen shows no cooldown text at all.
     ...(parsed.data.inviteCooldown === undefined
@@ -86,5 +112,10 @@ export async function fetchProfile(nick: string): Promise<ProfileResult> {
     // Story 4.6: the profile-only viewer-to-owner flag. Absence is "not
     // subscribed"; the wishlist stays exactly as the server filtered it.
     ...(parsed.data.subscribed === undefined ? {} : { subscribed: parsed.data.subscribed }),
+    // CLE-129/T8.4: the optional `details` block of `/u/:nick` (AD-7, AD-29). A
+    // key that is absent is a hidden block: the screen must not invent fields.
+    ...(parsed.data.details === undefined ? {} : { details: parsed.data.details }),
+    // CLE-141/Story 7.5: the optional visible dates. Absence means none.
+    ...(parsed.data.dates === undefined ? {} : { dates: parsed.data.dates }),
   };
 }

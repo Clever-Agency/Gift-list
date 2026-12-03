@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export type TabBarProps = {
   /** The accessible name of the bar: «Разделы» (`EXPERIENCE.md` → Доступность). */
   label: string;
-  /** The five `NavItem`s in the order of `UX-A13`. */
+  /** The five `NavItem`s in the order of D-69 (`DESIGN.md` → Навигация приложения). */
   children?: ReactNode;
   testID?: string;
 };

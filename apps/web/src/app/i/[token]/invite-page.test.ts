@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const { getSession, headers, findUnique, create, transaction } = vi.hoisted(() => ({
+const { getSession, headers, findUnique, findBlock, findFriendship, create, transaction } = vi.hoisted(() => ({
   getSession: vi.fn(),
   headers: vi.fn(),
   findUnique: vi.fn(),
+  findBlock: vi.fn(),
+  findFriendship: vi.fn(),
   create: vi.fn(),
   transaction: vi.fn(),
 }));
@@ -14,7 +16,12 @@ const { getSession, headers, findUnique, create, transaction } = vi.hoisted(() =
 vi.mock("next/headers", () => ({ headers }));
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession } } }));
 vi.mock("@/db/client", () => ({
-  prisma: { inviteLink: { findUnique, create }, $transaction: transaction },
+  prisma: {
+    inviteLink: { findUnique, create },
+    block: { findFirst: findBlock },
+    friendship: { findUnique: findFriendship },
+    $transaction: transaction,
+  },
 }));
 
 import { buildInviteMetadata, loadInvitePage } from "./invite-page";
@@ -23,6 +30,8 @@ beforeEach(() => {
   getSession.mockReset();
   headers.mockReset();
   findUnique.mockReset();
+  findBlock.mockReset().mockResolvedValue(null);
+  findFriendship.mockReset().mockResolvedValue(null);
   create.mockReset();
   transaction.mockReset();
 
@@ -40,9 +49,34 @@ describe("loadInvitePage: session and redirect", () => {
     const page = await loadInvitePage("tok-1");
 
     expect(page.view).toEqual({ kind: "redirect", to: "/invite/tok-1" });
-    expect(findUnique).not.toHaveBeenCalled();
+    expect(getSession).toHaveBeenCalledTimes(1);
     expect(create).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("закрывает неизвестное приглашение и для вошедшего пользователя", async function unknownInvite() {
+    getSession.mockResolvedValue({ user: { id: "u2" } });
+    findUnique.mockResolvedValue(null);
+
+    expect((await loadInvitePage("invalid-qa-epic4")).view).toEqual({ kind: "not_found" });
+  });
+
+  it.each([
+    ["u1", null],
+    ["u2", { id: "friendship" }],
+  ] as const)("открывает в приложении свою ссылку или ссылку друга (%s)", async function knownInvite(viewerId, edge) {
+    getSession.mockResolvedValue({ user: { id: viewerId } });
+    findFriendship.mockResolvedValue(edge);
+
+    expect((await loadInvitePage("tok-1")).view).toEqual({ kind: "redirect", to: "/invite/tok-1" });
+  });
+
+  it("закрывает приглашение при блокировке между участниками", async function blockedInvite() {
+    getSession.mockResolvedValue({ user: { id: "u2" } });
+    findBlock.mockResolvedValue({ id: "block" });
+
+    expect((await loadInvitePage("tok-1")).view).toEqual({ kind: "not_found" });
+    expect(findFriendship).not.toHaveBeenCalled();
   });
 
   it.each(["..", "%2e%2e", "a/b", "//evil.example", "https://evil.example", "tok?next=//evil.example"])(

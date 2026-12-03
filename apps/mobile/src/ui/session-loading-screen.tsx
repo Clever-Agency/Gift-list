@@ -28,11 +28,11 @@ export type SessionLoadingScreenProps = {
  * catalogue (`common.loading`), so no screen adds its own loading copy.
  *
  * The gutter is the Tamagui media clause `$page-gutter medium:$page-gutter-lg`,
- * so it follows the window without JS. The wide grid counts its columns and the
- * card width from the measured content area (`useCardGrid`, W12.23): a classic
- * scrollbar makes the window wider than the column, and the grid follows the
- * column. A form skeleton just fills the column content box (`max-form` minus the
- * CSS gutter), so its width does not depend on the window at all.
+ * so it follows the window without JS. The wide skeleton is a CSS grid on the web
+ * (`LoadingCards`): the columns are the media clauses of the card grid and a skeleton
+ * fills its cell (`DESIGN.md` → Layout → columns, D-84 п. 18). The phone keeps the
+ * width `cardGrid` counts there. A form skeleton just fills the column content box
+ * (`max-form` minus the CSS gutter), so its width does not depend on the window at all.
  */
 export function SessionLoadingScreen({ size = "wide", testID = "session-loading" }: SessionLoadingScreenProps) {
   const t = useTranslations("common");
@@ -40,7 +40,7 @@ export function SessionLoadingScreen({ size = "wide", testID = "session-loading"
   // grid below; the form passes a percentage, so the width never reaches it.
   // Destructured: React's `refs` lint rule treats an object that holds a ref callback
   // as a ref, and a member read of it during render is an error.
-  const { cardWidth, attachContainer } = useCardGrid();
+  const { cardWidth } = useCardGrid();
   const skeletonWidth = size === "form" ? "100%" : cardWidth;
 
   return (
@@ -57,7 +57,6 @@ export function SessionLoadingScreen({ size = "wide", testID = "session-loading"
             >
               <YStack
                 testID={`${testID}-content`}
-                ref={attachContainer}
                 flexGrow={1}
                 paddingTop="$2"
                 paddingBottom="$section-gap"

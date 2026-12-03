@@ -19,15 +19,17 @@ const unauthenticated = {
 
 /**
  * Story 5.5 (FR-25, A-14, AD-7/AD-12): exactly the columns a reservation card is
- * made of. No price, description, link, tags, `publicToken`, `visibility` reason
- * or owner name comes back, so the answer cannot turn into a second wishlist
- * read. `visibility` and `archivedAt` are read only to decide `canOpenGift`.
+ * made of. No link, tags, `publicToken` or owner name comes back, so the answer
+ * cannot turn into a second wishlist read. `visibility` and `archivedAt` are read
+ * only to decide `canOpenGift`; the description, `priceAmount` and `priceCurrency`
+ * reach the card only while that gate stays open (Story 5.9, D-84).
  */
 const reservationSelect = {
   id: true,
   status: true,
   title: true,
   titleSnapshotOnReserve: true,
+  description: true,
   reservationDueAt: true,
   reservationTimeZone: true,
   reservationPhase: true,
@@ -36,6 +38,8 @@ const reservationSelect = {
   holderVisibleToOthers: true,
   visibility: true,
   archivedAt: true,
+  priceAmount: true,
+  priceCurrency: true,
   reservedById: true,
   list: { select: { ownerId: true, owner: { select: { nick: true } } } },
 } satisfies Prisma.GiftSelect;
@@ -129,6 +133,7 @@ function mapperRow(row: CompleteReservationRow): ReservationCardRow {
     status: row.status,
     title: row.title,
     titleSnapshotOnReserve: row.titleSnapshotOnReserve,
+    description: row.description,
     reservationDueAt: row.reservationDueAt,
     reservationTimeZone: row.reservationTimeZone,
     reservationPhase: row.reservationPhase,
@@ -137,6 +142,8 @@ function mapperRow(row: CompleteReservationRow): ReservationCardRow {
     holderVisibleToOthers: row.holderVisibleToOthers,
     visibility: row.visibility,
     archivedAt: row.archivedAt,
+    priceAmount: row.priceAmount,
+    priceCurrency: row.priceCurrency,
     reservedById: row.reservedById,
     list: {
       ownerId: row.list.ownerId,

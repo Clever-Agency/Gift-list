@@ -3,6 +3,8 @@ import { XStack, YStack } from "@tamagui/stacks";
 import { createContext, forwardRef, useContext, useId, type ComponentRef, type ReactNode } from "react";
 import { a11yHintProps } from "./a11y-hint";
 import { Pressable } from "./pressable";
+import { RequiredMark } from "./required-mark";
+import { requiredA11yLabel, requiredA11yProps } from "./required-a11y";
 import { Text } from "./text";
 import { spacing, typography } from "./tokens";
 
@@ -56,6 +58,9 @@ export const Choice = forwardRef<ComponentRef<typeof Pressable>, ChoiceProps>(fu
       disabled={disabled}
       onPress={onPress}
       testID={testID}
+      // The selected option is the state itself (`$muted` / `$primary`); the shared
+      // hover fill would paint over it, so only an unselected one fills (CLE-129).
+      hoverFill={!selected}
       minHeight="$touch-target"
       minWidth={row ? undefined : "$touch-target"}
       borderWidth={1}
@@ -123,6 +128,10 @@ export type ChoiceListProps = {
   error?: string;
   /** Persistent explanation under the group, e.g. why the choice is locked. Linked to the group. */
   description?: string;
+  /** A choice is mandatory (D-84): a `*` in the heading and `aria-required` on the group. */
+  required?: boolean;
+  /** Phone only: the word the `*` stands for, read in the group's accessible name. */
+  requiredLabel?: string;
   children: ReactNode;
 };
 
@@ -133,6 +142,8 @@ export function ChoiceList({
   variant,
   error,
   description,
+  required,
+  requiredLabel,
   children,
 }: ChoiceListProps) {
   const id = useId();
@@ -143,12 +154,18 @@ export function ChoiceList({
   const Frame = variant === "row" ? YStack : XStack;
   return (
     <YStack gap="$1">
-      {heading ? <Text kind="label">{heading}</Text> : null}
+      {heading ? (
+        <Text kind="label">
+          {heading}
+          {required ? <RequiredMark /> : null}
+        </Text>
+      ) : null}
       <ChoiceListHintContext.Provider value={hint}>
         <Frame
           role="radiogroup"
-          aria-label={label}
+          aria-label={requiredA11yLabel(label, required, requiredLabel)}
           aria-invalid={error ? true : undefined}
+          {...requiredA11yProps(required)}
           {...a11yHintProps({ hint, describedBy: describedBy || undefined })}
           gap="$2"
           {...(error
@@ -165,7 +182,7 @@ export function ChoiceList({
         </Frame>
       </ChoiceListHintContext.Provider>
       {error ? (
-        <Text id={errorId} kind="caption" tone="destructive" role="alert" aria-live="polite">
+        <Text id={errorId} kind="caption" tone="destructive" role="alert">
           {error}
         </Text>
       ) : null}

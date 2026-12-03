@@ -6,6 +6,7 @@ import { BottomSheet } from "./bottom-sheet";
 import { Button } from "./button";
 import { Dialog, type DialogProps } from "./dialog";
 import { Text } from "./text";
+import { TextField } from "./text-field";
 
 /** The catalog copy is a fixture, not a product string (`packages/ui` has no translations). */
 function noop() {}
@@ -20,10 +21,10 @@ const DIALOG_LAYOUTS = ["default", "detail"] as const;
  * and out with `quick` (160 ms, `DESIGN.md` → Движение); with «уменьшить
  * движение» the fade is 100 ms.
  *
- * `layout="detail"` is the wish-detail layer: almost the full screen below the
+ * `layout="detail"` is the wide scrolling layer: almost the full screen below the
  * `medium` breakpoint and up to `detail-width` above it, with a scrolling body.
- * The same slot content is used for the guest, loading, error and banner examples
- * below, so `DetailDialog` and `BottomSheet` keep no separate catalog pages.
+ * The same slot content is used for the guest, loading and error examples
+ * below, and `BottomSheet` keeps no separate catalog page.
  *
  * Every showcase on the docs page runs in its own iframe
  * (`docs.story.inline: false`): a layer paints its scrim over the whole
@@ -45,6 +46,7 @@ What is not a prop:
 - The closing motion (\`quick\`, 160 ms; 100 ms with reduced motion) is painted by the layer.
 - Focus starts on the title, or on \`initialFocus\` when the screen passes a ref (a destructive confirm lands on «Отмена»).
 - \`layout="detail"\` only changes the width and makes the body scroll; it is still this component.
+- The body of the detail layer keeps a 4 px inset: the focus ring (2 px at a 2 px offset) is never cut by the scroll edge (\`docs/ui-rules.md\` §1). The two focus-ring showcases at the end show a field in focus.
 - \`BottomSheet\` is a different layer (a phone sheet, not a centred window) and keeps its own component. The last two showcases below show how the same content looks in it.
         `.trim(),
       },
@@ -154,7 +156,7 @@ What is not a prop:
   args: {
     open: true,
     title: "Удалить желание?",
-    description: "Желание исчезнет из вишлиста вместе с тегами и бронью.",
+    description: "Желание исчезнет из вишлиста. Это нельзя отменить.",
     role: "dialog",
     layout: "default",
     testID: "dialog",
@@ -270,7 +272,7 @@ export const ClosedWithTrigger: Story = {
       <DialogStory
         open={false}
         title="Удалить желание?"
-        description="Желание исчезнет из вишлиста вместе с тегами и бронью."
+        description="Желание исчезнет из вишлиста. Это нельзя отменить."
         actions={<ConfirmActions />}
       />
     );
@@ -285,7 +287,7 @@ export const Open: Story = {
       <DialogStory
         open
         title="Удалить желание?"
-        description="Желание исчезнет из вишлиста вместе с тегами и бронью."
+        description="Желание исчезнет из вишлиста. Это нельзя отменить."
         actions={<ConfirmActions />}
       />
     );
@@ -374,31 +376,14 @@ function DetailFacts({ facts = DETAIL_FACTS }: { facts?: DetailFact[] }) {
 
 DetailFacts.displayName = "DetailFacts";
 
-const DETAIL_BANNER = (
-  <YStack
-    testID="detail-banner"
-    backgroundColor="$muted"
-    borderLeftWidth={3}
-    borderLeftColor="$accent-foreground"
-    borderRadius="$md"
-    paddingVertical="$2"
-    paddingHorizontal="$3"
-    gap="$2"
-  >
-    <Text kind="label">Срок брони истёк</Text>
-    <Button label="Получил" variant="secondary" onPress={noop} />
-  </YStack>
-);
-
 type DetailStoryProps = {
   notice?: string;
   retry?: { label: string; onPress: () => void };
-  banner?: React.ReactNode;
   facts?: DetailFact[];
 };
 
-/** `layout="detail"` with the guest facts: the same slots `DetailDialog` fills. */
-function DetailDialogStory({ notice, retry, banner, facts }: DetailStoryProps) {
+/** `layout="detail"` with the guest facts: the wide scrolling layer. */
+function DetailDialogStory({ notice, retry, facts }: DetailStoryProps) {
   return (
     <Dialog
       open
@@ -416,7 +401,6 @@ function DetailDialogStory({ notice, retry, banner, facts }: DetailStoryProps) {
         </YStack>
       ) : (
         <YStack gap="$3">
-          {banner}
           <DetailFacts facts={facts} />
         </YStack>
       )}
@@ -458,16 +442,6 @@ export const DetailNetworkError: Story = {
         retry={{ label: "Повторить", onPress: noop }}
       />
     );
-  },
-};
-
-/** The caller's strip above the facts: the expired-reservation banner. */
-export const DetailWithBanner: Story = {
-  name: "Detail: banner",
-  tags: ["!dev"],
-  parameters: { docs: { story: { iframeHeight: "640px" } } },
-  render: function DetailWithBannerStory() {
-    return <DetailDialogStory banner={DETAIL_BANNER} />;
   },
 };
 
@@ -516,11 +490,86 @@ export const AsBottomSheetNarrow: Story = {
         }
       >
         <Text kind="body">
-          Бронь видна только вам: владелец не узнает, кто дарит, если вы не включите
-          это в настройках.
+          Бронь видна только вам: владелец не узнает, кто дарит.
         </Text>
       </BottomSheet>
     );
   },
   globals: { viewport: { value: "w360" } },
+};
+
+/** The two fields the ring stories put inside a layer: the first and the last of a form. */
+function FieldPair() {
+  const [title, setTitle] = useState("Плед из шерсти мериноса");
+  const [link, setLink] = useState("https://shop.example/pled");
+  return (
+    <YStack gap="$3">
+      <TextField label="Название" value={title} onChangeText={setTitle} />
+      <TextField label="Ссылка" value={link} onChangeText={setLink} />
+    </YStack>
+  );
+}
+
+FieldPair.displayName = "FieldPair";
+
+/**
+ * The ring of a field in the scrolling body of the detail layer. The play
+ * function puts the caret into the first field, so the browser paints the real
+ * `:focus-visible` ring; the scroll area keeps a 4 px inset (2 px ring + 2 px
+ * offset), so Tab from the last field to the first shows the ring whole
+ * (`docs/ui-rules.md` §1, D-84). Click the fields or press Tab to check the rest.
+ */
+export const DetailFocusRing: Story = {
+  name: "Detail: focus ring of a field",
+  tags: ["!dev"],
+  parameters: { docs: { story: { iframeHeight: "640px" } } },
+  render: function DetailFocusRingStory() {
+    return (
+      <Dialog
+        open
+        layout="detail"
+        title="Желание: поля формы"
+        closeAction={CLOSE_ACTION}
+        onClose={noop}
+        actions={<ConfirmActions />}
+      >
+        <FieldPair />
+      </Dialog>
+    );
+  },
+  play: function focusFirstField({ canvasElement }) {
+    canvasElement.querySelector<HTMLElement>("input, textarea")?.focus();
+  },
+};
+
+/**
+ * The same field inside the bottom sheet: the sheet body clips nothing, and the
+ * field keeps the whole ring at the edges. The play function focuses it, so the
+ * real `:focus-visible` ring is visible on opening.
+ */
+export const BottomSheetFocusRing: Story = {
+  name: "Bottom sheet: focus ring of a field",
+  tags: ["!dev"],
+  parameters: { docs: { story: { iframeHeight: "560px" } } },
+  render: function BottomSheetFocusRingStory() {
+    return (
+      <BottomSheet
+        open
+        title="Дата брони"
+        closeAction={CLOSE_ACTION}
+        onClose={noop}
+        actions={
+          <>
+            <Button label="Отмена" variant="ghost" onPress={noop} />
+            <Button label="Забронировать" variant="reserve" onPress={noop} />
+          </>
+        }
+      >
+        <FieldPair />
+      </BottomSheet>
+    );
+  },
+  play: function focusSheetField({ canvasElement }) {
+    canvasElement.querySelector<HTMLElement>("input, textarea")?.focus();
+  },
 };

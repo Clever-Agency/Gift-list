@@ -66,7 +66,17 @@ const reserveSelect = {
   closedAt: true,
   reservedBy: { select: { id: true, nick: true, name: true } },
   tags: {
-    select: { tagId: true, customText: true, tag: { select: { labels: true, slug: true } } },
+    select: {
+      tagId: true,
+      customText: true,
+      tag: {
+        select: {
+          labels: true,
+          slug: true,
+          translations: { select: { locale: true, label: true } },
+        },
+      },
+    },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   },
   list: { select: { ownerId: true, publicToken: true } },
@@ -187,7 +197,8 @@ export async function reserveGift(
       reservationDueAt,
       reservationTimeZone: timeZone,
       reservationPhaseAt: now,
-      holderVisibleToOwner: parsed.data.holderVisibleToOwner,
+      // CLE-124/D-49: the client cannot set the owner switch; the store always
+      // writes `holderVisibleToOwner: false`.
       holderVisibleToOthers: parsed.data.holderVisibleToOthers,
     });
   });

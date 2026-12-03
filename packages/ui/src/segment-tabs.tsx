@@ -24,11 +24,21 @@ export type SegmentTabsProps = {
 };
 
 /**
- * `DESIGN.md` → Мелкие элементы: the segment «Друзья · Подписки · Запросы» — text
- * `label`, the selected one 600 with a 2 px `primary` underline. The group is a
- * `tablist` of real tabs (`aria-selected`), the arrows move between them and
- * activate the neighbour (WAI-ARIA APG, automatic activation), Home and End jump
- * to the ends. The count badge is drawn next to its tab and read with its name.
+ * `DESIGN.md` → SegmentTabs / Мелкие элементы: switches inside one form — text
+ * `label`, the selected one in a `$muted` fill at weight 600, **without a bottom
+ * bar or an underline**. The group is a `tablist` of real tabs (`aria-selected`),
+ * the arrows move between them and activate the neighbour (WAI-ARIA APG,
+ * automatic activation), Home and End jump to the ends. The count sits right of
+ * its label in the same row and is read with the tab's name.
+ *
+ * This is not navigation between sections: those get their own addresses and use
+ * `NavTabs` (D-68, D-84).
+ *
+ * Catalog-only since the UI review of 29.11: `CommunityNav` took the five
+ * `/community/*` links over and the remaining forms use `Choice`, so nothing in
+ * `apps/*` imports this component. It stays in the catalog (`UI/SegmentTabs`) with
+ * its tests until a form really needs a switch of its own; a new screen that moves
+ * between sections must use `NavTabs`, not this.
  */
 export function SegmentTabs({ label, tabs, value, onChange, testID }: SegmentTabsProps) {
   const nodes = useRef(new Map<string, FocusTarget | null>());
@@ -112,11 +122,11 @@ export function SegmentTabs({ label, tabs, value, onChange, testID }: SegmentTab
             justifyContent="center"
             gap="$1"
             minHeight="$touch-target"
-            paddingHorizontal="$1"
-            borderBottomWidth={selected ? 2 : 0}
-            borderBottomColor="$primary"
+            paddingHorizontal="$2"
+            borderRadius="$md"
+            backgroundColor={selected ? "$muted" : "transparent"}
           >
-            <Text kind="label" tone={selected ? "primary" : "default"} fontWeight={selected ? "600" : undefined}>
+            <Text kind="label" fontWeight={selected ? "600" : "500"}>
               {tab.label}
             </Text>
             {tab.badge === undefined ? null : (

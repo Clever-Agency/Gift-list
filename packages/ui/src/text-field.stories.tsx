@@ -80,6 +80,13 @@ What is not a prop:
       type: "string",
       control: "text",
     }),
+    required: propDoc({
+      description:
+        "The form cannot be sent while the field is empty (D-84): a contrast `*` after the label and `aria-required` on the input. A phone hears the word passed as `requiredLabel` instead; the browser needs no word.",
+      type: "boolean",
+      defaultValue: "false",
+      control: "boolean",
+    }),
     multiline: propDoc({
       description:
         "Renders a `<textarea>` on the web and a multi-line input on a phone; the description then starts at the top.",
@@ -135,6 +142,7 @@ What is not a prop:
     value: "Плед из шерсти мериноса",
     onChangeText: noop,
     hint: "До 60 символов, без эмодзи",
+    required: false,
     multiline: false,
     rows: 3,
     disabled: false,
@@ -202,6 +210,17 @@ export const WithError: Story = {
   },
 };
 
+/**
+ * A required field (D-84): the contrast `*` follows the label, and the input
+ * carries `aria-required` — the star itself stays out of the accessible name.
+ */
+export const Required: Story = {
+  args: { required: true },
+  render: function RequiredStory(args) {
+    return <TextFieldPreview {...args} />;
+  },
+};
+
 /** No text yet: the placeholder is the caller's, the label stays above the field. */
 export const Empty: Story = {
   tags: ["!dev"],
@@ -251,6 +270,21 @@ export const Focused: Story = {
   },
   play: function focusInput({ canvasElement }) {
     canvasElement.querySelector<HTMLElement>("input, textarea")?.focus();
+  },
+};
+
+export const Phone: Story = {
+  tags: ["!dev"],
+  globals: { viewport: { value: "w360", isRotated: false } },
+  args: {
+    label: "Телефон",
+    value: "",
+    hint: "Укажите номер с кодом страны, например +375…",
+    input: { type: "tel", autoComplete: "tel", keyboardType: "phone-pad" },
+  },
+  render: Playground.render,
+  play: function focusPhone({ canvasElement }) {
+    canvasElement.querySelector<HTMLInputElement>('input[type="tel"]')?.focus();
   },
 };
 

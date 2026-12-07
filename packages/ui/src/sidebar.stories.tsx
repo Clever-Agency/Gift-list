@@ -3,12 +3,12 @@ import { XStack, YStack } from "@tamagui/stacks";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { formatUnionType, propDoc } from "../../../.storybook/argTypes";
 import { Avatar } from "./avatar";
-import { CalendarCheck, Heart, Search, User, Users } from "./icons";
+import { CalendarCheck, Heart, Home, Settings, Users } from "./icons";
 import { NavItem } from "./nav-item";
 import { Sidebar, type SidebarProps } from "./sidebar";
 import { Text } from "./text";
 
-const SIDEBAR_SECTION_KEYS = ["wishlist", "search", "friends", "reservations", "profile"] as const;
+const SIDEBAR_SECTION_KEYS = ["home", "wishlist", "community", "reservations", "settings"] as const;
 
 type SidebarSectionKey = (typeof SIDEBAR_SECTION_KEYS)[number];
 
@@ -23,25 +23,25 @@ type SidebarCatalogProps = SidebarProps & {
   active: SidebarSectionKey;
 };
 
-/** The five sections of the product, in the order the menu draws them. */
+/** The five sections of D-69, in the order the menu draws them. */
 const SECTIONS = [
-  { key: "wishlist", label: "Мой вишлист", icon: <Heart />, href: "/" },
-  { key: "search", label: "Поиск", icon: <Search />, href: "/search" },
+  { key: "home", label: "Главная", icon: <Home />, href: "/" },
+  { key: "wishlist", label: "Мой вишлист", icon: <Heart />, href: "/u/alena" },
   {
-    key: "friends",
-    label: "Друзья",
-    secondary: "Друзья, 2 запроса",
+    key: "community",
+    label: "Сообщество",
+    secondary: "Сообщество, 2 запроса",
     icon: <Users />,
     badge: 2,
-    href: "/friends",
+    href: "/community/friends",
   },
   {
     key: "reservations",
-    label: "Мои брони",
+    label: "Брони",
     icon: <CalendarCheck />,
     href: "/reservations",
   },
-  { key: "profile", label: "Профиль", icon: <User />, href: "/profile" },
+  { key: "settings", label: "Настройки", icon: <Settings />, href: "/settings" },
 ] as const satisfies readonly {
   key: SidebarSectionKey;
   label: string;
@@ -73,9 +73,9 @@ function UserCard({ name, nick }: { name: string; nick: string }) {
 UserCard.displayName = "UserCard";
 
 /**
- * `DESIGN.md` → `components.sidebar`: the 264 px menu of expanded and wide
- * screens — the brand on top, the five sections, the user card at the bottom.
- * On compact and medium the bottom tabs replace it.
+ * `DESIGN.md` → `components.sidebar` (D-69): the 264 px menu of expanded and wide
+ * screens — the brand on top, the five sections with icons and labels, the user
+ * card at the bottom. On compact and medium the icon-only bottom tabs replace it.
  *
  * The menu is as tall as the page, so the stories take the viewport-height frame of
  * the screens (`screenFrame`): a `100vh` menu inside the padded catalog surface was
@@ -96,6 +96,7 @@ The 264 px side menu of expanded and wide screens (\`DESIGN.md\` → \`component
 What is not a prop:
 
 - The root is a navigation landmark with the \`label\`; the sections themselves are \`NavItem\`s. The sandbox builds the product set and offers «выбранный раздел» instead of a children knob.
+- Side items are **icons with labels** (D-69): «Главная», «Мой вишлист», «Сообщество», «Брони», «Настройки». The current one is a \`muted\` fill with weight 600 and the \`primary\` glyph; there is no 3 px left strip.
 - Every section is a real \`<a href>\` on the web, so a press navigates rather than changes a local selection; the sandbox follows its panel.
 - The user card is a slot: «есть подвал» stands a ready-made one in.
 - The menu is not drawn on compact and medium, where the bottom tabs take over.
@@ -152,7 +153,7 @@ What is not a prop:
       table: {
         category: "Ручки каталога",
         type: { summary: formatUnionType(SIDEBAR_SECTION_KEYS) },
-        defaultValue: { summary: "wishlist" },
+        defaultValue: { summary: "home" },
       },
     },
   },
@@ -161,7 +162,7 @@ What is not a prop:
     label: "Разделы",
     testID: "sidebar",
     hasFooter: false,
-    active: "wishlist",
+    active: "home",
   },
 } satisfies Meta<SidebarCatalogProps>;
 
@@ -230,25 +231,25 @@ export const Desktop: Story = {
   render: function DesktopStory(args) {
     return (
       <SidebarPreview {...args} testID="sidebar" footer={<UserCard name="Алёна Ковалёва" nick="alena" />}>
-        <NavItem variant="side" label="Мой вишлист" icon={<Heart />} selected href="/" />
-        <NavItem variant="side" label="Поиск" icon={<Search />} selected={false} href="/search" />
+        <NavItem variant="side" label="Главная" icon={<Home />} selected href="/" />
+        <NavItem variant="side" label="Мой вишлист" icon={<Heart />} selected={false} href="/u/alena" />
         <NavItem
           variant="side"
-          label="Друзья"
-          secondary="Друзья, 2 запроса"
+          label="Сообщество"
+          secondary="Сообщество, 2 запроса"
           icon={<Users />}
           badge={2}
           selected={false}
-          href="/friends"
+          href="/community/friends"
         />
         <NavItem
           variant="side"
-          label="Мои брони"
+          label="Брони"
           icon={<CalendarCheck />}
           selected={false}
           href="/reservations"
         />
-        <NavItem variant="side" label="Профиль" icon={<User />} selected={false} href="/profile" />
+        <NavItem variant="side" label="Настройки" icon={<Settings />} selected={false} href="/settings" />
       </SidebarPreview>
     );
   },
@@ -274,7 +275,7 @@ export const LongCyrillic: Story = {
           selected
           href="/reservations"
         />
-        <NavItem variant="side" label="Друзья" icon={<Users />} selected={false} href="/friends" />
+        <NavItem variant="side" label="Сообщество" icon={<Users />} selected={false} href="/community/friends" />
       </SidebarPreview>
     );
   },

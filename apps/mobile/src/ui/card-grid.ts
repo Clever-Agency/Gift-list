@@ -1,25 +1,24 @@
-import { spacing } from "@gift-list/ui";
+import { GRID_COLUMNS, spacing } from "@gift-list/ui";
 
 /** Safe-area insets that eat into the window width, e.g. a notch in landscape. */
 export type GridInsets = { left?: number; right?: number };
 
-/** The grid numbers a screen draws with: how many columns, and how wide each card. */
+/** The grid numbers of the phone: how many columns, and how wide each card. */
 export type CardGrid = { columns: number; cardWidth: number };
 
-/**
- * The ref a screen puts on the container the cards are drawn in: the web measures its
- * box, the phone ignores it. The parameter is `unknown` because the two platforms hand
- * a different element to the same ref (a DOM node and a native view).
- */
-export type CardGridContainer = (element: unknown) => void;
+/** The card width a screen hands to its cards: pixels on the phone, the cell on the web. */
+export type CardWidth = number | "100%";
 
 /**
- * What `useCardGrid` hands a screen: the numbers, and the ref to put on the container
- * they are counted for. A screen destructures it instead of reading members: React's
- * `refs` lint rule treats an object that holds a ref callback as a ref, and a member
- * read of it during render is an error.
+ * What `useCardGrid` hands a screen. The phone still needs a pixel width, because its
+ * cards wrap in a row; the web draws a CSS grid, where a card fills its cell, so the
+ * width is `"100%"` and nothing is measured or recomputed on resize
+ * (`DESIGN.md` → Layout → columns, D-84 п. 18).
  */
-export type CardGridPlacement = CardGrid & { attachContainer: CardGridContainer };
+export type CardGridPlacement = { cardWidth: CardWidth };
+
+/** `DESIGN.md` → Layout → columns: two columns up to `expanded`, three from it. */
+export { GRID_COLUMNS };
 
 /**
  * `DESIGN.md` → Layout → breakpoints: the page gutter is 16 on compact and 24 from
@@ -33,17 +32,10 @@ export function pageGutter(windowWidth: number): number {
 }
 
 /**
- * The v8 grid has two widths (`DESIGN.md` → Layout → columns): two columns up to the
- * `expanded` breakpoint and three from it — phones and tablets portrait read as two,
- * a desktop window as three, whatever the wish titles are.
- */
-export const GRID_COLUMNS = { compact: 2, wide: 3 } as const;
-
-/**
  * The content width of an `expanded` window (1024 − 2 × 24): the third column appears
  * as soon as the content area is at least this wide. The `expanded` breakpoint is used
- * on purpose — the page gutter does not change there, so the column count cannot
- * disagree between the window-based and the measured (web) path.
+ * on purpose — the page gutter does not change there, so the phone's content-based
+ * count and the web's window-based media clause agree on the same boundary.
  */
 const WIDE_CONTENT = spacing["bp-expanded"] - spacing["page-gutter-lg"] * 2;
 
@@ -53,11 +45,9 @@ const WIDE_CONTENT = spacing["bp-expanded"] - spacing["page-gutter-lg"] * 2;
  * longer decides the count — the v8 Pinterest card is narrow by design — but every row
  * is still exactly as wide as the content area it is drawn in.
  *
- * W12.23: the web takes this number from a real layout measurement (`useCardGrid`), so
- * a classic scrollbar — which makes the window wider than the column by its own
- * width — cannot push the cards past the column's right edge. `cardGrid` keeps the
- * window-based form for the phone (where the window is the content area) and as the
- * first-frame fallback on the web.
+ * This is the phone's math: the web draws a CSS grid (`CardGridList`) and never asks
+ * for a pixel width. `cardGrid` also stays the shared reference the web grid's
+ * breakpoint rule is checked against.
  *
  * Review m7: the card width never goes negative. A very narrow area gets two cards as
  * wide as it allows instead of one `card-min` card that overflows.
@@ -80,9 +70,8 @@ export function cardGridForContent(contentWidth: number): CardGrid {
  * follows.
  *
  * The grid math itself lives in `cardGridForContent`: this function only derives
- * the content width from the window. That is exactly right on the phone; on the web
- * the window is not the content area (a scrollbar takes its share), so the screens
- * measure it instead — see `useCardGrid`.
+ * the content width from the window. That is exactly right on the phone, where the
+ * window is the content area; the web needs no width at all, because its grid is CSS.
  */
 export function cardGrid(windowWidth: number, insets: GridInsets = {}): CardGrid {
   const available = Math.max(

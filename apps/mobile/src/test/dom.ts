@@ -6,7 +6,13 @@ import { act } from "react";
  */
 export const CONTROLS = 'button, [role="button"], [role="radio"], [role="checkbox"]';
 
-/** The open layer. A `Dialog` is portalled to `document.body`, outside the test container. */
+/**
+ * The open layer. A `Dialog` is portalled to `document.body`, outside the test
+ * container. A closed layer may stay in the tree after its exit fade — and a screen
+ * can keep several layers mounted (the profile header menu is one) — so an open
+ * confirm (`data-state="open"`) wins, and otherwise the last layer without a
+ * `data-state="closed"` subtree is the sheet that has just opened.
+ */
 export const DIALOG = '[role="dialog"], [role="alertdialog"]';
 
 export function controls(scope: ParentNode = document): HTMLElement[] {
@@ -24,7 +30,13 @@ export function controlByLabel(label: string, scope: ParentNode = document): HTM
 }
 
 export function dialogElement(): HTMLElement | null {
-  return document.querySelector<HTMLElement>(DIALOG);
+  const layers = Array.from(document.querySelectorAll<HTMLElement>(DIALOG));
+  const open = layers.filter((layer) => layer.getAttribute("data-state") === "open");
+  if (open.length > 0) return open[open.length - 1] ?? null;
+  const visible = layers.filter(
+    (layer) => layer.querySelector('[data-state="closed"]') === null,
+  );
+  return visible[visible.length - 1] ?? null;
 }
 
 export async function click(node: Element | null | undefined): Promise<void> {

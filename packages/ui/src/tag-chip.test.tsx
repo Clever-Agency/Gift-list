@@ -2,7 +2,14 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TagChip, TagChipList } from "./tag-chip";
-import { createMount, errorMessages, nativeOnlyAttributes } from "./test-utils";
+import {
+  createMount,
+  declarationsFor,
+  errorMessages,
+  nativeOnlyAttributes,
+  stateOf,
+  stateValues,
+} from "./test-utils";
 
 const mounted = createMount();
 
@@ -103,6 +110,40 @@ describe("TagChip: свой тег", () => {
     const remove = container.querySelector('[role="button"]') as HTMLElement;
     expect(remove.getAttribute("aria-invalid")).toBe("true");
     expect(remove.getAttribute("aria-describedby")).toBe("tags-error");
+  });
+
+  it("крестик — иконка Close 16 px в зоне 44×44, цвет muted → foreground на hover и press (D-84)", async () => {
+    const { container, render } = mounted();
+    await render(
+      <TagChip
+        variant="custom"
+        label="своё"
+        removeLabel="Убрать тег своё"
+        onRemove={vi.fn()}
+        testID="custom"
+      />,
+    );
+
+    const remove = container.querySelector('[aria-label="Убрать тег своё"]') as HTMLElement;
+    // The typed «×» is gone: the cross is an icon, and the svg keeps itself out
+    // of the accessible name (the button's `aria-label` names the action).
+    expect(remove.textContent).toBe("");
+    const icon = remove.querySelector("svg") as SVGElement;
+    expect(icon).not.toBeNull();
+    expect(icon.getAttribute("width")).toBe("16");
+    expect(icon.getAttribute("height")).toBe("16");
+    expect(icon.getAttribute("stroke")).toBe("currentColor");
+    expect(icon.getAttribute("aria-hidden")).toBe("true");
+
+    // The 44 px touch target stays; the ink is muted at rest and darkens.
+    expect(stateValues(remove, "base", "min-height")).toContain("var(--t-size-touch-target)");
+    expect(stateValues(remove, "base", "min-width")).toContain("var(--t-size-touch-target)");
+    expect(stateValues(remove, "base", "color")).toContain("var(--muted-foreground)");
+    expect(stateValues(remove, "hover", "color")).toContain("var(--foreground)");
+    expect(stateValues(remove, "press", "color")).toContain("var(--foreground)");
+    expect(declarationsFor(remove, "color").map((one) => stateOf(one))).toEqual(
+      expect.arrayContaining(["base", "hover", "press"]),
+    );
   });
 });
 
@@ -331,7 +372,27 @@ describe("TagChip: карточка", () => {
     expect(chip.getAttribute("tabindex")).toBeNull();
   });
 
-  it("длинный свой текст остаётся целиком и переносится по ширине", async () => {
+  /**
+   * CLE-150: tags stand on the photo, so the chip has a translucent `$surface`
+   * plate under the label — a layer of its own, not an opacity on the chip, which
+   * would dim the text too.
+   */
+  it("подложка полупрозрачная и не перехватывает нажатия", async () => {
+    const { container, render } = mounted();
+    await render(<TagChip variant="card" label="мечта" testID="tag" />);
+
+    const plate = container.querySelector('[data-testid="tag-plate"]') as HTMLElement;
+    expect(plate).not.toBeNull();
+    expect(plate.getAttribute("aria-hidden")).not.toBeNull();
+    const style = getComputedStyle(plate);
+    expect(style.position).toBe("absolute");
+    expect(style.opacity).toBe("0.9");
+    expect(style.pointerEvents).toBe("none");
+    expect(getComputedStyle(plate.parentElement!).position).toBe("relative");
+    expect(getComputedStyle(plate.nextElementSibling!).zIndex).toBe("1");
+  });
+
+  it("длинный свой текст обрезается многоточием в одну строку", async () => {
     const label = "очень длинный собственный тег";
     const { container, render } = mounted();
     await render(<TagChip variant="card" label={label} testID="tag" />);
@@ -339,6 +400,11 @@ describe("TagChip: карточка", () => {
     const chip = container.querySelector('[data-testid="tag"]') as HTMLElement;
     expect(chip.textContent).toBe(label);
     expect(getComputedStyle(chip).maxWidth).toBe("100%");
+    const text = chip.querySelector("span") as HTMLElement;
+    const style = getComputedStyle(text);
+    expect(style.textOverflow).toBe("ellipsis");
+    expect(style.whiteSpace).toBe("nowrap");
+    expect(style.overflow).toBe("hidden");
   });
 
   it("доступное имя заменяет видимый текст, когда он неполон", async () => {
@@ -367,7 +433,7 @@ function hiddenSummary(hidden: number, labels: readonly string[]): string {
 }
 
 describe("TagChipList", () => {
-  it("показывает не больше трёх чипов, остальные сворачивает в «+N»", async () => {
+  it("три тега: первый тег и «+2» — две «места» карточки", async () => {
     const { container, render } = mounted();
     await render(
       <TagChipList
@@ -380,85 +446,121 @@ describe("TagChipList", () => {
 
     const row = container.querySelector('[data-testid="tags"]') as HTMLElement;
     expect(row).not.toBeNull();
-    expect(row.childElementCount).toBe(4);
-    expect(getComputedStyle(row).flexWrap).toBe("wrap");
+    expect(row.childElementCount).toBe(2);
+    // CLE-150: a card keeps the row on one line, so the tags never spill onto a
+    // second line over the photo.
+    expect(getComputedStyle(row).flexWrap).toBe("nowrap");
     expect(container.querySelector('[data-testid="tags-0"]')?.textContent).toBe("мечта");
-    expect(container.querySelector('[data-testid="tags-1"]')?.textContent).toBe("нужно сейчас");
-    expect(container.querySelector('[data-testid="tags-2"]')?.textContent).toBe("когда-нибудь");
+    expect(container.querySelector('[data-testid="tags-1"]')).toBeNull();
     const more = container.querySelector('[data-testid="tags-more"]') as HTMLElement;
-    expect(more.textContent).toBe("+2");
-    expect(more.getAttribute("aria-label")).toBe("Ещё теги (2): своё, ещё одно");
+    expect(more.textContent).toBe("+4");
+    expect(more.getAttribute("aria-label")).toBe(
+      "Ещё теги (4): нужно сейчас, когда-нибудь, своё, ещё одно",
+    );
+    // The visible chip shrinks and cuts its label; the «+N» chip keeps its size.
+    const first = container.querySelector('[data-testid="tags-0"]') as HTMLElement;
+    expect(getComputedStyle(first).flexShrink).toBe("1");
+    expect(getComputedStyle(first).minWidth).toBe("0px");
+    expect(getComputedStyle(more).flexShrink).toBe("0");
     expect(container.querySelectorAll('[role="checkbox"]')).toHaveLength(0);
     expect(container.querySelectorAll('[role="button"]')).toHaveLength(0);
   });
 
-  /** `DESIGN.md` -> WishCard: exactly three tags still fit; the fourth starts «+N». */
-  it("граница: три тега без «+N»", async () => {
+  /** `DESIGN.md` → WishCard: one tag is one chip, two tags are two chips. */
+  it("граница: два тега без «+N»", async () => {
+    const { container, render } = mounted();
+    await render(
+      <TagChipList
+        labels={["мечта", "нужно сейчас"]}
+        moreLabel={plusHidden}
+        testID="two"
+      />,
+    );
+
+    const row = container.querySelector('[data-testid="two"]') as HTMLElement;
+    expect(row).not.toBeNull();
+    expect(row.childElementCount).toBe(2);
+    expect(container.querySelector('[data-testid="two-0"]')?.textContent).toBe("мечта");
+    expect(container.querySelector('[data-testid="two-1"]')?.textContent).toBe("нужно сейчас");
+    expect(container.querySelector('[data-testid="two-more"]')).toBeNull();
+  });
+
+  it("граница: третий тег сворачивается в «+2» с доступным именем", async () => {
     const { container, render } = mounted();
     await render(
       <TagChipList
         labels={["мечта", "нужно сейчас", "когда-нибудь"]}
         moreLabel={plusHidden}
+        moreAccessibilityLabel={hiddenSummary}
         testID="three"
       />,
     );
 
     const row = container.querySelector('[data-testid="three"]') as HTMLElement;
-    expect(row).not.toBeNull();
-    expect(row.childElementCount).toBe(3);
+    expect(row.childElementCount).toBe(2);
     expect(container.querySelector('[data-testid="three-0"]')?.textContent).toBe("мечта");
-    expect(container.querySelector('[data-testid="three-1"]')?.textContent).toBe("нужно сейчас");
-    expect(container.querySelector('[data-testid="three-2"]')?.textContent).toBe("когда-нибудь");
-    expect(container.querySelector('[data-testid="three-more"]')).toBeNull();
+    expect(container.querySelector('[data-testid="three-1"]')).toBeNull();
+    const more = container.querySelector('[data-testid="three-more"]') as HTMLElement;
+    expect(more.textContent).toBe("+2");
+    expect(more.getAttribute("aria-label")).toBe("Ещё теги (2): нужно сейчас, когда-нибудь");
+    expect(row.textContent).not.toContain("нужно сейчас");
   });
 
-  it("граница: четвёртый тег сворачивается в «+1» с доступным именем", async () => {
+  it("один тег — один чип без «+N»", async () => {
+    const { container, render } = mounted();
+    await render(<TagChipList labels={["мечта"]} moreLabel={plusHidden} testID="tags" />);
+
+    expect(container.textContent).toBe("мечта");
+    expect(container.querySelector('[data-testid="tags-more"]')).toBeNull();
+  });
+
+  /** The wish page: every tag, no «+N» (`DESIGN.md` → WishCard, CLE-150). */
+  it("slots=\"all\" показывает все теги развёрнуто", async () => {
     const { container, render } = mounted();
     await render(
       <TagChipList
         labels={["мечта", "нужно сейчас", "когда-нибудь", "своё"]}
-        moreLabel={plusHidden}
-        moreAccessibilityLabel={hiddenSummary}
-        testID="four"
-      />,
-    );
-
-    const row = container.querySelector('[data-testid="four"]') as HTMLElement;
-    expect(row.childElementCount).toBe(4);
-    expect(container.querySelector('[data-testid="four-0"]')?.textContent).toBe("мечта");
-    expect(container.querySelector('[data-testid="four-1"]')?.textContent).toBe("нужно сейчас");
-    expect(container.querySelector('[data-testid="four-2"]')?.textContent).toBe("когда-нибудь");
-    expect(container.querySelector('[data-testid="four-3"]')).toBeNull();
-    const more = container.querySelector('[data-testid="four-more"]') as HTMLElement;
-    expect(more.textContent).toBe("+1");
-    expect(more.getAttribute("aria-label")).toBe("Ещё теги (1): своё");
-    expect(row.textContent).not.toContain("своё");
-  });
-
-  it("без скрытых тегов «+N» нет", async () => {
-    const { container, render } = mounted();
-    await render(
-      <TagChipList labels={["мечта", "своё"]} moreLabel={plusHidden} testID="tags" />,
-    );
-
-    expect(container.textContent).toBe("мечтасвоё");
-    expect(container.querySelector('[data-testid="tags-more"]')).toBeNull();
-  });
-
-  it("max задаёт число видимых чипов", async () => {
-    const { container, render } = mounted();
-    await render(
-      <TagChipList
-        labels={["мечта", "своё", "ещё одно"]}
-        max={1}
+        slots="all"
         moreLabel={plusHidden}
         testID="tags"
       />,
     );
 
-    expect(container.querySelector('[data-testid="tags-0"]')?.textContent).toBe("мечта");
-    expect(container.querySelector('[data-testid="tags-1"]')).toBeNull();
-    expect(container.querySelector('[data-testid="tags-more"]')?.textContent).toBe("+2");
+    const row = container.querySelector('[data-testid="tags"]') as HTMLElement;
+    expect(row.childElementCount).toBe(4);
+    expect(container.querySelector('[data-testid="tags-3"]')?.textContent).toBe("своё");
+    expect(container.querySelector('[data-testid="tags-more"]')).toBeNull();
+    // The wish page may wrap and keeps every chip at its natural width.
+    expect(getComputedStyle(row).flexWrap).toBe("wrap");
+    const first = container.querySelector('[data-testid="tags-0"]') as HTMLElement;
+    expect(getComputedStyle(first).flexShrink).toBe("0");
+  });
+
+  /**
+   * CLE-150 (п. 1 ревью): two long tags on a card stay in one line — both visible
+   * chips shrink, and the ellipsis of the label does the rest. The «+N» chip is not
+   * squeezed (the five-tag test above), or the count would become unreadable first.
+   */
+  it("числовой slots: две длинные подписи сжимаются в одной строке", async () => {
+    const first = "пледы и покрывала на";
+    const second = "настольные книги про";
+    expect(first).toHaveLength(20);
+    expect(second).toHaveLength(20);
+    const { container, render } = mounted();
+    await render(<TagChipList labels={[first, second]} moreLabel={plusHidden} testID="long" />);
+
+    const row = container.querySelector('[data-testid="long"]') as HTMLElement;
+    expect(getComputedStyle(row).flexWrap).toBe("nowrap");
+    expect(row.childElementCount).toBe(2);
+    for (const id of ["long-0", "long-1"]) {
+      const chip = container.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+      expect(getComputedStyle(chip).flexShrink).toBe("1");
+      expect(getComputedStyle(chip).minWidth).toBe("0px");
+      expect(
+        getComputedStyle(chip.querySelector("span") as HTMLElement).textOverflow,
+      ).toBe("ellipsis");
+    }
+    expect(container.querySelector('[data-testid="long-more"]')).toBeNull();
   });
 
   it("пустой список не рисует ряд", async () => {
@@ -507,5 +609,32 @@ describe("TagChip: на вебе нет нативных a11y-пропсов", (
     } finally {
       errors.mockRestore();
     }
+  });
+});
+
+/**
+ * CLE-129: a fixed tag is a control, so an unselected chip fills `$muted` on hover
+ * and changes it with the `quick` preset. A selected chip stays the accent state,
+ * which the muted fill would paint over.
+ */
+describe("TagChip: hover и плавность", () => {
+  it("невыбранный чип заливается muted на hover, переход 160 мс", async () => {
+    const { container, render } = mounted();
+    await render(<TagChip label="мечта" onPress={vi.fn()} />);
+    const chip = container.querySelector('[role="checkbox"]') as HTMLElement;
+
+    expect(stateValues(chip, "hover", "background-color")).toEqual(["var(--muted)"]);
+    expect(chip.style.transition).toContain("160ms");
+  });
+
+  it("выбранный чип сохраняет свою заливку: muted hover не появляется", async () => {
+    const { container, render } = mounted();
+    await render(<TagChip label="мечта" selected onPress={vi.fn()} />);
+    const chip = container.querySelector('[role="checkbox"]') as HTMLElement;
+
+    expect(stateValues(chip, "base", "background-color")).toEqual(["var(--accent)"]);
+    expect(stateValues(chip, "hover", "background-color")).toEqual([]);
+    // The frame still answers the pointer.
+    expect(stateValues(chip, "hover", "border-color")).toEqual(["var(--foreground)"]);
   });
 });

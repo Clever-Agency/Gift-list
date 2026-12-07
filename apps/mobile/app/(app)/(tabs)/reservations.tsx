@@ -4,12 +4,18 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { ClientResult } from "@/api/client";
-import { fetchReservations, updateReservation } from "@/api/reservations";
+import {
+  fetchReservations,
+  markReservationGiven,
+  updateReservation,
+  type ReservationUpdateResult,
+} from "@/api/reservations";
 import { releaseMyReservation } from "@/api/viewer-gift";
 import { useAuth } from "@/session/auth-context";
-import { mutationErrorMessage } from "@/session/form-issue";
-import { GiftCardMenu, type GiftCardMenuAction } from "@/ui/gift-card-menu";
-import { ReservationExtendDialog } from "@/ui/reservation-extend-dialog";
+import { mutationErrorMessage, signOutErrorMessage } from "@/session/form-issue";
+import { ConfirmDialog } from "@/ui/confirm-dialog";
+import { GiftCardMenu, type GiftCardMenuAction, type GiftCardMenuItem } from "@/ui/gift-card-menu";
+import { canExtendReservation, ReservationExtendDialog } from "@/ui/reservation-extend-dialog";
 import { ReservationReleaseConfirm } from "@/ui/reservation-release-confirm";
 import type { ReservationVisibilityValues } from "@/ui/reservation-visibility";
 import { ReservationsScreen as ReservationsView, type ReservationsState } from "@/ui/reservations-screen";
@@ -92,11 +98,6 @@ function ReservationsContent({
   const [attempt, setAttempt] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  // The open «Кто видит, что это я» blocks, by gift id. The screen owns them, so the
-  // card stays a plain presentation of the stored values.
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(function noneOpen() {
-    return new Set<string>();
-  });
   // The cards with a request in flight: the other cards stay usable, and a second
   // tap on the same card sends nothing.
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(function noneBusy() {
@@ -111,15 +112,42 @@ function ReservationsContent({
   const menuReturn = useRef<string | null>(null);
   const menuNodes = useRef(new Map<string, FocusTarget | null>());
 
-  // The release of one's own reservation keeps the confirm of Story 5.2.
+  // «Снять бронь» — the one visible action of the card. Its confirm of Story 5.2 is
+  // owned here; the closed confirm returns focus to the button that opened it.
   const [releaseFor, setReleaseFor] = useState<ReservationCard | null>(null);
   const [releaseBusy, setReleaseBusy] = useState(false);
+  const [releaseReturnId, setReleaseReturnId] = useState<string | null>(null);
+  const releaseNodes = useRef(new Map<string, FocusTarget | null>());
+
+  // «Купил» / «Подарил»: the irreversible confirm (D-80, правило 5). The question is
+  // asked before anything is sent, «Отмена» changes nothing, and the answer closes
+  // the layer either way: a failure is a toast, not an optimistic card.
+  const [confirmFor, setConfirmFor] = useState<{
+    card: ReservationCard;
+    kind: "bought" | "given";
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [confirmReturnId, setConfirmReturnId] = useState<string | null>(null);
 
   // The extension: the card it belongs to, its request in flight and the sentence of
-  // a rejected day («Выберите дату не позже {max}.»).
+  // a rejected day («Выберите дату не позже {max}.»). `extendFormKey` is raised on
+  // every opening, so the day starts fresh without remounting the layer while it
+  // closes — that remount would swallow `onClosed` and the return of focus.
   const [extendFor, setExtendFor] = useState<ReservationCard | null>(null);
   const [extendBusy, setExtendBusy] = useState(false);
   const [extendError, setExtendError] = useState<string | undefined>(undefined);
+  const [extendFormKey, setExtendFormKey] = useState(0);
+  const [extendReturnId, setExtendReturnId] = useState<string | null>(null);
+
+  // A switch pressed in the ⋮ asks for one visibility action. The effect owns the
+  // request, so the items of the menu stay pure state setters: a ref is read in the
+  // effect path, never while the screen renders. Every press makes a new ask (the
+  // growing `seq`), so two presses in a row are two requests, not one cached value.
+  const [visibilityAsk, setVisibilityAsk] = useState<{
+    seq: number;
+    card: ReservationCard;
+    next: boolean;
+  } | null>(null);
 
   // A refocus refresh is silent (only «Повторить» shows the skeleton) and its answer
   // is dropped if the screen blurred before it arrived.
@@ -150,7 +178,7 @@ function ReservationsContent({
     const signedOut = await auth.signOut();
     if (!signedOut.ok) {
       onSessionExpired(false);
-      setToast({ message: app("form.network"), tone: "error" });
+      setToast({ message: signOutErrorMessage(signedOut, app("form.network"), common), tone: "error" });
     }
     return signedOut.ok;
   }
@@ -239,6 +267,11 @@ function ReservationsContent({
           }
         : current,
     );
+    // The ⋮ menu keeps a copy of its card: a switch pressed inside it must read the
+    // answer of the server, not the snapshot it was opened with.
+    setMenuFor(function freshenMenu(current) {
+      return current !== null && current.giftId === reservation.giftId ? reservation : current;
+    });
   }
 
   /**
@@ -291,8 +324,21 @@ function ReservationsContent({
   }
 
   async function sendAction(card: ReservationCard, body: ReservationActionBody): Promise<boolean> {
+    return send(card, function request() {
+      return updateReservation(card.giftId, body);
+    });
+  }
+
+  /**
+   * One request of one card inside the shared busy/in-flight frame: whichever action
+   * runs, a second tap of the same card waits for this answer.
+   */
+  async function send(
+    card: ReservationCard,
+    request: () => Promise<ReservationUpdateResult>,
+  ): Promise<boolean> {
     if (!startCard(card)) return false;
-    const result = await updateReservation(card.giftId, body).finally(function release() {
+    const result = await request().finally(function release() {
       finishCard(card);
     });
     if (result.ok) {
@@ -304,32 +350,89 @@ function ReservationsContent({
   }
 
   /** «Купил»: only the flag changes — phase, deadline and switches stay (AD-9). */
-  async function changeBought(card: ReservationCard, value: boolean) {
-    await sendAction(card, { action: "bought", value });
+  async function markBought(card: ReservationCard) {
+    await sendAction(card, { action: "bought", value: true });
   }
 
-  /** Both switches travel in one `visibility` action; the answer replaces the card. */
+  /**
+   * «Подарил» (Story 5.7): the server moves the reservation into `GIVEN` and answers
+   * the updated card, so the phase under the deadline reads «Подарено» at once.
+   * A repeated press is a no-op success on the server; the card sends one request
+   * at a time, so a double tap never leaves twice.
+   */
+  async function markGiven(card: ReservationCard) {
+    await send(card, function request() {
+      return markReservationGiven(card.giftId);
+    });
+  }
+
+  /**
+   * «Купил» / «Подарил» из ⋮ сначала спрашивают (D-80, `docs/ui-rules.md` → правило 5):
+   * один `alertdialog` с фиксированной фразой «Отменить это действие будет нельзя.» и
+   * «Отменой» с фокусом при открытии. Меню к этому моменту уже ушло из дерева, поэтому
+   * закрытое подтверждение возвращает фокус на ⋮ карточки.
+   */
+  function askConfirm(card: ReservationCard, kind: "bought" | "given") {
+    setConfirmReturnId(card.giftId);
+    setConfirmFor({ card, kind });
+  }
+
+  /**
+   * «Подтвердить» подтверждения: одно действие карточки. Ответ закрывает слой в любом
+   * случае — успех заменяет карточку, ошибка уходит тостом и карточка не подменяется
+   * оптимистично (Story 5.9).
+   */
+  async function submitConfirm() {
+    const ask = confirmFor;
+    if (!ask || confirmBusy) return;
+    if (inFlight.current.has(ask.card.giftId)) return;
+    setConfirmBusy(true);
+    if (ask.kind === "bought") {
+      await markBought(ask.card);
+    } else {
+      await markGiven(ask.card);
+    }
+    setConfirmBusy(false);
+    setConfirmFor(null);
+  }
+
+  function cancelConfirm() {
+    if (confirmBusy) return;
+    setConfirmFor(null);
+  }
+
+  /** The irreversible confirm has left the tree: focus goes back to the ⋮ of the card. */
+  function confirmClosed() {
+    if (confirmReturnId !== null) restoreFocus(menuNodes.current.get(confirmReturnId));
+  }
+
+  /** The visibility switch travels in one `visibility` action; the answer replaces the card. */
   async function changeVisibility(card: ReservationCard, next: ReservationVisibilityValues) {
     await sendAction(card, {
       action: "visibility",
-      holderVisibleToOwner: next.holderVisibleToOwner,
       holderVisibleToOthers: next.holderVisibleToOthers,
     });
   }
 
-  function toggleVisibility(giftId: string) {
-    setExpanded(function flip(current) {
-      const next = new Set(current);
-      if (next.has(giftId)) next.delete(giftId);
-      else next.add(giftId);
-      return next;
-    });
-  }
+  // The ⋮ switch only records the ask; the request itself runs here, outside render.
+  useEffect(
+    function sendVisibilityAsk() {
+      if (visibilityAsk === null) return;
+      void changeVisibility(visibilityAsk.card, {
+        holderVisibleToOthers: visibilityAsk.next,
+      });
+    },
+    // `changeVisibility` is new on every render; the ask object is what triggers it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibilityAsk],
+  );
 
   function openExtend(card: ReservationCard) {
     // R1 (CLE-119): one request at a time per card — a dialog is not opened over
     // an action that is already in flight.
-    if (inFlight.current.has(card.giftId)) return;
+    if (busyIds.has(card.giftId)) return;
+    setExtendReturnId(card.giftId);
+    setExtendFormKey((value) => value + 1);
     setExtendError(undefined);
     setExtendFor(card);
   }
@@ -385,9 +488,17 @@ function ReservationsContent({
   }
 
   /**
-   * «Снять бронь» of the ⋮: the existing release of Story 5.2. The card is removed
-   * on success; a lost race or a vanished reservation rereads the list; a broken
-   * connection keeps the card and reports itself.
+   * The extend dialog has left the tree: focus goes back to the ⋮ of the card — the
+   * «Продлить до…» item lived in its menu and no longer exists in the tree.
+   */
+  function extendClosed() {
+    if (extendReturnId !== null) restoreFocus(menuNodes.current.get(extendReturnId));
+  }
+
+  /**
+   * «Снять бронь» — the one visible action of the card (Story 5.2/5.9). The card is
+   * removed on success; a lost race or a vanished reservation rereads the list; a
+   * broken connection keeps the card and reports itself.
    */
   async function submitRelease() {
     const card = releaseFor;
@@ -418,6 +529,17 @@ function ReservationsContent({
     setMenuFor(card);
   }
 
+  /** The release confirm has left the tree: focus goes back to «Снять бронь». */
+  function releaseClosed() {
+    if (releaseReturnId !== null) restoreFocus(releaseNodes.current.get(releaseReturnId));
+  }
+
+  function releaseNodeFor(giftId: string) {
+    return function rememberReleaseNode(node: FocusTarget | null) {
+      releaseNodes.current.set(giftId, node);
+    };
+  }
+
   function menuNodeFor(giftId: string) {
     return function rememberMenuNode(node: FocusTarget | null) {
       menuNodes.current.set(giftId, node);
@@ -443,25 +565,80 @@ function ReservationsContent({
     setMenuFor(null);
   }
 
-  function menuActions(card: ReservationCard): GiftCardMenuAction[] {
-    return [
-      {
-        key: "release",
-        // Story 5.2: releasing one's own reservation is an ordinary action, so the
-        // menu item is not coral — `destructive` stays for the owner's release of
-        // someone else's reservation (`DESIGN.md` → Colors → Destructive).
-        label: t("release"),
-        onPress: function askRelease() {
-          setReleaseFor(card);
+  /**
+   * Remembers the card whose «Снять бронь» asked for the confirm, so the closed
+   * confirm returns there. This is state, not a ref: the value is written when the
+   * button is pressed and read by the `onClosed` callback of the confirm.
+   */
+  function askRelease(card: ReservationCard) {
+    setReleaseReturnId(card.giftId);
+    setReleaseFor(card);
+  }
+
+  /**
+   * The ⋮ of a reservation (Story 5.9, D-80, `docs/ui-rules.md` → правило 3): the
+   * one visible action is «Снять бронь», so «Купил», «Подарил», «Продлить до…» and
+   * the visibility switch live here. Items follow the server state: a bought flag
+   * cannot be unset, `GIVEN` has no «Подарил» and no extension, and the extension
+   * disappears once the deadline day has passed (D-12, CLE-124/S9b-3).
+   */
+  function menuActions(card: ReservationCard): GiftCardMenuItem[] {
+    const busy = busyIds.has(card.giftId);
+    const items: GiftCardMenuItem[] = [];
+    if (!card.bought) {
+      items.push({
+        key: "bought",
+        label: t("bought"),
+        disabled: busy,
+        onPress: function askBoughtOfCard() {
+          askConfirm(card, "bought");
         },
+      });
+    }
+    if (card.phase !== "GIVEN") {
+      items.push({
+        key: "given",
+        label: t("given"),
+        disabled: busy,
+        onPress: function askGivenOfCard() {
+          askConfirm(card, "given");
+        },
+      });
+      if (canExtendReservation(card, timeZone)) {
+        items.push({
+          key: "extend",
+          label: t("extend"),
+          disabled: busy,
+          onPress: function extendOfCard() {
+            openExtend(card);
+          },
+        });
+      }
+    }
+    items.push({
+      key: "visibility",
+      kind: "switch",
+      label: t("visibility.others"),
+      checked: card.holderVisibleToOthers,
+      disabled: busy,
+      onChange: function changeVisibilityOfCard(next) {
+        setVisibilityAsk(function newAsk(current) {
+          return { seq: (current?.seq ?? 0) + 1, card, next };
+        });
       },
-    ];
+    });
+    return items;
   }
 
   function openGift(card: ReservationCard) {
     // The server decides `canOpenGift`; a card without it never becomes a link.
     if (!card.canOpenGift) return;
-    router.push({ pathname: "/gifts/[id]", params: { id: card.giftId } });
+    // D-78 / правило 13: «Назад» со страницы желания возвращает в «Мои брони», а не
+    // в вишлист владельца: отсюда пришли.
+    router.push({
+      pathname: "/gifts/[id]",
+      params: { id: card.giftId, from: "reservations" },
+    });
   }
 
   function dismissToast() {
@@ -472,20 +649,16 @@ function ReservationsContent({
     <>
       <ReservationsView
         state={state}
-        expanded={expanded}
         busyIds={busyIds}
         onRetry={retry}
         onOpenGift={openGift}
         onMenu={openMenu}
-        onExtend={openExtend}
-        onToggleVisibility={toggleVisibility}
-        onBoughtChange={function changeBoughtOf(card, value) {
-          void changeBought(card, value);
-        }}
-        onVisibilityChange={function changeVisibilityOf(card, next) {
-          void changeVisibility(card, next);
+        onRelease={function releaseOf(card) {
+          askRelease(card);
         }}
         menuRefFor={menuNodeFor}
+        releaseRefFor={releaseNodeFor}
+        menuOpenId={menuFor?.giftId ?? null}
       />
       <GiftCardMenu
         open={menuFor !== null}
@@ -503,18 +676,40 @@ function ReservationsContent({
         open={releaseFor !== null}
         busy={releaseBusy}
         onClose={cancelRelease}
+        onClosed={releaseClosed}
         onConfirm={function confirmRelease() {
           void submitRelease();
         }}
       />
+      {/* D-80 / правило 5: «Купил» и «Подарил» необратимы и спрашивают первыми. */}
+      <ConfirmDialog
+        variant="irreversible"
+        visible={confirmFor !== null}
+        title={
+          confirmFor === null
+            ? ""
+            : confirmFor.kind === "bought"
+              ? t("boughtConfirm", { title: confirmFor.card.titleSnapshot })
+              : t("givenConfirm", { title: confirmFor.card.titleSnapshot })
+        }
+        confirmLabel={confirmFor?.kind === "bought" ? t("bought") : t("given")}
+        cancelLabel={t("cancel")}
+        busy={confirmBusy}
+        onConfirm={function confirmIrreversible() {
+          void submitConfirm();
+        }}
+        onCancel={cancelConfirm}
+        onClosed={confirmClosed}
+      />
       <ReservationExtendDialog
-        key={extendFor === null ? "closed" : `open-${extendFor.giftId}`}
+        key={`extend-${extendFormKey}`}
         open={extendFor !== null}
         timeZone={timeZone}
         currentDueOn={extendFor?.dueAt}
         busy={extendBusy}
         dateError={extendError}
         onClose={cancelExtend}
+        onClosed={extendClosed}
         onConfirm={function confirmExtend(dueOn) {
           void submitExtend(dueOn);
         }}

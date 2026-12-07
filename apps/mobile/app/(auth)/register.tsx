@@ -175,6 +175,7 @@ export default function RegisterScreen() {
       return;
     }
     setPending(true);
+    const sessionRevision = auth.getSessionRevision();
     const result = await apiRequest<{ user: Me; next: string }>("/api/v1/register", {
       method: "POST",
       body: parsed.data,
@@ -199,7 +200,7 @@ export default function RegisterScreen() {
       return;
     }
     landing.current = safeNextPath(result.data.next);
-    auth.setUser(result.data.user);
+    auth.setUser(result.data.user, sessionRevision);
     router.replace(landing.current as "/");
   }
 
@@ -247,7 +248,7 @@ export default function RegisterScreen() {
           <Text kind="body">{t("register.forReserve", { title: reserveTitle })}</Text>
         ) : null}
         {issue && !issue.field ? (
-          <Text role="alert" aria-live="polite">
+          <Text role="alert">
             {issue.text}
           </Text>
         ) : null}
@@ -256,6 +257,7 @@ export default function RegisterScreen() {
           label={t("form.email")}
           value={email}
           onChangeText={change("email", setEmail)}
+          required
           error={fieldError("email")}
           input={{
             autoCapitalize: "none",
@@ -278,6 +280,7 @@ export default function RegisterScreen() {
           onChangeText={change("password", setPassword)}
           error={fieldError("password")}
           hint={password.length < PASSWORD_MIN ? t("form.passwordRules") : undefined}
+          required
           showLabel={t("form.showPassword")}
           input={{
             autoCapitalize: "none",
@@ -294,6 +297,7 @@ export default function RegisterScreen() {
           value={confirm}
           onChangeText={change("confirm", setConfirm)}
           error={confirmError}
+          required
           showLabel={t("form.showPassword")}
           input={{
             autoCapitalize: "none",
@@ -310,6 +314,7 @@ export default function RegisterScreen() {
           label={t("form.name")}
           value={displayName}
           onChangeText={change("displayName", setDisplayName)}
+          required
           error={fieldError("displayName")}
           input={{ autoComplete: "name", textContentType: "name" }}
         />
@@ -318,6 +323,7 @@ export default function RegisterScreen() {
           label={t("form.nick")}
           value={nick}
           onChangeText={change("nick", setNick)}
+          required
           error={nickError}
           hint={nickPreview}
           input={{

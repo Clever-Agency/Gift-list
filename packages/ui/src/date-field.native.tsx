@@ -5,6 +5,8 @@ import { Platform } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Button } from "./button";
 import { Pressable } from "./pressable";
+import { RequiredMark } from "./required-mark";
+import { requiredA11yLabel } from "./required-a11y";
 import { Text } from "./text";
 
 export type DateFieldProps = {
@@ -12,17 +14,28 @@ export type DateFieldProps = {
   /** `YYYY-MM-DD`, or `""` when the owner has not chosen a day. */
   value: string;
   onChange: (value: string) => void;
-  /** Inclusive lower bound, `YYYY-MM-DD`. */
+  /** Inclusive lower bound, `YYYY-MM-DD`. The picker enforces it. */
   min?: string;
+  /** Inclusive upper bound, `YYYY-MM-DD`. The picker enforces it. */
+  max?: string;
   error?: string;
   hint?: string;
-  clearLabel: string;
+  clearLabel?: string;
+  /**
+   * `false` hides the clear button of a date that cannot be empty, e.g. a
+   * reservation deadline. Defaults to `true`.
+   */
+  clearable?: boolean;
   /** The button text when no day is chosen. */
   placeholder: string;
   /** Shown on the button when a day is chosen, already formatted. */
   displayValue?: string;
   /** Closes the iOS sheet. */
   doneLabel: string;
+  /** The date cannot be empty (e.g. a reservation deadline): a `*` after the label (D-84). */
+  required?: boolean;
+  /** Phone only: the word the `*` stands for, read in the button's accessible name. */
+  requiredLabel?: string;
   testID?: string;
 };
 
@@ -48,17 +61,22 @@ export const DateField = forwardRef<unknown, DateFieldProps>(function DateField(
     value,
     onChange,
     min,
+    max,
     error,
     hint,
     clearLabel,
+    clearable,
     placeholder,
     displayValue,
     doneLabel,
+    required,
+    requiredLabel,
     testID,
   },
   ref,
 ) {
   const described = error || hint;
+  const showClear = clearable !== false && clearLabel !== undefined && value !== "";
   const [open, setOpen] = useState(false);
   const selected = value === "" ? new Date() : dateFromDay(value);
 
@@ -82,6 +100,7 @@ export const DateField = forwardRef<unknown, DateFieldProps>(function DateField(
 
   const chosen = value === "" ? placeholder : `${label}, ${displayValue ?? value}`;
   const buttonLabel = error ? `${chosen}. ${error}` : chosen;
+  const accessibleLabel = requiredA11yLabel(buttonLabel, required, requiredLabel);
 
   const picker = (
     <DateTimePicker
@@ -89,6 +108,7 @@ export const DateField = forwardRef<unknown, DateFieldProps>(function DateField(
       mode="date"
       display={Platform.OS === "ios" ? "inline" : "default"}
       minimumDate={min ? dateFromDay(min) : undefined}
+      maximumDate={max ? dateFromDay(max) : undefined}
       onChange={handleChange}
     />
   );
@@ -97,11 +117,12 @@ export const DateField = forwardRef<unknown, DateFieldProps>(function DateField(
     <YStack gap="$1" testID={testID}>
       <Text kind="label">
         {label}
+        {required ? <RequiredMark /> : null}
       </Text>
       <Pressable
         ref={ref as never}
         role="button"
-        aria-label={buttonLabel}
+        aria-label={accessibleLabel}
         accessibilityHint={error ? undefined : hint}
         onPress={openPicker}
         minHeight="$control-height"
@@ -116,7 +137,7 @@ export const DateField = forwardRef<unknown, DateFieldProps>(function DateField(
           {value === "" ? placeholder : (displayValue ?? value)}
         </Text>
       </Pressable>
-      {value !== "" ? (
+      {showClear ? (
         <Pressable
           role="button"
           aria-label={clearLabel}

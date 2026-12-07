@@ -44,10 +44,10 @@ function sample(overrides: Partial<GiftCard> = {}): GiftCard {
 function cards() {
   return (
     <>
-      <WishCard gift={sample({ id: "gift-1" })} width={156} closed />
+      <WishCard gift={sample({ id: "gift-1" })} width="100%" closed />
       <WishCard
         gift={sample({ id: "gift-2", title: "Свитер", priceAmount: 1050, priceCurrency: "BYN" })}
-        width={156}
+        width="100%"
         closed
       />
     </>

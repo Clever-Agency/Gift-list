@@ -9,8 +9,6 @@ import { WishCard } from "@/ui/gift-card";
 import { GiftForm } from "@/ui/gift-form";
 import { TextField } from "@/ui/text-field";
 import { ToastHost } from "@/ui/toast";
-import { VisibilityChip } from "@/ui/visibility-chip";
-import { VisibilityPicker } from "@/ui/visibility-picker";
 
 /**
  * CLE-64: «в React DevTools нет `Anonymous` для наших компонентов». DevTools takes
@@ -38,6 +36,15 @@ vi.mock("expo-linking", () => ({ openURL: () => Promise.resolve() }));
  */
 vi.mock("expo-font", () => ({ useFonts: () => [true, null] }));
 
+/**
+ * The build version of `app-version/current-version` (CLE-86): the support row of
+ * `/settings` reads it for the `mailto:` subject. The screens are imported for
+ * their names only, so the config is a plain object.
+ */
+vi.mock("expo-constants", () => ({
+  default: { expoConfig: { version: "0.1.0" } },
+}));
+
 vi.mock("expo-localization", () => ({
   getLocales: () => [{ languageTag: "ru" }],
 }));
@@ -64,6 +71,9 @@ vi.mock("expo-router", async () => {
   function Screen() {
     return null;
   }
+  function Redirect() {
+    return null;
+  }
   function Stack() {
     return null;
   }
@@ -83,7 +93,7 @@ vi.mock("expo-router", async () => {
     setParams() {},
   };
 
-  return { Link, router, Stack, useFocusEffect, useLocalSearchParams };
+  return { Link, Redirect, router, Stack, useFocusEffect, useLocalSearchParams };
 });
 
 vi.mock("expo-router/html", async () => {
@@ -280,20 +290,6 @@ const samples: { name: string; element: ReactElement }[] = [
     ),
   },
   { name: "WishCard", element: <WishCard gift={gift()} width={343} /> },
-  { name: "VisibilityChip", element: <VisibilityChip visibility="PUBLIC" onPress={noop} /> },
-  {
-    name: "VisibilityPicker",
-    element: (
-      <VisibilityPicker
-        visible
-        title="Плед"
-        value="PUBLIC"
-        onSelect={noop}
-        onClose={noop}
-        onClosed={noop}
-      />
-    ),
-  },
   { name: "GiftForm", element: <GiftForm submitting={false} onSubmit={noop} /> },
   {
     name: "TextField",
@@ -323,8 +319,6 @@ describe("CLE-64: имена компонентов в src/ui", () => {
         "ToastHost",
         "ConfirmDialog",
         "WishCard",
-        "VisibilityChip",
-        "VisibilityPicker",
         "GiftForm",
         "TextField",
       ]),

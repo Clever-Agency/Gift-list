@@ -4,9 +4,9 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { createTranslator } from "next-intl";
-import { getMessages, type SupportedLocale } from "@gift-list/contracts";
+import { type SupportedLocale } from "@gift-list/contracts";
+import { getWebMessages } from "@gift-list/contracts/web-messages";
 import { getInvitePreview } from "@/actions/invite-link";
-import { auth } from "@/lib/auth";
 import { invitePathForToken } from "@/lib/public-token";
 import { requestLocale } from "@/lib/request-locale";
 
@@ -32,11 +32,9 @@ export type InvitePage = { locale: SupportedLocale; view: InviteView };
  * once.
  *
  * - A malformed segment is the closed `not_found` before the session or database.
- * - A real session redirects only to the one-segment `/invite/{token}` built
- *   from the validated segment; the request pathname is never used as a target.
- *   Own link, existing friends and a `Block` are shown by the app screen.
- * - Without a session the page reads the preview action, which writes nothing:
- *   a page load or a messenger prefetch never creates a friendship.
+ * - Предпросмотр учитывает сессию и доступ к приглашению. Только успешный
+ *   предпросмотр для вошедшего содержит state и ведёт на экран приложения.
+ * - Для гостя успешный предпросмотр возвращает имя пригласившего.
  */
 export async function loadInvitePage(token: string): Promise<InvitePage> {
   const requestHeaders = await headers();
@@ -45,12 +43,10 @@ export async function loadInvitePage(token: string): Promise<InvitePage> {
   const to = invitePathForToken(token);
   if (to === null) return { locale, view: { kind: "not_found" } };
 
-  const session = await auth.api.getSession({ headers: requestHeaders });
-  if (session) return { locale, view: { kind: "redirect", to } };
-
   const preview = await getInvitePreview(token, requestHeaders);
   // An unknown token and a `Block` are the same closed answer without a name.
   if (!preview.ok) return { locale, view: { kind: "not_found" } };
+  if (preview.data.state !== undefined) return { locale, view: { kind: "redirect", to } };
 
   return {
     locale,
@@ -77,7 +73,7 @@ export const getInvitePage = cache(loadInvitePage);
  * closed `Приглашение не найдено — {brand}` title; Next injects `noindex` itself.
  */
 export function buildInviteMetadata(page: InvitePage, brand: string): Metadata {
-  const messages = getMessages(page.locale);
+  const messages = getWebMessages(page.locale);
   const t = createTranslator({ locale: page.locale, messages, namespace: "web.invite" });
   const web = createTranslator({ locale: page.locale, messages, namespace: "web" });
   const description = web("description");

@@ -23,7 +23,8 @@ The on/off switch of the settings rows (\`role="switch"\`, \`aria-checked\`). Th
 
 What is not a prop:
 
-- The colours follow \`components.switch\`: \`$primary\` on, \`$border-strong\` off, a \`$surface\` thumb in both themes.
+- The track uses \`$primary\` when on and \`$border-strong\` when off. The light \`$switch-thumb\` gets a 1 px \`$primary-foreground\` border when on.
+- The state is \`aria-checked\` for a browser and an explicit \`accessibilityState\` (\`checked\`, \`disabled\`) for TalkBack/VoiceOver: it is not mapped from a library attribute on a phone (\`switch-a11y.ts\` / \`switch-a11y.native.ts\`).
 - Keyboard: Space toggles it on the web (and Enter, through \`Pressable\`); a phone gets the same press through React Native.
 - The requested next state arrives through \`onChange\`, so the caller owns the request and its rollback. In the sandbox the switch keeps the state locally.
         `.trim(),
@@ -117,6 +118,13 @@ export const Off: Story = {
 export const On: Story = {
   tags: ["!dev"],
   args: { checked: true },
+};
+
+export const OnInDarkTheme: Story = {
+  tags: ["!dev"],
+  args: { label: "Тёмная тема", checked: true },
+  globals: { theme: "dark", viewport: { value: "w360" } },
+  parameters: { docs: { story: { inline: false, iframeHeight: "860px" } } },
 };
 
 /** The stored value is shown but cannot change; the row keeps its place in the focus order. */

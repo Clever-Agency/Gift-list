@@ -3,9 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Button } from "./button";
 import { GiftListProvider } from "./provider";
-import { StatusPill } from "./status-pill";
 import { testConfig } from "./test-utils";
-import { VisibilityChip } from "./visibility-chip";
 import { WishCard } from "./wish-card";
 
 function page() {
@@ -13,9 +11,10 @@ function page() {
     <GiftListProvider config={testConfig}>
       <WishCard
         title="Плед"
+        description="Мягкий и тёплый"
         price="2 500 ₽"
-        status={<StatusPill status="open" label="Свободно" />}
-        chip={<VisibilityChip tone="public" label="Всем" />}
+        reserved
+        reservedLabel="Забронировано"
       />
       <Button label="Забронировать" variant="reserve" onPress={() => {}} />
     </GiftListProvider>

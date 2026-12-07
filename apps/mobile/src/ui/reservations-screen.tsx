@@ -4,12 +4,12 @@ import {
   Column,
   EmptyState,
   Heading,
+  LoadingCards,
   PageContainer,
   PageScroll,
   Pressable,
   SafeArea,
   Screen,
-  Skeleton,
   Text,
   XStack,
   YStack,
@@ -19,10 +19,11 @@ import { Stack } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { getBrandName } from "@/config/env";
+import { CardGridList } from "@/ui/card-grid-list";
 import { NotificationBell } from "@/ui/notification-bell";
 import { ReservationCard } from "@/ui/reservation-card";
-import type { ReservationVisibilityValues } from "@/ui/reservation-visibility";
 import { SiteFooter } from "@/ui/site-footer";
+import { useCardGrid } from "@/ui/use-card-grid";
 
 /** The list of «Мои брони»: a skeleton, a retry view, the empty state or the cards. */
 export type ReservationsState =
@@ -32,25 +33,27 @@ export type ReservationsState =
 
 export type ReservationsScreenProps = {
   state: ReservationsState;
-  /** The cards whose «Кто видит, что это я» block is open. */
-  expanded: ReadonlySet<string>;
   /** The cards with a request in flight; every other card stays usable. */
   busyIds: ReadonlySet<string>;
   onRetry: () => void;
   /**
-   * The «К моему вишлисту» link of a nested screen. «Брони» is a tab root now, so
-   * the route passes nothing and the footer link is not drawn (spec 6.2 →
-   * TAB_ROOT_NO_BACK); a standalone preview may still hand one in.
+   * The «К броням» link of a nested screen. «Брони» is a tab root now, so the route
+   * passes nothing and the footer link is not drawn (spec 6.2 → TAB_ROOT_NO_BACK); a
+   * standalone preview may still hand one in. D-78 / правило 13: the label names the
+   * screen it opens, not «К моему вишлисту».
    */
   onBack?: () => void;
   onOpenGift: (card: ReservationCardData) => void;
+  /** Opens the ⋮ menu of the card: «Купил», «Подарил», «Продлить до…», видимость. */
   onMenu: (card: ReservationCardData) => void;
-  onExtend: (card: ReservationCardData) => void;
-  onToggleVisibility: (giftId: string) => void;
-  onBoughtChange: (card: ReservationCardData, value: boolean) => void;
-  onVisibilityChange: (card: ReservationCardData, next: ReservationVisibilityValues) => void;
+  /** «Снять бронь» — the one visible action of the card; the confirm belongs to the screen. */
+  onRelease: (card: ReservationCardData) => void;
   /** Registers the ⋮ of a card, so the screen can return focus after its menu closes. */
   menuRefFor?: (giftId: string) => (node: FocusTarget | null) => void;
+  /** Registers «Снять бронь», so the screen can return focus after its confirm closes. */
+  releaseRefFor?: (giftId: string) => (node: FocusTarget | null) => void;
+  /** The card whose ⋮ menu is open; its trigger reports `aria-expanded`. */
+  menuOpenId?: string | null;
 };
 
 /**
@@ -64,26 +67,32 @@ export type ReservationsScreenProps = {
  */
 export function ReservationsScreen({
   state,
-  expanded,
   busyIds,
   onRetry,
   onBack,
   onOpenGift,
   onMenu,
-  onExtend,
-  onToggleVisibility,
-  onBoughtChange,
-  onVisibilityChange,
+  onRelease,
   menuRefFor,
+  releaseRefFor,
+  menuOpenId,
 }: ReservationsScreenProps) {
   const t = useTranslations("app.reservations");
-  const tGift = useTranslations("app.gift");
   const common = useTranslations("common");
   const brand = getBrandName();
+  // D-84 п. 18: the web grid is CSS grid, so a card fills its cell.
+  const { cardWidth } = useCardGrid();
 
   let content: ReactNode;
   if (state.status === "loading") {
-    content = <ReservationSkeleton label={t("loading")} />;
+    content = (
+      <LoadingCards
+        testID="reservations-loading"
+        label={t("loading")}
+        width={cardWidth}
+        count={4}
+      />
+    );
   } else if (state.status === "error") {
     content = (
       <YStack width="100%" maxWidth="$max-form" alignSelf="center" paddingVertical="$4" gap="$grid-gap">
@@ -97,7 +106,7 @@ export function ReservationsScreen({
     content = <EmptyState title={t("emptyTitle")} body={t("emptyText")} />;
   } else {
     content = (
-      <YStack role="list" gap="$grid-gap" width="100%" testID="reservations-list">
+      <CardGridList testID="reservations-list">
         {state.reservations.map(function renderReservation(card) {
           const busy = busyIds.has(card.giftId);
           return (
@@ -106,37 +115,31 @@ export function ReservationsScreen({
               testID={`reservation-${card.giftId}`}
               card={card}
               busy={busy}
+              width={cardWidth}
               menuRef={menuRefFor ? menuRefFor(card.giftId) : undefined}
-              visibilityExpanded={expanded.has(card.giftId)}
-              onToggleVisibility={function toggleVisibility() {
-                onToggleVisibility(card.giftId);
-              }}
+              menuExpanded={menuOpenId === card.giftId}
+              releaseRef={releaseRefFor ? releaseRefFor(card.giftId) : undefined}
               onOpenGift={function openGift() {
                 onOpenGift(card);
               }}
               onMenu={function openMenu() {
                 onMenu(card);
               }}
-              onExtend={function extend() {
-                onExtend(card);
-              }}
-              onBoughtChange={function changeBought(value) {
-                onBoughtChange(card, value);
-              }}
-              onVisibilityChange={function changeVisibility(next) {
-                onVisibilityChange(card, next);
+              onRelease={function release() {
+                onRelease(card);
               }}
             />
           );
         })}
-      </YStack>
+      </CardGridList>
     );
   }
 
   return (
     <Screen>
-      {/* A tab root (spec 6.2): the bottom bar holds the home indicator. */}
-      <SafeArea bottom={false}>
+      {/* The shell decides the bottom edge: the bar holds it, or the frame does
+          on an expanded screen without the bar (AD-30). */}
+      <SafeArea>
         <Stack.Screen options={{ title: t("pageTitle", { brand }) }} />
         <PageScroll testID="reservations-page">
           <PageContainer>
@@ -150,7 +153,7 @@ export function ReservationsScreen({
               {onBack ? (
                 <Pressable
                   role="button"
-                  aria-label={tGift("backToList")}
+                  aria-label={t("backToList")}
                   onPress={onBack}
                   alignSelf="flex-start"
                   justifyContent="center"
@@ -159,7 +162,7 @@ export function ReservationsScreen({
                   testID="reservations-back"
                 >
                   <Text kind="button" tone="primary">
-                    {tGift("backToList")}
+                    {t("backToList")}
                   </Text>
                 </Pressable>
               ) : null}
@@ -190,34 +193,3 @@ export function ReservationsScreen({
 
 ReservationsScreen.displayName = "ReservationsScreen";
 
-/**
- * «EXPERIENCE.md» → Cold load: the skeleton of the expected layout, not anonymous
- * boxes. Two cards of the same frame and line rhythm as the real one; the region is
- * a named busy area for assistive tech.
- */
-function ReservationSkeleton({ label }: { label: string }) {
-  return (
-    <YStack role="status" aria-busy aria-label={label} gap="$grid-gap" testID="reservations-loading">
-      {[0, 1].map(function skeletonKey(key) {
-        return (
-          <YStack
-            key={key}
-            width="100%"
-            borderWidth={1}
-            borderColor="$border"
-            borderRadius="$md"
-            backgroundColor="$surface"
-            padding="$card-padding"
-            gap="$2"
-          >
-            <Skeleton height={22} width="70%" />
-            <Skeleton height={18} width="40%" />
-            <Skeleton height={18} width="55%" />
-          </YStack>
-        );
-      })}
-    </YStack>
-  );
-}
-
-ReservationSkeleton.displayName = "ReservationSkeleton";

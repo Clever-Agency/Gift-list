@@ -103,6 +103,12 @@ The rules of each prop are in the table below. What is not a prop:
       type: "string",
       control: "text",
     }),
+    hint: propDoc({
+      description:
+        "The same explanation for a phone screen reader: reaches React Native as `accessibilityHint` (the web has no such attribute and keeps reading `ariaDescribedBy`). Pass both together, one per platform.",
+      type: "string",
+      control: "text",
+    }),
     onPress: propDoc({
       description: "Called on a live press only — never while `disabled` or `busy`.",
       type: "() => void",
@@ -149,9 +155,15 @@ An icon-only button paints the same values on its box; \`outline\` there takes t
     }),
     href: propDoc({
       description:
-        "A navigation target: on the web the root becomes a real `<a href>` with the same look, so a page action that only navigates (registration, login, a public page) keeps the browser's own click, new tab and context menu. A blocked button stays a `<button>` and ignores the target. A phone has no anchor: the caller hands navigation to the router.",
+        "A navigation target: on the web the root becomes a real `<a href>` with the same look — no browser underline and no `:link` / `:visited` / `:active` colour — so a page action that only navigates (registration, login, a public page) keeps the browser's own click, new tab and context menu. A blocked button stays a `<button>` and ignores the target. A phone has no anchor: the caller hands navigation to the router.",
       type: "string",
       control: "text",
+    }),
+    required: propDoc({
+      description:
+        "Draws the `*` of a required field right of the label (D-84 п. 16) — for controls whose visible caption is a button, e.g. the phone's reservation date. The star is `aria-hidden`: the name stays `label`/`ariaLabel`, so the phone says «обязательно» once.",
+      type: "boolean",
+      defaultValue: "false",
     }),
     testID: propDoc({
       description: "A stable handle for tests; reaches the web DOM as `data-testid`.",
@@ -315,12 +327,26 @@ export const PrimaryFullWidth: Story = {
 };
 
 /**
+ * `required` draws the `*` of a required field after the label — the visible
+ * caption of the phone's date field is a button, so the star lives there (D-84
+ * п. 16). The star is decoration: the accessible name is still «Дата брони», and a
+ * phone screen reader hears «обязательно» once, from the name the caller builds.
+ */
+export const Required: Story = {
+  name: "Required",
+  tags: ["!dev"],
+  args: { label: "Дата брони, 01.12.2026", variant: "ghost", required: true },
+};
+
+/**
  * `href` turns the web root into a real `<a href>` with the same look, so a page
  * action that only opens another page keeps the browser's own click, the new tab
  * and the context menu. The primary variant is a registration link, the ghost one
- * is login: both keep their 48 px and 44 px heights. Hover and press are CSS
- * states, as on a button. A phone has no anchor and hands navigation to the
- * router (`href` alone does not navigate in the app).
+ * is login: both keep their 48 px and 44 px heights. The anchor carries no browser
+ * link paint: no underline, no `:visited` colour, no red `:active` flash — only the
+ * hover and press of the variant. Hover and press are CSS states, as on a button.
+ * A phone has no anchor and hands navigation to the router (`href` alone does not
+ * navigate in the app).
  */
 export const AsLink: Story = {
   name: "As a link",
@@ -355,7 +381,7 @@ export const IconOnly: Story = {
   tags: ["!dev"],
   render: function IconOnlyStory() {
     return (
-      <YStack width={360} gap="$4" alignItems="flex-start">
+      <YStack width="100%" maxWidth={360} gap="$4" alignItems="flex-start">
         <YStack gap="$2" alignItems="flex-start">
           <Text kind="caption" tone="muted">
             Outline (the default), plain, filled and disabled
@@ -387,6 +413,22 @@ export const IconOnly: Story = {
               shape="round"
               variant="primary"
               onPress={noop}
+            />
+            <Button
+              label="Подробнее о запросе"
+              icon={<Info size={16} />}
+              iconSize="sm"
+              shape="round"
+              variant="ghost"
+              disabled
+            />
+            <Button
+              label="Принимаем запрос"
+              icon={<Check size={16} />}
+              iconSize="sm"
+              shape="round"
+              variant="primary"
+              busy
             />
           </XStack>
         </YStack>

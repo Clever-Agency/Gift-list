@@ -60,7 +60,10 @@ CatalogSurface.displayName = "CatalogSurface";
  * is a block box with an automatic height, so `100vh` is what gives `flex: 1` a
  * definite space to fill, in the canvas and in a docs iframe alike. `overflow:
  * hidden` keeps a stray box from pushing the catalog page itself, while the screen's
- * own `PageScroll` still scrolls inside the frame.
+ * own `PageScroll` still scrolls inside the frame. The `translateZ(0)` makes the
+ * frame the containing block of `position: fixed` layers a screen draws (the
+ * decorative `StarfieldBackground` of `Screen`, CLE-158): in an inline Docs block
+ * a fixed layer would otherwise escape the frame and paint over the whole page.
  * Colours are `$` tokens, so the frame follows the theme the provider is given.
  */
 function ScreenFrame({ children }: { children: ReactNode }) {
@@ -72,6 +75,7 @@ function ScreenFrame({ children }: { children: ReactNode }) {
       overflow="hidden"
       backgroundColor="$background"
       color="$foreground"
+      transform="translateZ(0)"
     >
       {children}
     </YStack>

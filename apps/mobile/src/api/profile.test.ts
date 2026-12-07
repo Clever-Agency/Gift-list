@@ -60,6 +60,29 @@ describe("fetchProfile", () => {
     expect(api.apiRequest).toHaveBeenCalledWith("/api/v1/u/anya");
   });
 
+  it("passes the owner's publicToken through (AD-6)", async () => {
+    api.apiRequest.mockResolvedValue(
+      answer({ access: "gifts", gifts: [card()], owner, publicToken: "tok-1" }),
+    );
+
+    await expect(fetchProfile("anya")).resolves.toEqual({
+      ok: true,
+      access: "gifts",
+      gifts: [card()],
+      owner,
+      relationship: "NONE",
+      publicToken: "tok-1",
+    });
+  });
+
+  it("leaves publicToken absent when the server did not send it", async () => {
+    api.apiRequest.mockResolvedValue(answer({ access: "gifts", gifts: [], owner }));
+
+    const result = await fetchProfile("anya");
+
+    expect(result).not.toHaveProperty("publicToken");
+  });
+
   it("passes the closed relationship of the profile answer through", async () => {
     api.apiRequest.mockResolvedValue(
       answer({ access: "gifts", gifts: [], owner, relationship: "INCOMING_PENDING" }),
@@ -124,6 +147,63 @@ describe("fetchProfile", () => {
     const result = await fetchProfile("anya");
 
     expect(result).not.toHaveProperty("subscribed");
+  });
+
+  it("passes the optional profile details block through", async () => {
+    const details = {
+      birthDay: 12,
+      birthMonth: 3,
+      gender: "FEMALE",
+      country: "BY",
+      about: "Люблю горы",
+    };
+    api.apiRequest.mockResolvedValue(
+      answer({ access: "gifts", gifts: [], owner, relationship: "FRIENDS", details }),
+    );
+
+    await expect(fetchProfile("anya")).resolves.toEqual({
+      ok: true,
+      access: "gifts",
+      gifts: [],
+      owner,
+      relationship: "FRIENDS",
+      details,
+    });
+  });
+
+  it("leaves the details block absent when the server hid it", async () => {
+    api.apiRequest.mockResolvedValue(answer({ access: "gifts", gifts: [], owner }));
+
+    const result = await fetchProfile("anya");
+
+    expect(result).not.toHaveProperty("details");
+  });
+
+  it("passes the visible personal dates through", async () => {
+    const dates = [
+      { id: "d1", kind: "CUSTOM", title: "Годовщина", day: 14, month: 3, year: null },
+      { id: "d2", kind: "CUSTOM", title: "День рождения мамы", day: 2, month: 9, year: 1958 },
+    ];
+    api.apiRequest.mockResolvedValue(
+      answer({ access: "gifts", gifts: [], owner, relationship: "FRIENDS", dates }),
+    );
+
+    await expect(fetchProfile("anya")).resolves.toEqual({
+      ok: true,
+      access: "gifts",
+      gifts: [],
+      owner,
+      relationship: "FRIENDS",
+      dates,
+    });
+  });
+
+  it("leaves the dates absent when the server sent none", async () => {
+    api.apiRequest.mockResolvedValue(answer({ access: "gifts", gifts: [], owner }));
+
+    const result = await fetchProfile("anya");
+
+    expect(result).not.toHaveProperty("dates");
   });
 
   it("never filters wishes by visibility on its own", async () => {

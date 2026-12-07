@@ -8,6 +8,7 @@ import { focusInLayer, type FocusTarget } from "./focus";
 import { useBackClose, useNativeFocusOnOpen, useNativeLayerClosed } from "./layer";
 import { layerExitMs, layerFade, sheetMotion } from "./motion";
 import { Pressable } from "./pressable";
+import { ringInsetStyle } from "./ring-inset";
 import { ScrollView } from "./scroll";
 import { Text } from "./text";
 import { SCRIM_OPACITY } from "./tokens";
@@ -212,6 +213,12 @@ function DialogFrame({
               testID={testID ? `${testID}-scroll` : "dialog-scroll"}
               maxHeight={compact ? "85vh" : "70vh"}
               flexShrink={1}
+              // The window clips its rounded corners (`overflow="hidden"`), and the
+              // scroll area clips its own edges: the ring of a field (2 px + 2 px)
+              // would lose its outer half at the first and the last row. The inset
+              // keeps it whole and the negative margin holds the layout in place
+              // (`docs/ui-rules.md` §1, D-84).
+              {...(isWeb ? ringInsetStyle : null)}
             >
               {children}
             </ScrollView>

@@ -34,7 +34,7 @@ const meta = {
     docs: {
       description: {
         component: `
-Who sees a wish: «Всем» / «Друзьям» / «Секрет». The word is the meaning; the tone adds the plate (\`public\` — surface, \`friends\` — muted, \`secret\` — a dashed frame) and the text colour.
+Who sees a wish: «Все» / «Друзья» / «Секрет». The word is the meaning; the tone adds the plate (\`public\` — surface, \`friends\` — muted, \`secret\` — a dashed frame) and the text colour.
 
 What is not a prop:
 
@@ -48,7 +48,7 @@ What is not a prop:
   argTypes: {
     tone: propDoc({
       description:
-        "The visibility: `public` — «Всем» on the `surface` plate, `friends` — «Друзьям» on `muted`, `secret` — «Секрет» with a dashed frame. The shape differs too, not only the colour.",
+        "The visibility: `public` — «Все» on the `surface` plate, `friends` — «Друзья» on `muted`, `secret` — «Секрет» with a dashed frame. The shape differs too, not only the colour.",
       type: formatUnionType(VISIBILITY_TONES),
       options: VISIBILITY_TONES,
       required: true,
@@ -56,7 +56,7 @@ What is not a prop:
     }),
     label: propDoc({
       description:
-        "The visible word («Всем» / «Друзьям» / «Секрет»); it is also the accessible name of the button unless `accessibilityLabel` says more.",
+        "The visible word («Все» / «Друзья» / «Секрет»); it is also the accessible name of the button unless `accessibilityLabel` says more.",
       type: "string",
       required: true,
       control: "text",
@@ -75,7 +75,7 @@ What is not a prop:
     }),
     accessibilityLabel: propDoc({
       description:
-        "The name of the button when the word is not enough, e.g. «Видимость: всем. Изменить». Used only with `onPress`.",
+        "The name of the button when the word is not enough, e.g. «Видимость: все. Изменить». Used only with `onPress`.",
       type: "string",
       control: "text",
     }),
@@ -103,8 +103,8 @@ What is not a prop:
   },
   args: {
     tone: "public",
-    label: "Всем",
-    accessibilityLabel: "Видимость: всем. Изменить",
+    label: "Все",
+    accessibilityLabel: "Видимость: все. Изменить",
     interactive: false,
     withIcon: true,
   },
@@ -161,8 +161,8 @@ export const Playground: Story = {
 export const Interactive: Story = {
   args: {
     tone: "public",
-    label: "Всем",
-    accessibilityLabel: "Видимость: всем. Изменить",
+    label: "Все",
+    accessibilityLabel: "Видимость: все. Изменить",
     onPress: noop,
   },
   render: function InteractiveStory(args) {
@@ -179,7 +179,7 @@ export const Public: Story = {
 
 export const Friends: Story = {
   tags: ["!dev"],
-  args: { tone: "friends", label: "Друзьям" },
+  args: { tone: "friends", label: "Друзья" },
   render: function FriendsStory(args) {
     return <ChipPreview {...args} />;
   },
@@ -199,8 +199,8 @@ export const AllTones: Story = {
   render: function AllTonesStory() {
     return (
       <XStack gap="$3" flexWrap="wrap" width={360}>
-        <VisibilityChip tone="public" label="Всем" icon={<ToneIcon tone="public" />} />
-        <VisibilityChip tone="friends" label="Друзьям" icon={<ToneIcon tone="friends" />} />
+        <VisibilityChip tone="public" label="Все" icon={<ToneIcon tone="public" />} />
+        <VisibilityChip tone="friends" label="Друзья" icon={<ToneIcon tone="friends" />} />
         <VisibilityChip tone="secret" label="Секрет" icon={<ToneIcon tone="secret" />} />
       </XStack>
     );
@@ -212,9 +212,9 @@ export const LongLabelNarrow: Story = {
   tags: ["!dev"],
   args: {
     tone: "friends",
-    label: "Только друзьям, кроме подписчиков",
+    label: "Друзья и подписчики",
     onPress: noop,
-    accessibilityLabel: "Видимость: только друзьям, кроме подписчиков. Изменить",
+    accessibilityLabel: "Видимость: друзья и подписчики. Изменить",
   },
   render: function LongLabelNarrowStory(args) {
     return <ChipPreview {...args} />;

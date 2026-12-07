@@ -643,6 +643,38 @@ async function runRejectScenario(accounts) {
   checkEqual("second legitimate reject: no edge", finalState.friendships, 0);
   checkEqual("second legitimate reject: one cooldown", finalState.cooldowns, 1);
   checkEqual("second legitimate reject: invite gone", finalState.invites, 0);
+
+  const link = await request("/api/v1/me/invite-link", { user: c });
+  checkEqual("CLE-160: C gets own invite link: HTTP 200", link.status, 200);
+  const token = link.json?.data?.token;
+  if (typeof token !== "string" || token.length === 0) {
+    throw new Error("CLE-160: C's invite link has no token");
+  }
+  const acceptedLink = await request(`/api/v1/i/${encodeURIComponent(token)}/accept`, {
+    method: "POST",
+    user: d,
+  });
+  checkEqual("CLE-160: D accepts C's link during cooldown: HTTP 200", acceptedLink.status, 200);
+  checkEqual("CLE-160: link accept returns FRIENDS", acceptedLink.json?.data?.outcome, "FRIENDS");
+  const afterLinkAccept = await pairState(c, d);
+  check(
+    "CLE-160: friendship and active cooldown coexist in storage",
+    afterLinkAccept.friendships === 1 &&
+      (afterLinkAccept.cooldown?.until.getTime() ?? 0) > Date.now(),
+  );
+
+  for (const [viewer, owner, label] of [
+    [c, d, "C→D"],
+    [d, c, "D→C"],
+  ]) {
+    const view = await readProfileKinds(viewer, owner);
+    checkEqual(`CLE-160: ${label} profile after link accept: HTTP 200`, view.response.status, 200);
+    checkEqual(`CLE-160: ${label} profile after link accept: FRIENDS`, view.relationship, "FRIENDS");
+    check(
+      `CLE-160: ${label} profile omits inviteCooldown`,
+      !Object.hasOwn(view.response.json?.data ?? {}, "inviteCooldown"),
+    );
+  }
 }
 
 async function runBlockScenario(accounts) {

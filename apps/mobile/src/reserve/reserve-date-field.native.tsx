@@ -1,7 +1,8 @@
 import { Button, Text, YStack } from "@gift-list/ui";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useState } from "react";
-import { Platform } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Platform } from "react-native";
+import { useTranslations } from "use-intl";
 import type { ReserveDateFieldProps } from "@/reserve/reserve-date-field";
 
 function ymdToDate(ymd: string): Date {
@@ -20,17 +21,43 @@ export function ReserveDateField({
   minDue,
   maxDue,
   label,
+  hint,
   caption,
   dateError,
+  required,
   onChange,
 }: ReserveDateFieldProps) {
+  const t = useTranslations("app");
+  const requiredLabel =
+    required && Platform.OS !== "web" ? t("form.required") : undefined;
   const [showPicker, setShowPicker] = useState(false);
+  // The error under the date is a plain line for the browser; the phone has no
+  // live region around it, so a new sentence is spoken once (`gift-form.tsx` does
+  // the same with its first submit error).
+  const announcedError = useRef<string | null>(null);
+  useEffect(
+    function announceDateError() {
+      if (!dateError) {
+        announcedError.current = null;
+        return;
+      }
+      if (announcedError.current === dateError) return;
+      announcedError.current = dateError;
+      AccessibilityInfo.announceForAccessibility(dateError);
+    },
+    [dateError],
+  );
 
   return (
     <YStack gap="$1">
       <Button
         label={label}
+        ariaLabel={requiredLabel ? `${label}, ${requiredLabel}` : undefined}
+        hint={hint}
         variant="ghost"
+        // The phone's date field is a button, so its visible label lives there:
+        // the star of a required field is drawn inside the button (D-84 п. 16).
+        required={required}
         onPress={function openPicker() {
           setShowPicker(true);
         }}

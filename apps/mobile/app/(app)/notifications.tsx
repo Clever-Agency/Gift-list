@@ -1,13 +1,12 @@
 import type { NotificationAction, NotificationItem } from "@gift-list/contracts";
-import { AppShell, Button, Column, Heading, PageContainer, PageScroll, SafeArea, Screen, Text, XStack, YStack } from "@gift-list/ui";
+import { Button, Column, Heading, PageContainer, PageScroll, SafeArea, Screen, Text, XStack, YStack } from "@gift-list/ui";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
-import { fetchReservationWarning } from "@/api/my-gifts";
 import { fetchNotification, fetchNotifications, markNotificationRead, submitNotificationAction } from "@/api/notifications";
 import { useNotificationBadge } from "@/navigation/notification-badge";
-import { SidebarNav } from "@/navigation/sidebar-nav";
 import { useAuth } from "@/session/auth-context";
+import { mutationErrorMessage } from "@/session/form-issue";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { NotificationsList } from "@/ui/notifications-list";
 import { ReservationExtendDialog } from "@/ui/reservation-extend-dialog";
@@ -35,9 +34,10 @@ NotificationsScreen.displayName = "NotificationsScreen";
 
 function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; timeZone: string }) {
   const t = useTranslations("notifications");
+  const app = useTranslations("app");
   const common = useTranslations("common");
   const gift = useTranslations("app.gift");
-  const web = useTranslations("web");
+  const reservations = useTranslations("app.reservations");
   const auth = useAuth();
   const refreshBadge = useNotificationBadge()?.refresh;
   const [items, setItems] = useState<NotificationItem[] | null>(null);
@@ -47,10 +47,12 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
   const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string>();
+  // «Снять бронь» спрашивает обычное подтверждение, необратимые «Купил» и
+  // «Подарил» — окно «Отменить будет нельзя» (D-80, правило 5): ни одно из них
+  // не срабатывает первым нажатием.
   const [confirm, setConfirm] = useState<{
     item: NotificationItem;
-    action: "release" | "received";
-    warning?: "BOUGHT" | "GIVEN" | null;
+    action: "release" | "bought" | "given";
   } | null>(null);
   const [extendFor, setExtendFor] = useState<NotificationItem | null>(null);
   const [extendOpening, setExtendOpening] = useState(0);
@@ -124,6 +126,9 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
       } else if ("code" in result && result.code === "UNAUTHENTICATED") {
         await auth.signOut();
         return;
+      } else if ("network" in result) {
+        setActionError(app("form.network"));
+        return;
       } else {
         setActionError(common("errors.generic"));
         return;
@@ -152,10 +157,20 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
       await auth.signOut();
       return;
     }
+    if ("network" in result) {
+      setActionError(app("form.network"));
+      return;
+    }
     if ("code" in result && result.code === "CONFLICT") {
       setExtendFor(null);
       setConfirm(null);
-      setActionError(t("stale"));
+      // CLE-124/S9b-3 (D-12): a late extension has its own sentence; any other lost
+      // race keeps «Даритель уже ответил».
+      setActionError(
+        result.reason === "RESERVATION_DUE_PASSED"
+          ? mutationErrorMessage(result, common)
+          : t("stale"),
+      );
       await Promise.all([reload(), reloadSelected()]);
     } else {
       setActionError(common("errors.generic"));
@@ -170,22 +185,11 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
       showExtend(item);
       return;
     }
-    if (action === "received") {
+    // D-49 (CLE-124): the owner has no actions of their own any more — the server
+    // neither sends those notices nor accepts their answers. Every action left here
+    // is the holder's.
+    if (action === "release" || action === "bought" || action === "given") {
       setConfirm({ item, action });
-      return;
-    }
-    if (action === "release") {
-      if (item.event.kind !== "RESERVATION_OWNER_ASK") {
-        setConfirm({ item, action });
-        return;
-      }
-      actionPending.current = true;
-      setBusyId(item.id);
-      const result = await fetchReservationWarning(item.event.giftId);
-      actionPending.current = false;
-      setBusyId(undefined);
-      if (result.ok) setConfirm({ item, action, warning: result.warning });
-      else setActionError(common("errors.generic"));
       return;
     }
     await act(item, { action });
@@ -202,6 +206,17 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
 
   function confirmAction() {
     if (confirm) void act(confirm.item, { action: confirm.action });
+  }
+
+  /**
+   * Вопрос необратимого окна называет желание: «Купил «Плед»?» или «Подарил
+   * «Плед»?» (D-80). Обычное снятие брони сохраняет свой прежний вопрос.
+   */
+  function irreversibleTitle(): string {
+    if (!confirm || confirm.action === "release") return "";
+    const event = confirm.item.event;
+    const title = "titleSnapshot" in event ? event.titleSnapshot : "";
+    return reservations(confirm.action === "bought" ? "boughtConfirm" : "givenConfirm", { title });
   }
 
   function cancelConfirm() {
@@ -227,14 +242,8 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
     ? [selectedItem, ...(items ?? []).filter(item => item.id !== selectedItem.id)]
     : items;
 
-  const received = confirm?.action === "received";
-  const titleSnapshot = confirm && "titleSnapshot" in confirm.item.event ? confirm.item.event.titleSnapshot : "";
-  const confirmBody = received ? gift("close.reservedBody") :
-    confirm?.warning === "BOUGHT" ? gift("release.warningBought") :
-      confirm?.warning === "GIVEN" ? gift("release.warningGiven") : undefined;
-
   return (
-    <AppShell sidebar={<SidebarNav />} skipLabel={web("skipToContent")}>
+    <>
       <Stack.Screen options={{ title: t("title") }} />
       <Screen>
         <SafeArea>
@@ -270,19 +279,28 @@ function NotificationsContent({ selectedId, timeZone }: { selectedId?: string; t
               </Column>
             </PageContainer>
           </PageScroll>
-          <ConfirmDialog variant="confirm" visible={confirm !== null} busy={busyId !== undefined}
-            title={received ? gift("close.title", { title: titleSnapshot }) : gift("release.title")}
-            body={confirmBody}
-            confirmTone={confirm?.action === "release" && confirm.item.event.kind === "RESERVATION_OWNER_ASK" ? "destructive" : "primary"}
-            confirmLabel={received ? gift("close.confirm") : gift("release.confirm")}
-            cancelLabel={gift("release.cancel")} onConfirm={confirmAction} onCancel={cancelConfirm} onClosed={focusTrigger}
-          />
+          {confirm !== null && confirm.action !== "release" ? (
+            // D-80 / правило 5: «Купил» и «Подарил» необратимы — сначала вопрос.
+            <ConfirmDialog variant="irreversible" visible busy={busyId !== undefined}
+              title={irreversibleTitle()}
+              confirmLabel={confirm.action === "bought" ? reservations("bought") : reservations("given")}
+              cancelLabel={reservations("cancel")}
+              onConfirm={confirmAction} onCancel={cancelConfirm} onClosed={focusTrigger}
+            />
+          ) : (
+            <ConfirmDialog variant="confirm" visible={confirm !== null} busy={busyId !== undefined}
+              title={gift("release.title")}
+              confirmTone="primary"
+              confirmLabel={gift("release.confirm")}
+              cancelLabel={gift("release.cancel")} onConfirm={confirmAction} onCancel={cancelConfirm} onClosed={focusTrigger}
+            />
+          )}
           <ReservationExtendDialog key={extendOpening} open={extendFor !== null} timeZone={timeZone} busy={busyId !== undefined}
             onConfirm={confirmExtend} onClose={closeExtend} onClosed={focusTrigger} dateError={extendFor ? actionError ?? undefined : undefined}
           />
         </SafeArea>
       </Screen>
-    </AppShell>
+    </>
   );
 }
 

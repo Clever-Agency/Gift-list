@@ -78,6 +78,7 @@ const envSchema = z.object({
   // Story 2.6 / AD-16: the external scheduler calls `api/cron/*` with this secret.
   // Required so a deploy without it fails closed instead of accepting an empty bearer.
   CRON_SECRET: z.string().min(32),
+  CONTACT_MATCH_PEPPER: optionalEnvString,
 });
 
 export type Env = z.infer<typeof envSchema>;

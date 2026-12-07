@@ -1,12 +1,19 @@
-import type { GiftInputDraft } from "@gift-list/contracts";
+import {
+  GIFT_TAG_TEXT_MAX,
+  GIFT_TAGS_MAX,
+  type GiftInputDraft,
+} from "@gift-list/contracts";
 import { Column, Heading, PageContainer, PageScroll, SafeArea, Screen, Text, YStack } from "@gift-list/ui";
-import { router, Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
+import { fetchCollectionItem } from "@/api/collections";
 import { createGift } from "@/api/my-gifts";
+import { fetchViewerGift } from "@/api/viewer-gift";
 import { getBrandName } from "@/config/env";
 import { useAuth } from "@/session/auth-context";
-import { mutationErrorMessage } from "@/session/form-issue";
+import { mutationErrorMessage, signOutErrorMessage } from "@/session/form-issue";
+import { paramValue } from "@/session/return-path";
 import { useDiscardGuard } from "@/session/use-discard-guard";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import {
@@ -16,11 +23,30 @@ import {
   type GiftFormValues,
 } from "@/ui/gift-form";
 import { giftTagInputs } from "@/ui/gift-form-tags";
+import {
+  giftFormPrefill,
+  newGiftSourcePath,
+  parseGiftFormSource,
+} from "@/ui/gift-form-source";
 import { SessionErrorScreen } from "@/ui/session-error-screen";
 import { SessionLoadingScreen } from "@/ui/session-loading-screen";
 import { SiteFooter } from "@/ui/site-footer";
 import { ToastHost } from "@/ui/toast";
 import { useTagCatalog } from "@/ui/use-tag-catalog";
+
+/**
+ * The prefill read of `?from=`: no source, the request in flight, the values to
+ * open the form with, or a source that is gone (the form opens empty).
+ */
+type GiftSourceState =
+  | { status: "none" }
+  | { status: "loading" }
+  | {
+      status: "ready";
+      initialValues: Partial<GiftFormValues>;
+      tagsTrimmed: boolean;
+    }
+  | { status: "unavailable" };
 
 /**
  * «Новое желание» (Story 2.2): the create screen behind `/gifts/new`. The form owns
@@ -33,9 +59,9 @@ import { useTagCatalog } from "@/ui/use-tag-catalog";
  * a network failure never loses the draft, so the form stays exactly as it was and
  * only a toast reports it.
  *
- * A successful save leaves for the list with `?toast=gift_created`: this screen
- * unmounts on the way back, so a toast set here would never be seen (the same
- * hand-over as the login screen's `?reason=`).
+ * A successful save leaves for the owner's wishlist `/u/{nick}` with
+ * `?toast=gift_created`: this screen unmounts on the way back, so a toast set here
+ * would never be seen (the same hand-over as the login screen's `?reason=`).
  *
  * «Отмена» leaves immediately on a clean form and asks «Сохранить изменения?»
  * once the draft differs from what the screen opened with (`EXPERIENCE.md` →
@@ -44,6 +70,14 @@ import { useTagCatalog } from "@/ui/use-tag-catalog";
  * Esc and the scrim return to the form. The system back is caught by
  * `useDiscardGuard` and asks the same question. A save never asks: it leaves
  * through the list's toast param.
+ *
+ * Story 3.6 / D-75: `?from=` opens the form prefilled from a heart — an idea of
+ * a collection (`from=collection-item:<id>` + `collectionId`) or a wish
+ * (`from=gift:<id>`). The source is read through the same API the viewer already
+ * sees and the values are handed to the form once, before it mounts. A source
+ * that vanished, a draft or a broken link opens the form empty with a muted line
+ * saying the prefill failed (`EXPERIENCE.md` → Flow 19); extra tags are dropped
+ * with a visible hint.
  */
 export default function NewGiftScreen() {
   const t = useTranslations("app");
@@ -51,11 +85,27 @@ export default function NewGiftScreen() {
   const common = useTranslations("common");
   const brand = getBrandName();
   const auth = useAuth();
+  const params = useLocalSearchParams<{
+    from?: string | string[];
+    collectionId?: string | string[];
+    listToken?: string | string[];
+  }>();
+  // The heart builds both values; a direct link without `collectionId` is not a source.
+  const from = paramValue(params.from);
+  const sourceCollectionId = paramValue(params.collectionId);
+  // A wish of a public link list is readable only with the link token, so the
+  // prefill read and the return path keep it (D-75).
+  const sourceListToken = paramValue(params.listToken);
 
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<GiftFormServerError | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
+  // The prefill is read once, before the form mounts: `GiftForm` takes
+  // `initialValues` only on its first render.
+  const [prefill, setPrefill] = useState<GiftSourceState>(function initialPrefill() {
+    return parseGiftFormSource(from) ? { status: "loading" } : { status: "none" };
+  });
   // `GiftForm` reports only flips, so this mirrors «черновик отличается от исходного».
   const [dirty, setDirty] = useState(false);
   // «Сохранить изменения?» is shown before a dirty draft is thrown away.
@@ -79,17 +129,75 @@ export default function NewGiftScreen() {
       router.replace({
         pathname: "/login",
         params: sessionExpired
-          ? { next: "/gifts/new", reason: "session_expired" }
-          : { next: "/gifts/new" },
+          ? {
+              next: newGiftSourcePath(from, sourceCollectionId, sourceListToken),
+              reason: "session_expired",
+            }
+          : { next: newGiftSourcePath(from, sourceCollectionId, sourceListToken) },
       });
     }
-  }, [auth.state.status, sessionExpired]);
+  }, [auth.state.status, sessionExpired, from, sourceCollectionId, sourceListToken]);
+
+  // The source is read only once the session is ready: the API needs the cookie,
+  // and the login screen brings the same `?from=` back after a redirect.
+  useEffect(function loadGiftSource() {
+    if (auth.state.status !== "ready") return;
+    const source = parseGiftFormSource(from);
+    if (!source) return;
+    const { kind, id } = source;
+
+    let active = true;
+    async function load() {
+      const result =
+        kind === "gift"
+          ? await fetchViewerGift(id, sourceListToken)
+          : sourceCollectionId
+            ? await fetchCollectionItem(sourceCollectionId, id)
+            : null;
+      if (!active) return;
+      if (result === null || !result.ok) {
+        // Flow 19: unavailable means an empty form, never an error on the way in.
+        setPrefill({ status: "unavailable" });
+        return;
+      }
+      if ("gift" in result) {
+        setPrefill({ status: "ready", ...giftFormPrefill(result.gift) });
+        return;
+      }
+      if ("item" in result) {
+        setPrefill({ status: "ready", ...giftFormPrefill(result.item) });
+        return;
+      }
+      // A 404 (`access: "not_found"`) is not a source either.
+      setPrefill({ status: "unavailable" });
+    }
+    void load();
+    return function cancelGiftSource() {
+      active = false;
+    };
+  }, [auth.state.status, from, sourceCollectionId, sourceListToken]);
 
   if (auth.state.status === "error") {
     return <SessionErrorScreen size="form" onRetry={auth.retry} />;
   }
 
   if (auth.state.status !== "ready") return <SessionLoadingScreen size="form" />;
+
+  /** The owner's nick of the ready session: every exit of the form leads to `/u/{nick}`. */
+  const ownNick = auth.state.user.nick;
+
+  /**
+   * П4.3 (D-70): `/` is the home showroom now, so the saved wish, its «Добавлено в
+   * вишлист» notice and the way out lead to the owner's wishlist `/u/{nick}` — the
+   * list that handed the «+» card over. The notice travels in `?toast=` because this
+   * screen unmounts on the way back.
+   */
+  function leaveForWishlist(toast?: "gift_created") {
+    router.dismissTo({
+      pathname: "/u/[nick]",
+      params: toast === undefined ? { nick: ownNick } : { nick: ownNick, toast },
+    });
+  }
 
   async function save(values: GiftFormValues) {
     if (inFlight.current) return;
@@ -103,12 +211,13 @@ export default function NewGiftScreen() {
     setSubmitting(false);
 
     if (result.ok) {
-      // `dismissTo` pops back to the list without leaving a duplicate behind, and
-      // replaces this screen when a direct link left nothing to pop. The list shows
-      // the confirmation from the param and refetches on focus. The saved draft is
-      // gone with the request, so this exit must never be met with the question.
+      // `dismissTo` pops back to the wishlist without leaving a duplicate behind,
+      // and replaces this screen when a direct link left nothing to pop. The list
+      // shows the confirmation from the param and refetches on focus. The saved
+      // draft is gone with the request, so this exit must never be met with the
+      // question.
       guard.allowNextLeave();
-      router.dismissTo({ pathname: "/", params: { toast: "gift_created" } });
+      leaveForWishlist("gift_created");
       return;
     }
     if ("network" in result) {
@@ -126,13 +235,12 @@ export default function NewGiftScreen() {
       guard.allowNextLeave();
       setSessionExpired(true);
       const signedOut = await auth.signOut();
-      // A failed sign-out leaves the screen mounted: report it like any other
-      // network failure instead of silently pretending the session is gone.
+      // A failed sign-out leaves the screen mounted and reports the error.
       if (!signedOut.ok) {
         // No hand-over happened: guard the still mounted form again.
         guard.revokeLeave();
         setSessionExpired(false);
-        setToast(t("form.network"));
+        setToast(signOutErrorMessage(signedOut, t("form.network"), common));
       }
       return;
     }
@@ -144,7 +252,8 @@ export default function NewGiftScreen() {
         return;
       }
       // `GiftForm` shows the error under the field; phrase stays in the catalog.
-      setServerError({ field: result.field });
+      // D-83: a deleted custom text carries its own reason and sentence.
+      setServerError({ field: result.field, reason: result.reason });
       return;
     }
     setToast(common("errors.generic"));
@@ -154,7 +263,7 @@ export default function NewGiftScreen() {
     void save(values);
   }
 
-  /** Leaves the form: back when something is behind, the list otherwise. */
+  /** Leaves the form: back when something is behind, the owner's wishlist otherwise. */
   function leave() {
     // The user accepted the loss (or lost nothing): the guard lets this exit pass.
     guard.allowNextLeave();
@@ -162,7 +271,7 @@ export default function NewGiftScreen() {
       router.back();
       return;
     }
-    router.dismissTo({ pathname: "/" });
+    leaveForWishlist();
   }
 
   /** System back asked to leave a dirty draft: the question opens. */
@@ -210,7 +319,7 @@ export default function NewGiftScreen() {
   }
 
   return (
-    <Screen>
+    <Screen starfieldIntensity="subtle">
       <SafeArea>
         <Stack.Screen options={{ title: giftForm("pageTitle.create", { brand }) }} />
         {/* A form reads best narrow: `DESIGN.md` → Layout → max-form. The gutter is
@@ -234,18 +343,57 @@ export default function NewGiftScreen() {
                 paddingTop="$2"
                 paddingBottom="$section-gap"
               >
-                <GiftForm
-                  ref={formRef}
-                  submitting={submitting}
-                  onSubmit={submit}
-                  submitLabel={giftForm("action.create")}
-                  serverError={serverError}
-                  submitRequest={submitRequest}
-                  onDirtyChange={setDirty}
-                  onCancel={cancel}
-                  tagCatalog={tagCatalog.state}
-                  onRetryTagCatalog={tagCatalog.retry}
-                />
+                {prefill.status === "loading" ? (
+                  // The form is not mounted yet: it reads `initialValues` once.
+                  <Text kind="body" tone="muted" testID="gift-source-loading">
+                    {giftForm("sourceLoading")}
+                  </Text>
+                ) : (
+                  <YStack flexGrow={1} gap="$2">
+                    {prefill.status === "unavailable" ? (
+                      // Flow 19: the source is gone or unreadable. The form still
+                      // opens empty, but says why it is not prefilled — a silent
+                      // empty form reads as a broken heart.
+                      <Text
+                        kind="body-sm"
+                        tone="muted"
+                        testID="gift-source-unavailable"
+                      >
+                        {giftForm("sourceUnavailable")}
+                      </Text>
+                    ) : null}
+                    {prefill.status === "ready" && prefill.tagsTrimmed ? (
+                      // D-75 / rule 8: the source had more tags than a wish may hold.
+                      <Text
+                        kind="body-sm"
+                        tone="muted"
+                        testID="gift-source-tags-trimmed"
+                      >
+                        {giftForm("sourceTagsTrimmed", {
+                          max: GIFT_TAGS_MAX,
+                          length: GIFT_TAG_TEXT_MAX,
+                        })}
+                      </Text>
+                    ) : null}
+                    {/* A new source remounts the form, so its prefill is read again. */}
+                    <GiftForm
+                      key={`${from ?? "new"}/${sourceListToken ?? ""}`}
+                      ref={formRef}
+                      initialValues={
+                        prefill.status === "ready" ? prefill.initialValues : undefined
+                      }
+                      submitting={submitting}
+                      onSubmit={submit}
+                      submitLabel={giftForm("action.create")}
+                      serverError={serverError}
+                      submitRequest={submitRequest}
+                      onDirtyChange={setDirty}
+                      onCancel={cancel}
+                      tagCatalog={tagCatalog.state}
+                      onRetryTagCatalog={tagCatalog.retry}
+                    />
+                  </YStack>
+                )}
               </YStack>
               <SiteFooter />
             </Column>

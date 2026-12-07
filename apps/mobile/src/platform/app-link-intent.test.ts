@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { appLinkHost, linkData } from "../../app.config";
+import config, { appLinkHost, linkData } from "../../app.config";
+
+it("настройка Expo automatic применяется только на iOS", function iosAppearance() {
+  expect(config.ios?.userInterfaceStyle).toBe("automatic");
+  expect(config.userInterfaceStyle).toBeUndefined();
+  expect(config.android?.userInterfaceStyle).toBeUndefined();
+});
 
 describe("app link intent", () => {
   it("claims no paths when the API base is empty or not http(s)", () => {

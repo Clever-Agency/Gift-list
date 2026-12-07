@@ -2,7 +2,7 @@
 import { act, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { SegmentTabs, type SegmentTab } from "./segment-tabs";
-import { createMount } from "./test-utils";
+import { createMount, declarationsFor, stateValues } from "./test-utils";
 
 const mounted = createMount();
 
@@ -94,5 +94,55 @@ describe("SegmentTabs", () => {
     );
 
     expect(tab(container, "Запросы")).not.toBeNull();
+  });
+
+  it("выбранная вкладка — заливка muted и вес 600, без нижней полосы", async () => {
+    const { container, render } = mounted();
+    await render(<SegmentTabs label="Разделы друзей" tabs={tabs} value="friends" onChange={noop} />);
+
+    const selected = tab(container, "Друзья");
+    expect(declarationsFor(selected, "background-color").map((item) => item.value)).toContain(
+      "var(--muted)",
+    );
+    // The old 2 px primary underline is gone: no bottom border at all.
+    expect(
+      declarationsFor(selected, "border-bottom-width")
+        .map((item) => item.value)
+        .filter((value) => value !== "0px"),
+    ).toEqual([]);
+    const label = selected.querySelector("span");
+    expect(label?.textContent).toBe("Друзья");
+    expect(declarationsFor(label as Element, "font-weight").map((item) => item.value)).toContain(
+      "600",
+    );
+
+    expect(
+      stateValues(tab(container, "Подписки"), "base", "background-color"),
+    ).not.toContain("var(--muted)");
+  });
+
+  it("счётчик стоит справа от подписи в одной строке", async () => {
+    const { container, render } = mounted();
+    await render(<SegmentTabs label="Разделы друзей" tabs={tabs} value="friends" onChange={noop} />);
+
+    const requests = tab(container, "Запросы, 3");
+    const texts = Array.from(requests.querySelectorAll("span"))
+      .map((node) => node.textContent)
+      .filter((text) => text !== null && text !== "");
+    expect(texts.indexOf("Запросы")).toBeGreaterThanOrEqual(0);
+    expect(texts.indexOf("3")).toBe(texts.indexOf("Запросы") + 1);
+  });
+
+  /**
+   * CLE-129: a tab is a control, so it answers the pointer with the `$muted` fill
+   * of `Pressable` and changes it with the `quick` preset.
+   */
+  it("вкладка получает hover muted и плавный переход", async () => {
+    const { container, render } = mounted();
+    await render(<SegmentTabs label="Разделы друзей" tabs={tabs} value="friends" onChange={noop} />);
+
+    const node = tab(container, "Подписки");
+    expect(stateValues(node, "hover", "background-color")).toEqual(["var(--muted)"]);
+    expect(node.style.transition).toContain("160ms");
   });
 });

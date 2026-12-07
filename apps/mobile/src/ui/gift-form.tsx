@@ -6,6 +6,7 @@ import {
   QUANTITIES,
   VISIBILITIES,
   textLength,
+  type ErrorReason,
 } from "@gift-list/contracts";
 import {
   Button,
@@ -43,11 +44,13 @@ import {
   customTagIssue,
   giftTagKey,
   giftTagLabel,
+  giftTagsIssue,
   giftTagsKey,
   isCustomTag,
   isFixedTag,
   type CustomTagIssue,
   type GiftFormTag,
+  type GiftTagsIssue,
 } from "@/ui/gift-form-tags";
 import type { TagCatalogState } from "@/ui/use-tag-catalog";
 import {
@@ -110,6 +113,12 @@ export type GiftFormValues = {
 export type GiftFormServerError = {
   field?: string;
   message?: string;
+  /**
+   * The closed reason of the server answer. `CUSTOM_TAG_DELETED` (D-83) names a
+   * text the ADMIN removed: it has its own sentence instead of the generic tags
+   * hint, so the owner knows which text cannot be saved.
+   */
+  reason?: ErrorReason;
 };
 
 type GiftFormProps = {
@@ -169,20 +178,6 @@ type GiftFormProps = {
    */
   readOnly?: boolean;
   /**
-   * Story 5.4: one `caption` above the first field, under the screen's heading —
-   * «Желание забронировано — бронировавший получит уведомление». It is plain text:
-   * not a field, not a focus target and no live region, so a screen reader reads it
-   * in order before the fields and the Tab order is unchanged. The screen decides
-   * when it applies and passes the catalog line; without the prop the form renders
-   * exactly as before.
-   */
-  notice?: string;
-  /**
-   * Story 2.5: `quantity` is frozen once the wish is no longer open. The rows show
-   * the stored value, disabled, with a hint why.
-   */
-  quantityLocked?: boolean;
-  /**
    * Story 2.5: the fixed tag catalogue and its request state. The selected tags
    * live in the form, so a failed or empty catalogue never clears them; the
    * prop only decides which fixed tags can still be offered.
@@ -224,11 +219,14 @@ export type GiftFormHandle = {
  * caps live in `@gift-list/contracts` and are checked on submit in the same unit
  * as the schema (code points).
  *
- * CLE-82/S23.3: a reserved wish still edits its visibility (`RESERVED` is not a
- * lock on the owner's side any more); only its quantity stays frozen. A `CLOSED`
- * or archived wish is read-only as a whole (`readOnly`), with one caption for both
- * states. Story 5.4 adds the caption of a reserved wish (`notice`): the screen
- * passes the catalog line and the form only places it above the fields.
+ * CLE-82/S23.3: a closed or archived wish is read-only as a whole (`readOnly`),
+ * with one caption covering both states; every other wish edits the same fields,
+ * including `quantity` (CLE-124/D-49: a reservation is invisible to the owner).
+ *
+ * D-66: a wish saved before the tag limits opens with all its tags as they are,
+ * but the form cannot save it until the set fits `GIFT_TAGS_MAX` and every
+ * custom tag fits `GIFT_TAG_TEXT_MAX` — the stored set is shown as it is, never
+ * trimmed silently, and the owner shortens it (Story 2.8).
  */
 export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftForm(
   {
@@ -243,8 +241,6 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
     cancelLabel,
     secondaryAction,
     readOnly = false,
-    notice,
-    quantityLocked = false,
     tagCatalog = EMPTY_TAG_CATALOG,
     onRetryTagCatalog,
   },
@@ -291,6 +287,9 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
   const [expiresOn, setExpiresOn] = useState(initialValues?.expiresOn ?? "");
   const [customTag, setCustomTag] = useState("");
   const [customTagError, setCustomTagError] = useState<CustomTagIssue | null>(null);
+  // D-66: a set saved before the limits (6+ tags or a long custom text) cannot be
+  // saved until the owner shortens it; the reason picks the sentence of the group.
+  const [tagsLimitIssue, setTagsLimitIssue] = useState<GiftTagsIssue | null>(null);
   // UI4: the field and «Добавить тег» stay hidden until the «Свой тег» chip opens them.
   const [customTagOpen, setCustomTagOpen] = useState(false);
   // The text of the custom tag being edited; `null` when the editor adds a new one.
@@ -506,22 +505,43 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
     return serverField === field ? copyText(fieldErrorCopy(field, { title, link })) : undefined;
   }
 
+  // D-83: a deleted text has its own sentence; the generic tags hint would name a
+  // limit, not the real cause.
   const tagServerError =
     serverField === "tags"
-      ? copyText(fieldErrorCopy("tags", { tagServerField: serverError?.field }))
+      ? serverError?.reason === "CUSTOM_TAG_DELETED"
+        ? common("errors.reason.CUSTOM_TAG_DELETED")
+        : copyText(fieldErrorCopy("tags", { tagServerField: serverError?.field }))
+      : undefined;
+  // D-66: a set over the stored limits blocks the save itself, so its sentence
+  // wins over an older server answer still on screen.
+  const tagsLimitError =
+    tagsLimitIssue === null
+      ? undefined
+      : copyText(fieldErrorCopy("tags", { tagLimitIssue: tagsLimitIssue }));
+  const tagsMessage = tagsLimitError ?? tagServerError;
+  // The one chip that can carry the message: the stored custom tag over the
+  // length limit. The count belongs to the whole group.
+  const longCustomTag =
+    tagsLimitIssue === "tooLong"
+      ? tags.find(
+          (tag) => isCustomTag(tag) && textLength(tag.text) > GIFT_TAG_TEXT_MAX,
+        )
       : undefined;
   // Q-09: one rejected tag gets its own chip; anything without a live position
   // stays the group-level error the form already showed.
   const tagErrorTargetKey =
-    tagServerError === undefined
+    tagsMessage === undefined
       ? null
-      : tagErrorKey(
-          serverError?.field,
-          submittedTagKeys.current,
-          tags.map(giftTagKey),
-        );
+      : tagsLimitIssue === "tooLong"
+        ? (longCustomTag === undefined ? null : giftTagKey(longCustomTag))
+        : tagErrorKey(
+            serverError?.field,
+            submittedTagKeys.current,
+            tags.map(giftTagKey),
+          );
   const tagChipError =
-    tagServerError === undefined ? undefined : { id: tagErrorId, message: tagServerError };
+    tagsMessage === undefined ? undefined : { id: tagErrorId, message: tagsMessage };
   const customTagErrorCopy = customTagError
     ? copyText(fieldErrorCopy("tags", { tagIssue: customTagError }))
     : undefined;
@@ -535,6 +555,12 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
     });
   }
 
+  /** Editing the strip clears both of its messages: the field's and the limit's. */
+  function clearTagsError() {
+    clearError("tags");
+    setTagsLimitIssue(null);
+  }
+
   /**
    * Toggles one fixed tag by its catalogue id. The label is stored only for the
    * case where a later catalogue does not contain the tag any more.
@@ -545,7 +571,7 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
         ? current.filter((tag) => !(isFixedTag(tag) && tag.catalogId === catalogId))
         : [...current, { catalogId, label }],
     );
-    clearError("tags");
+    clearTagsError();
     setCustomTagError(null);
   }
 
@@ -590,7 +616,7 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
     setEditingCustomTag(text);
     setCustomTag(text);
     setCustomTagError(null);
-    clearError("tags");
+    clearTagsError();
     setCustomTagOpen(true);
     // Switching from one tag to another keeps the editor mounted: the open effect
     // does not run, so the input takes focus here.
@@ -603,7 +629,7 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
     setTags((current) =>
       current.filter((tag) => !(isCustomTag(tag) && tag.text === text)),
     );
-    clearError("tags");
+    clearTagsError();
     if (editingCustomTag === text) {
       closeCustomTagEditor();
     } else {
@@ -614,7 +640,7 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
   function handleCustomTagChange(value: string) {
     setCustomTag(value);
     setCustomTagError(null);
-    clearError("tags");
+    clearTagsError();
   }
 
   /** Adds or saves the typed custom tag; empty, invalid, too long and duplicate text never lands. */
@@ -629,7 +655,7 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
     }
     const text = customTag.trim();
     setTags((current) => applyCustomTag(current, editingCustomTag, text));
-    clearError("tags");
+    clearTagsError();
     setCustomTagError(null);
     if (editingCustomTag !== null) {
       closeCustomTagEditor();
@@ -655,17 +681,23 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
     }
     setCustomTagError(tagIssue);
 
+    // D-66: a set saved before the limits (6+ tags, a 21–30 character custom
+    // tag) opens as it is but cannot be saved until the owner shortens it; the
+    // stored set is never trimmed silently on the way out (Story 2.8).
+    const tagLimitIssue = giftTagsIssue(tagsForSubmit);
+    setTagsLimitIssue(tagLimitIssue);
+
     const priceAmount = parsePriceToMinor(price);
     // An untouched stored value longer than the cap is legacy data and must not
     // block the submit; the edit screen also leaves such a value out of the body.
     const found = validateGiftForm({ title, description, link, price }, initial);
-    if (tagIssue !== null) found.tags = true;
+    if (tagIssue !== null || tagLimitIssue !== null) found.tags = true;
     setErrors(found);
     const first = firstErrorField(found);
     if (first !== null) {
       // `EXPERIENCE.md` → Accessibility Floor: announce the first error on submit.
       AccessibilityInfo.announceForAccessibility(
-        copyText(fieldErrorCopy(first, { title, link, tagIssue })),
+        copyText(fieldErrorCopy(first, { title, link, tagIssue, tagLimitIssue })),
       );
       // UI5: the same field takes focus and is scrolled to the middle of the screen.
       // A problem in the typed custom tag opens its field; when it is already
@@ -732,18 +764,12 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
 
   return (
     <YStack gap="$grid-gap">
-      {notice ? (
-        // Story 5.4: the caption of a reserved wish sits above the fields, under the
-        // screen's heading. Plain text: read in order, never a stop in the Tab order.
-        <Text testID="gift-form-notice" kind="caption" tone="muted">
-          {notice}
-        </Text>
-      ) : null}
       <TextField
         ref={titleRef}
         label={t("field.title")}
         value={title}
         onChangeText={handleTitleChange}
+        required
         error={inlineError("title")}
         input={{
           placeholder: t("field.titlePlaceholder"),
@@ -826,10 +852,7 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
         value={quantity}
         onChange={setQuantity}
         error={inlineError("quantity")}
-        disabled={readOnly || quantityLocked}
-        // The read-only caption already explains the whole form; the frozen-quantity
-        // hint only speaks for a reserved wish, which the person can still edit.
-        description={quantityLocked && !readOnly ? t("field.quantityLocked") : undefined}
+        disabled={readOnly}
         autoFocusValue={quantity}
         autoFocusRef={quantityRef}
         options={QUANTITIES.map((code) => ({
@@ -864,7 +887,7 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
         ) : null}
         {tagCatalog.status === "error" ? (
           <YStack gap="$2">
-            <Text kind="caption" tone="destructive" role="alert" aria-live="polite">
+            <Text kind="caption" tone="destructive" role="alert">
               {t("field.tagsError")}
             </Text>
             {onRetryTagCatalog ? (
@@ -898,9 +921,13 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
           tabIndex={-1}
           role="group"
           aria-label={t("field.tags")}
-          aria-invalid={tagServerError && tagErrorTargetKey === null ? true : undefined}
+          aria-invalid={
+            tagsMessage !== undefined && tagErrorTargetKey === null ? true : undefined
+          }
           aria-describedby={
-            tagServerError && tagErrorTargetKey === null ? tagErrorId : undefined
+            tagsMessage !== undefined && tagErrorTargetKey === null
+              ? tagErrorId
+              : undefined
           }
           flexWrap="wrap"
           gap="$2"
@@ -997,15 +1024,14 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
             </XStack>
           </YStack>
         ) : null}
-        {tagServerError ? (
+        {tagsMessage ? (
           <Text
             id={tagErrorId}
             kind="caption"
             tone="destructive"
             role="alert"
-            aria-live="polite"
           >
-            {tagServerError}
+            {tagsMessage}
           </Text>
         ) : null}
       </YStack>
@@ -1036,7 +1062,7 @@ export const GiftForm = forwardRef<GiftFormHandle, GiftFormProps>(function GiftF
         </Text>
       ) : null}
       {formError ? (
-        <Text kind="caption" tone="destructive" role="alert" aria-live="polite">
+        <Text kind="caption" tone="destructive" role="alert">
           {formError}
         </Text>
       ) : null}
@@ -1114,21 +1140,19 @@ type ChoiceOption<T extends string> = {
 /**
  * The shared `radiogroup` behind the currency codes, the visibility choice and the
  * `SINGLE`/`UNLIMITED` quantity (`DESIGN.md` → Форма: five codes; radio rows with
- * an explanation, «Всем» and «Один раз» by default), built from `ChoiceList` and
+ * an explanation, «Все» and «Один раз» by default), built from `ChoiceList` and
  * `Choice` of `@gift-list/ui`. `DESIGN.md` asks for a bottom sheet with radios on
- * a phone; the same rows are reused by `VisibilityPicker` (Story 2.3). Each
- * variant keeps the same `radio` semantics: one choice, the selected one is
- * marked, and the option label is the accessible name.
+ * a phone. Each variant keeps the same `radio` semantics: one choice, the selected
+ * one is marked, and the option label is the accessible name.
  *
  * `labelHidden` keeps the accessible name of the group while the visible heading
- * comes from the surrounding layer (the picker title is a header of its own).
+ * comes from the surrounding layer.
  *
  * `disabled` shows the stored value without letting it change (a read-only closed
- * or archived wish, and the quantity of a wish that is no longer open).
+ * or archived wish).
  *
- * `autoFocusRef` is only set by `VisibilityPicker`: it receives the node of the option
- * holding `autoFocusValue`, so the dialog can put focus there when it opens instead of
- * leaving it on the control the layer was opened from.
+ * `autoFocusRef` receives the node of the option holding `autoFocusValue`, so the
+ * caller can put focus there instead of leaving it on the control it came from.
  */
 export function ChoiceGroup<T extends string>({
   label,

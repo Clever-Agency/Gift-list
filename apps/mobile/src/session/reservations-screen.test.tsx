@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import type { ReservationCard } from "@gift-list/contracts";
+import { formatDate, formatPrice, type ReservationCard } from "@gift-list/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/session/auth-context";
 import { click, controlByText, dialogElement, settle } from "@/test/dom";
+import { addCalendarDays, todayInZone } from "@/ui/reservation-extend-dialog";
 import ReservationsScreen from "../../app/(app)/(tabs)/reservations";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
@@ -13,6 +14,7 @@ const zone = vi.hoisted(() => ({ deviceTimeZone: vi.fn() }));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
+  navigate: vi.fn(),
   back: vi.fn(),
   canGoBack: vi.fn(() => true),
 }));
@@ -101,6 +103,20 @@ vi.mock("expo-router", async () => {
   return {
     router: navigation,
     Stack: { Screen: () => null },
+    // An honest `asChild`: the router's `Link` hands `href` and `onPress` to its
+    // only child and draws nothing of its own — `NavLink` draws the anchor.
+    Link: function Link({
+      href,
+      asChild,
+      children,
+    }: {
+      href: string;
+      asChild?: boolean;
+      children: React.ReactElement<Record<string, unknown>>;
+    }) {
+      if (!asChild) return React.createElement("a", { href }, children);
+      return React.cloneElement(children, { href });
+    },
     useLocalSearchParams: () => search.params,
     useFocusEffect: (effect: () => void | (() => void)) => {
       const focused = React.useSyncExternalStore(
@@ -152,6 +168,10 @@ function card(overrides: Partial<ReservationCard> = {}): ReservationCard {
     bought: false,
     holderVisibleToOwner: false,
     holderVisibleToOthers: true,
+    description: null,
+    priceAmount: null,
+    priceCurrency: null,
+    photoUrl: null,
     canOpenGift: true,
     ...overrides,
   };
@@ -159,6 +179,11 @@ function card(overrides: Partial<ReservationCard> = {}): ReservationCard {
 
 function listAnswer(cards: ReservationCard[]) {
   return { ok: true, data: { reservations: cards } };
+}
+
+/** A deadline day still ahead in the holder's zone: «Продлить до…» is offered. */
+function dueSoon(days = 5): string {
+  return addCalendarDays(todayInZone("Europe/Minsk"), days);
 }
 
 /** The session, the list and the one action answer the screen can ask for. */
@@ -212,8 +237,10 @@ function dialogControl(label: string): HTMLElement | undefined {
   return dialog ? controlByText(label, dialog) : undefined;
 }
 
+/** The card button of a card: the ⋮, the actions and the footer are siblings, not it. */
 function cardLink(giftId = "g1"): HTMLElement | null {
-  return container.querySelector<HTMLElement>(`[data-testid="reservation-${giftId}-link"]`);
+  const card = container.querySelector<HTMLElement>(`[data-testid="reservation-${giftId}"]`);
+  return card?.querySelector<HTMLElement>(':scope > [role="button"]') ?? null;
 }
 
 async function mount() {
@@ -224,6 +251,12 @@ async function mount() {
       </AuthProvider>,
     );
   });
+  await settle(20);
+}
+
+/** Opens the ⋮ of a card and lets the layer settle. */
+async function openMenu(title = "Плед") {
+  await click(byLabel(`Меню: ${title}`));
   await settle(20);
 }
 
@@ -242,19 +275,47 @@ afterEach(async () => {
 });
 
 /**
- * Story 5.5 (FR-25, A-14): экран «Мои брони» держателя — список, пустое
- * состояние, ошибка/повтор, действия одной карточки, busy и перечитывание на
- * `CONFLICT`/`NOT_FOUND`.
+ * Story 5.5/5.9 (FR-25, FR-64, A-14, D-80): экран «Мои брони» держателя — список,
+ * пустое состояние, ошибка/повтор, одно видимое действие карточки и меню ⋮,
+ * необратимые «Купил»/«Подарил» с подтверждением, busy и перечитывание.
  */
 describe("экран «Мои брони»", () => {
-  it("показывает заголовок, снимок названия, ник и фазу", async () => {
+  it("показывает заголовок, снимок названия, «для @ник» и чип-дату", async () => {
     respond(listAnswer([card()]));
     await mount();
 
     expect(text()).toContain("Мои брони");
     expect(text()).toContain("Плед");
-    expect(text()).toContain("у @anya");
-    expect(text()).toContain("Вы берёте · до 01.12");
+    // CLE-129, T4.4 / D-84 п. 15: «для @ника» — ссылка на профиль владельца.
+    expect(text()).toContain("для");
+    expect(text()).toContain("@anya");
+    expect(container.querySelector('[role="link"][href="/u/anya"]')).not.toBeNull();
+    expect(text()).toContain("до 01.12.2026");
+  });
+
+  /**
+   * D-75: a reservation is a foreign wish, so the card carries the heart into the
+   * prefilled form. It sits in the card cell next to the card button, not inside it;
+   * after losing access (`canOpenGift = false`) the source is unreachable, so the
+   * heart is gone with the card link.
+   */
+  it("сердечко открывает форму с источником, без доступа — сердечка нет", async () => {
+    respond(listAnswer([card(), card({ giftId: "g2", titleSnapshot: "Свитер", canOpenGift: false })]));
+    await mount();
+
+    const heart = container.querySelector<HTMLAnchorElement>(
+      '[data-testid="reservation-g1-heart"]',
+    );
+    expect(heart, "сердечко брони").not.toBeNull();
+    expect(heart?.getAttribute("href")).toBe("/gifts/new?from=gift:g1");
+    expect(heart?.getAttribute("aria-label")).toBe("Добавить в мой вишлист");
+
+    const link = cardLink("g1");
+    expect(link?.contains(heart as Node)).toBe(false);
+
+    await click(heart);
+    expect(navigation.navigate).toHaveBeenCalledWith("/gifts/new?from=gift:g1");
+    expect(container.querySelector('[data-testid="reservation-g2-heart"]')).toBeNull();
   });
 
   /**
@@ -299,11 +360,67 @@ describe("экран «Мои брони»", () => {
     });
   });
 
-  it("«Купил» шлёт одно действие и заменяет карточку ответом", async () => {
+  /**
+   * D-84 п. 15 / правило 3: «Снять бронь» — одно видимое действие карточки, остальные
+   * («Купил», «Подарил», «Продлить», видимость) — в ⋮ рядом.
+   */
+  it("карточка держит «Снять бронь» и ⋮, а действия брони живут в меню", async () => {
+    respond(listAnswer([card({ dueAt: dueSoon() })]));
+    await mount();
+
+    expect(control("Снять бронь")).toBeDefined();
+    // На карточке нет переключателей и кнопок действий: только ⋮.
+    expect(container.querySelectorAll('[role="switch"]')).toHaveLength(0);
+    expect(control("Продлить до…")).toBeUndefined();
+    expect(control("Подарил")).toBeUndefined();
+
+    await openMenu();
+    expect(dialogControl("Купил")).toBeDefined();
+    expect(dialogControl("Подарил")).toBeDefined();
+    expect(dialogControl("Продлить до…")).toBeDefined();
+    expect(byLabel("Показывать другим гостям, что дарю я")).not.toBeNull();
+  });
+
+  /** Story 5.9 / D-80: «Подарил» спрашивает и одним действием переводит карточку в GIVEN. */
+  it("«Подарил» из ⋮: подтверждение, одно действие, карточка читает «Подарено»", async () => {
+    respond(listAnswer([card({ dueAt: dueSoon() })]), {
+      ok: true,
+      data: card({ phase: "GIVEN" }),
+    });
+    await mount();
+
+    await openMenu();
+    await click(dialogControl("Подарил"));
+    await settle(300);
+
+    expect(dialogElement()?.textContent).toContain("Подарил «Плед»?");
+    expect(dialogElement()?.textContent).toContain("Отменить это действие будет нельзя.");
+    expect(updateCalls()).toHaveLength(0);
+
+    await click(dialogControl("Подарил"));
+    await settle(20);
+
+    const calls = updateCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]![1]).toEqual({
+      method: "PATCH",
+      body: { action: "given" },
+    });
+    expect(text()).toContain("Подарено");
+    expect(control("Подарил")).toBeUndefined();
+  });
+
+  /** Story 5.9 / D-80: «Купил» спрашивает, ставит отметку и оставляет чип «Куплено». */
+  it("«Купил» из ⋮: подтверждение, одно действие, чип «Куплено»", async () => {
     respond(listAnswer([card()]), { ok: true, data: card({ bought: true }) });
     await mount();
 
-    await click(byLabel("Купил"));
+    await openMenu();
+    await click(dialogControl("Купил"));
+    await settle(300);
+
+    expect(dialogElement()?.textContent).toContain("Купил «Плед»?");
+    await click(dialogControl("Купил"));
     await settle(20);
 
     const calls = updateCalls();
@@ -313,9 +430,47 @@ describe("экран «Мои брони»", () => {
       body: { action: "bought", value: true },
     });
     expect(text()).toContain("Куплено");
+
+    // D-80: снять отметку нельзя — пункта «Купил» в меню больше нет.
+    await openMenu();
+    expect(dialogControl("Купил")).toBeUndefined();
   });
 
-  it("двойное нажатие не отправляет два запроса", async () => {
+  /** Правило 5: «Отмена» необратимого подтверждения не меняет ничего. */
+  it("«Отмена» в подтверждении «Купил» ничего не отправляет", async () => {
+    respond(listAnswer([card()]));
+    await mount();
+
+    await openMenu();
+    await click(dialogControl("Купил"));
+    await settle(300);
+    await click(dialogControl("Отмена"));
+    await settle(300);
+
+    expect(dialogElement()).toBeNull();
+    expect(updateCalls()).toHaveLength(0);
+    expect(text()).not.toContain("Куплено");
+  });
+
+  it("после срока в меню нет «Продлить до…», а «Подарил» и «Снять бронь» на месте", async () => {
+    respond(listAnswer([card({ dueAt: "2020-01-01" })]));
+    await mount();
+
+    expect(control("Снять бронь")).toBeDefined();
+    await openMenu();
+    expect(dialogControl("Продлить до…")).toBeUndefined();
+    expect(dialogControl("Подарил")).toBeDefined();
+  });
+
+  it("до срока «Продлить до…» есть в меню", async () => {
+    respond(listAnswer([card({ dueAt: dueSoon() })]));
+    await mount();
+
+    await openMenu();
+    expect(dialogControl("Продлить до…")).toBeDefined();
+  });
+
+  it("двойное нажатие «Купил» не отправляет два запроса", async () => {
     let answer: (value: unknown) => void = function noop() {};
     api.apiRequest.mockImplementation(function answerWith(path: string) {
       if (path === "/api/v1/me") return Promise.resolve(sessionReady);
@@ -326,8 +481,12 @@ describe("экран «Мои брони»", () => {
     });
     await mount();
 
-    await click(byLabel("Купил"));
-    await click(byLabel("Купил"));
+    await openMenu();
+    await click(dialogControl("Купил"));
+    await settle(300);
+    const confirm = dialogControl("Купил");
+    await click(confirm);
+    await click(confirm);
     expect(updateCalls()).toHaveLength(1);
 
     await act(async () => {
@@ -341,11 +500,15 @@ describe("экран «Мои брони»", () => {
     respond(listAnswer([card()]), { ok: false, network: true });
     await mount();
 
-    await click(byLabel("Купил"));
+    await openMenu();
+    await click(dialogControl("Купил"));
+    await settle(300);
+    await click(dialogControl("Купил"));
     await settle(20);
 
     expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
     expect(text()).not.toContain("Куплено");
+    expect(dialogElement()).toBeNull();
   });
 
   it("CONFLICT: тост и перечитывание списка", async () => {
@@ -353,23 +516,30 @@ describe("экран «Мои брони»", () => {
     await mount();
     const before = readCalls().length;
 
-    await click(byLabel("Купил"));
+    await openMenu();
+    await click(dialogControl("Купил"));
+    await settle(300);
+    await click(dialogControl("Купил"));
     await settle(20);
 
     expect(text()).toContain("Конфликт данных. Обновите страницу и повторите.");
     expect(readCalls().length).toBe(before + 1);
   });
 
-  it("переключатели видимости уходят одной парой", async () => {
+  /** Story 5.9: видимость — переключатель-пункт в меню, он же один запрос видимости. */
+  it("переключатель видимости в ⋮ уходит без флага владельца и не закрывает меню", async () => {
     respond(listAnswer([card()]), {
       ok: true,
-      data: card({ holderVisibleToOwner: true, holderVisibleToOthers: true }),
+      data: card({ holderVisibleToOthers: false }),
     });
     await mount();
 
-    await click(control("Кто видит, что это я"));
-    await settle(10);
-    await click(byLabel("Показать владельцу, что это я"));
+    expect(text()).not.toContain("Показать владельцу, что это я");
+    await openMenu();
+
+    const toggle = byLabel("Показывать другим гостям, что дарю я");
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+    await click(toggle);
     await settle(20);
 
     const calls = updateCalls();
@@ -378,14 +548,19 @@ describe("экран «Мои брони»", () => {
       method: "PATCH",
       body: {
         action: "visibility",
-        holderVisibleToOwner: true,
-        holderVisibleToOthers: true,
+        holderVisibleToOthers: false,
       },
     });
+    // Меню остаётся открытым и читает ответ сервера, а не снимок открытия.
+    expect(dialogElement()).not.toBeNull();
+    expect(byLabel("Показывать другим гостям, что дарю я")?.getAttribute("aria-checked")).toBe(
+      "false",
+    );
   });
 
   it("продление: дата вне диапазона остаётся в диалоге с текстом сервера", async () => {
-    respond(listAnswer([card()]), {
+    const due = dueSoon();
+    respond(listAnswer([card({ dueAt: due })]), {
       ok: false,
       code: "VALIDATION",
       message: "Due date out of range",
@@ -394,33 +569,68 @@ describe("экран «Мои брони»", () => {
     });
     await mount();
 
-    await click(control("Продлить до…"));
-    await settle(20);
+    await openMenu();
+    await click(dialogControl("Продлить до…"));
+    await settle(300);
     await click(dialogControl("Подтвердить"));
     await settle(20);
 
     expect(text()).toContain("Выберите дату не позже 20.12.2026.");
     expect(dialogElement()).not.toBeNull();
-    expect(text()).toContain("до 01.12");
+    expect(text()).toContain(`до ${formatDate(due, "ru", { year: false })}`);
+  });
+
+  /**
+   * CLE-124/S9b-3 (D-12): if the deadline passed between the read and the press,
+   * the server answers `RESERVATION_DUE_PASSED`; the form sentence names it and the
+   * list is reread, so the extension is gone.
+   */
+  it("RESERVATION_DUE_PASSED: «Срок брони прошёл…» и продления больше нет", async () => {
+    respond(listAnswer([card({ dueAt: dueSoon() })]), {
+      ok: false,
+      code: "CONFLICT",
+      message: "The reservation deadline has passed",
+      reason: "RESERVATION_DUE_PASSED",
+    });
+    await mount();
+
+    await openMenu();
+    await click(dialogControl("Продлить до…"));
+    await settle(300);
+    await click(dialogControl("Подтвердить"));
+    await settle(20);
+
+    expect(text()).toContain("Срок брони прошёл — продлить уже нельзя.");
+    expect(dialogElement()).toBeNull();
+
+    respond(listAnswer([card({ dueAt: "2020-01-01" })]));
+    await act(async () => focusStore.set(false));
+    await act(async () => focusStore.set(true));
+    await settle(20);
+    await openMenu();
+    expect(dialogControl("Продлить до…")).toBeUndefined();
   });
 
   it("продление: успешный ответ заменяет карточку и порядок по сроку", async () => {
+    const due = dueSoon(10);
     respond(
       listAnswer([
-        card(),
-        card({ giftId: "g2", titleSnapshot: "Свитер", dueAt: "2026-12-05" }),
+        card({ dueAt: dueSoon(20) }),
+        card({ giftId: "g2", titleSnapshot: "Свитер", dueAt: due }),
       ]),
-      { ok: true, data: card({ giftId: "g2", titleSnapshot: "Свитер", dueAt: "2026-11-25" }) },
+      { ok: true, data: card({ giftId: "g2", titleSnapshot: "Свитер", dueAt: dueSoon(2) }) },
     );
     await mount();
 
-    // Вторая карточка — «Свитер»: её «Продлить до…» — вторая по счёту.
-    const extendButtons = Array.from(
-      container.querySelectorAll<HTMLElement>('[data-testid$="-extend"]'),
+    // Вторая карточка — «Свитер»: её ⋮ второе по счёту.
+    const menus = Array.from(
+      container.querySelectorAll<HTMLElement>('[data-testid$="-menu"]'),
     );
-    expect(extendButtons).toHaveLength(2);
-    await click(extendButtons[1]);
+    expect(menus).toHaveLength(2);
+    await click(menus[1]);
     await settle(20);
+    await click(dialogControl("Продлить до…"));
+    await settle(300);
     await click(dialogControl("Подтвердить"));
     await settle(20);
 
@@ -428,16 +638,14 @@ describe("экран «Мои брони»", () => {
     expect(body.indexOf("Свитер")).toBeLessThan(body.indexOf("Плед"));
   });
 
-  it("«Снять бронь» из ⋮: confirm, DELETE, карточка исчезает", async () => {
+  it("«Снять бронь» под карточкой: confirm, DELETE, карточка исчезает", async () => {
     respond(listAnswer([card()]));
     await mount();
 
-    await click(byLabel("Меню"));
-    await settle(20);
-    await click(dialogControl("Снять бронь"));
+    await click(control("Снять бронь"));
     await settle(300);
 
-    expect(text()).toContain("Снять бронь? Желание снова станет открытым.");
+    expect(dialogElement()?.textContent).toContain("Снять бронь? Желание снова станет открытым.");
     await click(dialogControl("Снять бронь"));
     await settle(20);
 
@@ -457,7 +665,7 @@ describe("экран «Мои брони»", () => {
     await mount();
 
     expect(cardLink()).toBeNull();
-    expect(byLabel("Купил")).toBeDefined();
+    expect(control("Снять бронь")).toBeDefined();
 
     await act(async () => root.unmount());
     root = createRoot(container);
@@ -467,18 +675,40 @@ describe("экран «Мои брони»", () => {
     await click(cardLink());
     expect(navigation.push).toHaveBeenCalledWith({
       pathname: "/gifts/[id]",
-      params: { id: "g1" },
+      // D-78: «Назад» со страницы желания возвращает в «Мои брони».
+      params: { id: "g1", from: "reservations" },
     });
   });
 
-  it("в GIVEN нет продления, но «Купил» и ⋮ на месте", async () => {
+  /** D-64.7: цена — текущая цена желания; у недоступного желания её нет. */
+  it("цена есть у доступного желания и пропадает при canOpenGift = false", async () => {
+    respond(listAnswer([card({ priceAmount: 250000, priceCurrency: "RUB" })]));
+    await mount();
+
+    expect(text()).toContain(formatPrice(250000, "RUB", "ru"));
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    respond(
+      listAnswer([card({ canOpenGift: false, priceAmount: 250000, priceCurrency: "RUB" })]),
+    );
+    await mount();
+
+    expect(text()).not.toContain(formatPrice(250000, "RUB", "ru"));
+    expect(cardLink()).toBeNull();
+    expect(control("Снять бронь")).toBeDefined();
+  });
+
+  it("в GIVEN меню без продления и «Подарил», но с «Купил» и ⋮", async () => {
     respond(listAnswer([card({ phase: "GIVEN" })]));
     await mount();
 
-    expect(text()).toContain("Ждёт подтверждения");
-    expect(control("Продлить до…")).toBeUndefined();
-    expect(byLabel("Купил")).toBeDefined();
-    expect(byLabel("Меню")).toBeDefined();
+    expect(text()).toContain("Подарено");
+    expect(control("Снять бронь")).toBeDefined();
+    await openMenu();
+    expect(dialogControl("Продлить до…")).toBeUndefined();
+    expect(dialogControl("Подарил")).toBeUndefined();
+    expect(dialogControl("Купил")).toBeDefined();
   });
 
   it("возврат на экран тихо перечитывает список", async () => {
@@ -495,8 +725,8 @@ describe("экран «Мои брони»", () => {
 
   /**
    * R1 (CLE-119): снятие и действия одной карточки идут одной очередью. Пока
-   * запрос карточки в полёте, её ⋮ и «Продлить до…» не открываются, а «Купил» не
-   * шлёт второй запрос; иначе два запроса гоняются за одну бронь.
+   * запрос карточки в полёте, её ⋮ и «Снять бронь» недоступны, поэтому второй
+   * запрос за ту же бронь не уходит.
    */
   describe("одна карточка — одно действие за раз", () => {
     /** The session and the list answer; every other request stays in flight. */
@@ -504,7 +734,9 @@ describe("экран «Мои брони»", () => {
       let answer: (value: unknown) => void = function noop() {};
       api.apiRequest.mockImplementation(function answerWith(path: string) {
         if (path === "/api/v1/me") return Promise.resolve(sessionReady);
-        if (path === "/api/v1/me/reservations") return Promise.resolve(listAnswer([card()]));
+        if (path === "/api/v1/me/reservations") {
+          return Promise.resolve(listAnswer([card({ dueAt: dueSoon() })]));
+        }
         return new Promise((resolve) => {
           answer = resolve;
         });
@@ -514,18 +746,20 @@ describe("экран «Мои брони»", () => {
       };
     }
 
-    it("пока летит действие, ⋮ и продление не открываются", async () => {
+    it("пока летит «Купил», ⋮ и «Снять бронь» недоступны", async () => {
       const resolvePending = respondPending();
       await mount();
 
-      await click(byLabel("Купил"));
+      await openMenu();
+      await click(dialogControl("Купил"));
+      await settle(300);
+      await click(dialogControl("Купил"));
       await settle(10);
       expect(updateCalls()).toHaveLength(1);
 
-      await click(control("Продлить до…"));
-      await click(byLabel("Меню"));
-      await settle(10);
-      expect(dialogElement()).toBeNull();
+      await click(control("Снять бронь"));
+      await click(byLabel("Меню: Плед"));
+      await settle(300);
       expect(updateCalls()).toHaveLength(1);
 
       await act(async () => {
@@ -534,36 +768,70 @@ describe("экран «Мои брони»", () => {
       await settle(20);
       expect(text()).toContain("Куплено");
     });
+  });
+});
 
-    it("пока летит снятие, «Купил» не отправляет запрос", async () => {
-      const resolvePending = respondPending();
-      await mount();
+/**
+ * Story 6.4 (`DESIGN.md` → «Куда уходит фокус»): the card's ⋮ and «Снять бронь»
+ * take focus back when their layers close, and the ⋮ reports the open menu.
+ */
+describe("фокус после закрытия слоёв", () => {
+  it("⋮ сообщает aria-expanded, пока меню открыто", async () => {
+    respond(listAnswer([card()]));
+    await mount();
 
-      await click(byLabel("Меню"));
-      await settle(20);
-      await click(dialogControl("Снять бронь"));
-      await settle(300);
-      await click(dialogControl("Снять бронь"));
-      await settle(10);
-      expect(
-        api.apiRequest.mock.calls.filter(
-          ([path, init]) =>
-            path === "/api/v1/gifts/g1/reserve" &&
-            typeof init === "object" &&
-            init !== null &&
-            (init as { method?: string }).method === "DELETE",
-        ),
-      ).toHaveLength(1);
+    const menu = byLabel("Меню: Плед");
+    expect(menu?.getAttribute("aria-expanded")).toBe("false");
+    await openMenu();
 
-      await click(byLabel("Купил"));
-      await settle(10);
-      expect(updateCalls()).toHaveLength(0);
+    expect(byLabel("Меню: Плед")?.getAttribute("aria-expanded")).toBe("true");
+  });
 
-      await act(async () => {
-        resolvePending({ ok: true, data: { id: "g1" } });
-      });
-      await settle(20);
-      expect(text()).toContain("Броней нет");
-    });
+  it("продление: «Отмена» возвращает фокус на ⋮ карточки", async () => {
+    respond(listAnswer([card({ dueAt: dueSoon() })]));
+    await mount();
+
+    await openMenu();
+    await click(dialogControl("Продлить до…"));
+    await settle(300);
+    expect(dialogElement()).not.toBeNull();
+
+    await click(dialogControl("Отмена"));
+    await settle(300);
+
+    expect(dialogElement()).toBeNull();
+    expect(document.activeElement).toBe(byLabel("Меню: Плед"));
+  });
+
+  it("снятие брони: «Отмена» возвращает фокус на «Снять бронь»", async () => {
+    respond(listAnswer([card()]));
+    await mount();
+
+    const release = control("Снять бронь") as HTMLElement;
+    release.focus();
+    expect(document.activeElement).toBe(release);
+
+    await click(release);
+    await settle(300);
+    expect(dialogElement()?.textContent).toContain("Снять бронь? Желание снова станет открытым.");
+
+    await click(dialogControl("Отмена"));
+    await settle(300);
+
+    expect(dialogElement()).toBeNull();
+    expect(document.activeElement).toBe(release);
+  });
+
+  it("«Отмена» необратимого подтверждения возвращает фокус на ⋮", async () => {
+    respond(listAnswer([card()]));
+    await mount();
+
+    await openMenu();
+    await click(dialogControl("Купил"));
+    await settle(300);
+    await click(dialogControl("Отмена"));
+    await settle(300);
+
+    expect(document.activeElement).toBe(byLabel("Меню: Плед"));
   });
 });

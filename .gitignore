@@ -59,3 +59,6 @@ apps/web/public.staging/
 # Storybook (dev-only visual catalog, Story 1.10)
 storybook-static/
 *storybook.log
+
+# Evidence of the CLE-154 disposable PostgreSQL run (CI writes it, never commits)
+_bmad-output/implementation-artifacts/opencode-microtasks/cle-154-pg-evidence-*.md

@@ -65,6 +65,43 @@ export function declarationsFor(element: Element, property: string): Declaration
 }
 
 /**
+ * `declarationsFor` with the exact `@media` text of the rule (`null` outside a
+ * media rule). `generatedCss` keeps only the `min-width` number, which is enough
+ * to pick a winner but not to prove the browser got a real media query; a test
+ * that guards the object syntax of Tamagui (`CARD_GRID_TEMPLATE`) reads it here.
+ */
+export function mediaRulesFor(
+  element: Element,
+  property: string,
+): { media: string | null; value: string }[] {
+  const classes = Array.from(element.classList);
+  const out: { media: string | null; value: string }[] = [];
+
+  function collect(cssText: string, media: string | null) {
+    for (const [, selector, body] of cssText.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!classes.some((name) => selector.includes(`.${name}`))) continue;
+      for (const [, name, value] of body.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)) {
+        if (name === property) out.push({ media, value: value.trim() });
+      }
+    }
+  }
+
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (const rule of Array.from(sheet.cssRules)) {
+      const media = rule as CSSRule & { media?: { mediaText: string }; cssRules?: CSSRuleList };
+      if (media.media && media.cssRules) {
+        for (const inner of Array.from(media.cssRules)) {
+          collect(inner.cssText, media.media.mediaText);
+        }
+        continue;
+      }
+      collect(rule.cssText, null);
+    }
+  }
+  return out;
+}
+
+/**
  * The `property` the element's CSS paints at `width`: the last matching rule wins,
  * and a rule inside `@media (min-width: N)` applies from N.
  */

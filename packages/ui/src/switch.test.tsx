@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { GiftListProvider } from "./provider";
 import { Switch } from "./switch";
-import { createMount } from "./test-utils";
+import { createMount, stateValues, testConfig } from "./test-utils";
 
 const mounted = createMount();
 
@@ -51,6 +52,21 @@ describe("Switch: состояние и доступность", () => {
     expect(control(container).getAttribute("aria-checked")).toBe("true");
     expect(getComputedStyle(track(container)).backgroundColor).toBe("#2B3A7A");
     expect(getComputedStyle(thumb(container)).backgroundColor).toBe("#FFFFFF");
+    expect(getComputedStyle(thumb(container)).borderTopColor).toBe("#FFFFFF");
+  });
+
+  it("в тёмной теме светлый бегунок отделён от включённого трека контрастной обводкой", async function darkOutline() {
+    const { container, render } = mounted();
+    await render(
+      <GiftListProvider config={testConfig} theme="dark">
+        <Switch label="Тёмная тема" checked onChange={noop} />
+      </GiftListProvider>,
+    );
+
+    expect(getComputedStyle(track(container)).backgroundColor).toBe("#7C8CFF");
+    expect(getComputedStyle(thumb(container)).backgroundColor).toBe("#F3F1F8");
+    expect(getComputedStyle(thumb(container)).borderTopColor).toBe("#0E0E20");
+    expect(getComputedStyle(thumb(container)).borderTopWidth).toBe("1px");
   });
 
   it("выключенный трек — border-strong", async () => {
@@ -59,6 +75,7 @@ describe("Switch: состояние и доступность", () => {
 
     expect(control(container).getAttribute("aria-checked")).toBe("false");
     expect(getComputedStyle(track(container)).backgroundColor).toBe("#89888F");
+    expect(getComputedStyle(thumb(container)).borderTopWidth).toBe("0px");
   });
 
   it("размеры трека и бегунка по DESIGN.md: 52×32 и 28", async () => {
@@ -147,5 +164,29 @@ describe("Switch: подсказка", () => {
     await render(<Switch label="Скрыть из поиска" checked={false} onChange={noop} />);
 
     expect(control(container).getAttribute("aria-describedby")).toBeNull();
+  });
+});
+
+/**
+ * CLE-129: the whole row is the switch, so the row fills `$muted` on hover and
+ * changes it smoothly. A disabled switch keeps the stored value and has neither.
+ */
+describe("Switch: hover и плавность", () => {
+  it("ряд заливается muted на hover, переход 160 мс", async () => {
+    const { container, render } = mounted();
+    await render(<Switch label="Скрыть из поиска" checked={false} onChange={noop} />);
+    const node = control(container);
+
+    expect(stateValues(node, "hover", "background-color")).toEqual(["var(--muted)"]);
+    expect(node.style.transition).toContain("160ms");
+  });
+
+  it("disabled без hover и без перехода", async () => {
+    const { container, render } = mounted();
+    await render(<Switch label="Скрыть из поиска" checked={false} disabled onChange={noop} />);
+    const node = control(container);
+
+    expect(stateValues(node, "hover", "background-color")).toEqual([]);
+    expect(node.style.transition).toBe("");
   });
 });

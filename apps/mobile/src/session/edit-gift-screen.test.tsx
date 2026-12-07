@@ -26,8 +26,6 @@ const gifts = vi.hoisted(() => ({
   fetchGift: vi.fn(),
   updateGift: vi.fn(),
   deleteGift: vi.fn(),
-  previewGiftVisibility: vi.fn(),
-  fetchReservationWarning: vi.fn(),
 }));
 const tagApi = vi.hoisted(() => ({ fetchTagCatalog: vi.fn() }));
 const store = vi.hoisted(() => ({ clearSessionToken: vi.fn() }));
@@ -173,7 +171,8 @@ vi.mock("react-native-safe-area-context", async () => {
   return {
     SafeAreaView: ({ children }: { children?: React.ReactNode }) =>
       React.createElement("div", null, children),
-    // W12.23: the wide loading state reads the safe area for its window fallback.
+    // D-84 п. 18: the wide skeleton is a CSS grid on the web; the insets stay mocked
+    // for the phone's card width.
     useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
   };
 });
@@ -404,15 +403,6 @@ beforeEach(() => {
   // Story 2.5: the form always asks for the fixed catalogue; an empty one is a
   // normal state and tests that need tags override this answer.
   tagApi.fetchTagCatalog.mockResolvedValue({ ok: true, tags: [] });
-  // CLE-82/S23.3: the preflight of a reserved wish keeps the reservation unless a
-  // test says otherwise, so a visibility change saves without a question.
-  gifts.previewGiftVisibility.mockResolvedValue({
-    ok: true,
-    preview: { wouldCancelReservation: false },
-  });
-  // Story 5.4: the delete preflight of a reserved wish answers `BOUGHT | null`;
-  // without a reservation the answer has no warning.
-  gifts.fetchReservationWarning.mockResolvedValue({ ok: true, warning: null });
   // A direct link left nothing to go back to: the screen replaces itself with the list.
   navigation.canGoBack.mockReturnValue(false);
   // A router call that removes this screen is a removal like the system back.
@@ -502,7 +492,7 @@ describe("изменение желания: загрузка", () => {
     expect(field("Ссылка (необязательно)").value).toBe("https://example.com/x");
     expect(field("Цена (необязательно)").value).toBe("250");
     expect(selected("RUB")).toBe(true);
-    expect(selected("Друзьям")).toBe(true);
+    expect(selected("Друзья")).toBe(true);
     expect(selected("Один раз")).toBe(true);
     expect(button("Сохранить")).toBeDefined();
   });
@@ -547,7 +537,10 @@ describe("изменение желания: загрузка", () => {
     expect(button("К моему вишлисту")).toBeDefined();
 
     await press("К моему вишлисту");
-    expect(navigation.dismissTo).toHaveBeenCalledWith({ pathname: "/" });
+    expect(navigation.dismissTo).toHaveBeenCalledWith({
+      pathname: "/u/[nick]",
+      params: { nick: "anya" },
+    });
   });
 
   it("401 при загрузке: гасит сессию и уводит на вход с возвратом и причиной", async () => {
@@ -588,8 +581,8 @@ describe("изменение желания: сохранение", () => {
     expect(text()).not.toContain("Изменения сохранены.");
     expect(navigation.dismissTo).toHaveBeenCalledTimes(1);
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
     });
     expect(navigation.replace).not.toHaveBeenCalled();
   });
@@ -681,8 +674,8 @@ describe("изменение желания: сохранение", () => {
     // A field under the cap is still sent as before.
     expect(body.linkUrl).toBe("https://example.com/x");
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
     });
   });
 
@@ -841,8 +834,13 @@ describe("изменение желания: отмена", () => {
     await press("Отмена");
 
     expect(navigation.back).not.toHaveBeenCalled();
-    expect(navigation.dismissTo).toHaveBeenCalledWith({ pathname: "/" });
-    expect(guard.dispatched()).toEqual([{ type: "POP_TO", payload: { pathname: "/" } }]);
+    expect(navigation.dismissTo).toHaveBeenCalledWith({
+      pathname: "/u/[nick]",
+      params: { nick: "anya" },
+    });
+    expect(guard.dispatched()).toEqual([
+      { type: "POP_TO", payload: { pathname: "/u/[nick]", params: { nick: "anya" } } },
+    ]);
     expect(text()).not.toContain("Сохранить изменения?");
   });
 
@@ -905,8 +903,13 @@ describe("изменение желания: отмена", () => {
     await pressInDialog("Не сохранять");
 
     expect(navigation.back).not.toHaveBeenCalled();
-    expect(navigation.dismissTo).toHaveBeenCalledWith({ pathname: "/" });
-    expect(guard.dispatched()).toEqual([{ type: "POP_TO", payload: { pathname: "/" } }]);
+    expect(navigation.dismissTo).toHaveBeenCalledWith({
+      pathname: "/u/[nick]",
+      params: { nick: "anya" },
+    });
+    expect(guard.dispatched()).toEqual([
+      { type: "POP_TO", payload: { pathname: "/u/[nick]", params: { nick: "anya" } } },
+    ]);
     expect(text()).not.toContain("Сохранить изменения?");
   });
 
@@ -936,12 +939,12 @@ describe("изменение желания: отмена", () => {
 
     expect(text()).not.toContain("Сохранить изменения?");
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
     });
     // The saved draft leaves without a question, whatever the guard last saw.
     expect(guard.dispatched()).toEqual([
-      { type: "POP_TO", payload: { pathname: "/", params: { toast: "gift_updated" } } },
+      { type: "POP_TO", payload: { pathname: "/u/[nick]", params: { nick: "anya", toast: "gift_updated" } } },
     ]);
     expect(navigation.back).not.toHaveBeenCalled();
   });
@@ -1070,12 +1073,12 @@ describe("изменение желания: системное «назад»",
       quantity: "SINGLE",
     });
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
     });
     // The save has its own way out; the blocked back action is dropped.
     expect(guard.dispatched()).toEqual([
-      { type: "POP_TO", payload: { pathname: "/", params: { toast: "gift_updated" } } },
+      { type: "POP_TO", payload: { pathname: "/u/[nick]", params: { nick: "anya", toast: "gift_updated" } } },
     ]);
     expect(navigation.back).not.toHaveBeenCalled();
     expect(text()).not.toContain("Сохранить изменения?");
@@ -1196,35 +1199,31 @@ describe("изменение желания: кнопка «назад» бра�
 });
 
 /**
- * `EXPERIENCE.md` → «Архивное или закрытое желание, правка владельцем» with the
- * product rule of CLE-82/S23.3: a reserved wish changes its visibility (the holder
- * may lose access — confirm first), keeps `quantity`, and an open one deletes
- * through a confirm step of the same form. A closed or archived wish is read-only.
+ * `EXPERIENCE.md` → «Архивное или закрытое желание, правка владельцем» with
+ * D-49 (CLE-124): a reserved wish edits exactly like an open one — no caption, an
+ * active quantity and no question before a visibility change. An open and a
+ * reserved wish delete through the same confirm of this form. A closed or archived
+ * wish is read-only.
  */
 describe("изменение желания: видимость, read-only и удаление", () => {
   const reserved: GiftCard = {
     ...stored,
     status: "RESERVED",
-    quantity: "UNLIMITED",
+    quantity: "SINGLE",
   };
 
-  /** The reserve that answers `wouldCancelReservation` and then resolves the PATCH. */
-  function preflightAnswers(wouldCancelReservation: boolean) {
-    gifts.previewGiftVisibility.mockResolvedValue({
-      ok: true,
-      preview: { wouldCancelReservation },
-    });
-  }
-
-  it("RESERVED: видимость меняется, quantity заморожен и не шлётся", async () => {
+  it("RESERVED из старого ответа: без подсказки и блокировки, quantity уходит на сервер", async () => {
     loaded(reserved);
-    gifts.updateGift.mockResolvedValue({ ok: true, gift: reserved });
+    gifts.updateGift.mockResolvedValue({
+      ok: true,
+      gift: { ...reserved, quantity: "UNLIMITED" },
+    });
     await mount();
 
-    expect(text()).not.toContain("Видимость меняется только у открытого желания.");
-    expect(text()).toContain("Сколько раз можно дарить — меняется только у открытого желания.");
-    // The visibility rows are live, the quantity rows stay frozen.
-    for (const label of ["Всем", "Друзьям", "Секрет"]) {
+    // The owner sees no sign of the reservation and the form is the open one.
+    expect(text()).not.toContain("забронировано");
+    expect(container.querySelector('[data-testid="gift-form-notice"]')).toBeNull();
+    for (const label of ["Все", "Друзья", "Секрет", "Один раз", "Можно дарить снова"]) {
       expect(
         container.querySelector(`[role="radio"][aria-label="${label}"]`)?.getAttribute(
           "aria-disabled",
@@ -1232,23 +1231,13 @@ describe("изменение желания: видимость, read-only и у
         label,
       ).toBeNull();
     }
-    for (const label of ["Один раз", "Можно дарить снова"]) {
-      expect(
-        container.querySelector(`[role="radio"][aria-label="${label}"]`)?.getAttribute(
-          "aria-disabled",
-        ),
-        label,
-      ).toBe("true");
-    }
-    // Editing shows the stored type, even though the control is frozen.
-    expect(selected("Можно дарить снова")).toBe(true);
+    expect(selected("Один раз")).toBe(true);
     // Story 5.4: a reserved wish is deleted from this same form.
     expect(button("Удалить желание")).toBeDefined();
 
+    await press("Можно дарить снова");
     await press("Сохранить");
 
-    // An unchanged visibility needs no preflight: one PATCH carries the stored value.
-    expect(gifts.previewGiftVisibility).not.toHaveBeenCalled();
     expect(gifts.updateGift).toHaveBeenCalledTimes(1);
     expect(gifts.updateGift).toHaveBeenCalledWith("g1", {
       title: "Наушники",
@@ -1257,14 +1246,16 @@ describe("изменение желания: видимость, read-only и у
       priceCurrency: "RUB",
       linkUrl: "https://example.com/x",
       visibility: "FRIENDS",
+      quantity: "UNLIMITED",
     });
-    const body = gifts.updateGift.mock.calls[0]![1] as Record<string, unknown>;
-    expect(body).not.toHaveProperty("quantity");
+    expect(navigation.dismissTo).toHaveBeenCalledWith({
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
+    });
   });
 
-  it("RESERVED, держатель сохраняет доступ: preflight без confirm и один PATCH", async () => {
+  it("RESERVED: сужение видимости спрашивает нейтрально, затем сохраняет", async () => {
     loaded(reserved);
-    preflightAnswers(false);
     gifts.updateGift.mockResolvedValue({
       ok: true,
       gift: { ...reserved, visibility: "SECRET" },
@@ -1274,81 +1265,113 @@ describe("изменение желания: видимость, read-only и у
     await press("Секрет");
     await press("Сохранить");
 
-    expect(gifts.previewGiftVisibility).toHaveBeenCalledWith("g1", "SECRET");
-    expect(document.body.textContent).not.toContain("Бронирующий потеряет доступ");
-    expect(gifts.updateGift).toHaveBeenCalledTimes(1);
-    const body = gifts.updateGift.mock.calls[0]![1] as Record<string, unknown>;
-    expect(body.visibility).toBe("SECRET");
-    expect(body).not.toHaveProperty("quantity");
-    expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
-    });
-  });
-
-  it("RESERVED, бронь снимается: confirm, «Отмена» не сохраняет", async () => {
-    loaded(reserved);
-    preflightAnswers(true);
-    await mount();
-
-    await press("Секрет");
-    await press("Сохранить");
-
+    // FRIENDS→SECRET is a narrowing of an open non-secret wish: the neutral
+    // question comes first and nothing is written (D-49).
     expect(dialogElement()).not.toBeNull();
-    expect(text()).toContain("Бронирующий потеряет доступ, бронь снимется");
+    expect(text()).toContain("Изменить, кто видит «Наушники»?");
+    expect(text()).toContain(
+      "Кто-то мог уже забронировать или купить этот подарок. Если он перестанет видеть желание, бронь снимется.",
+    );
+    expect(document.body.textContent).not.toContain("Бронирующий потеряет доступ");
+    expect(text()).not.toContain("забронировано");
     expect(gifts.updateGift).not.toHaveBeenCalled();
 
-    await pressInDialog("Отмена");
+    await pressInDialog("Изменить");
 
     expect(dialogElement()).toBeNull();
-    expect(gifts.updateGift).not.toHaveBeenCalled();
-    expect(navigation.dismissTo).not.toHaveBeenCalled();
-    // The draft is kept: the chosen value is still on the form.
-    expect(selected("Секрет")).toBe(true);
-  });
-
-  it("RESERVED, бронь снимается: «Подтвердить» шлёт один PATCH со всеми полями", async () => {
-    loaded(reserved);
-    preflightAnswers(true);
-    gifts.updateGift.mockResolvedValue({
-      ok: true,
-      gift: { ...reserved, status: "OPEN", visibility: "SECRET", reservedBy: null },
-    });
-    await mount();
-
-    await type("Название", "Наушники Sony");
-    await press("Секрет");
-    await press("Сохранить");
-    expect(dialogElement()).not.toBeNull();
-
-    await pressInDialog("Подтвердить");
-
     expect(gifts.updateGift).toHaveBeenCalledTimes(1);
     expect(gifts.updateGift).toHaveBeenCalledWith("g1", {
-      title: "Наушники Sony",
+      title: "Наушники",
       description: "Чёрные, с шумоподавлением",
       priceAmount: 25000,
       priceCurrency: "RUB",
       linkUrl: "https://example.com/x",
       visibility: "SECRET",
+      quantity: "SINGLE",
     });
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_updated" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_updated" },
     });
   });
 
-  it("RESERVED: сеть на preflight — toast и ни одного PATCH", async () => {
-    loaded(reserved);
-    gifts.previewGiftVisibility.mockResolvedValue({ ok: false, network: true });
+  it("«Отмена» в окне сужения оставляет форму с введёнными данными", async () => {
+    loaded();
     await mount();
 
     await press("Секрет");
     await press("Сохранить");
 
-    expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
-    expect(gifts.updateGift).not.toHaveBeenCalled();
+    expect(dialogElement()).not.toBeNull();
+    expect(text()).toContain("Изменить, кто видит «Наушники»?");
+    await pressInDialog("Отмена");
+    await settle(300);
+
     expect(dialogElement()).toBeNull();
+    expect(gifts.updateGift).not.toHaveBeenCalled();
+    expect(button("Сохранить")).toBeDefined();
+    expect(selected("Секрет")).toBe(true);
+    expect(navigation.dismissTo).not.toHaveBeenCalled();
+  });
+
+  it("расширение видимости из формы окна не открывает", async () => {
+    loaded();
+    gifts.updateGift.mockResolvedValue({
+      ok: true,
+      gift: { ...stored, visibility: "PUBLIC" },
+    });
+    await mount();
+
+    await press("Все");
+    await press("Сохранить");
+
+    expect(dialogElement()).toBeNull();
+    expect(text()).not.toContain("Кто-то мог уже забронировать или купить этот подарок.");
+    expect(gifts.updateGift).toHaveBeenCalledTimes(1);
+    expect(gifts.updateGift).toHaveBeenCalledWith(
+      "g1",
+      expect.objectContaining({ visibility: "PUBLIC" }),
+    );
+  });
+
+  it("секретное желание: окна сужения нет", async () => {
+    loaded({ ...stored, visibility: "SECRET" });
+    gifts.updateGift.mockResolvedValue({ ok: true, gift: { ...stored, visibility: "SECRET" } });
+    await mount();
+
+    await press("Сохранить");
+
+    expect(dialogElement()).toBeNull();
+    expect(text()).not.toContain("Кто-то мог уже забронировать или купить этот подарок.");
+    expect(gifts.updateGift).toHaveBeenCalledTimes(1);
+  });
+
+  it("секретное желание удаляется через обычное подтверждение", async () => {
+    loaded({ ...stored, visibility: "SECRET" });
+    await mount();
+
+    await press("Удалить желание");
+
+    expect(text()).toContain("Удалить «Наушники»?");
+    expect(text()).toContain("Желание исчезнет из вишлиста. Это нельзя отменить.");
+    expect(text()).not.toContain("Кто-то мог уже забронировать или купить этот подарок.");
+  });
+
+  it("RESERVED: CONFLICT при сохранении — нейтральный текст и перечитывание", async () => {
+    loaded(reserved);
+    gifts.fetchGift.mockResolvedValue({ ok: true, gift: reserved });
+    gifts.updateGift.mockResolvedValue({ ok: false, code: "CONFLICT", message: "" });
+    await mount();
+
+    await press("Секрет");
+    await press("Сохранить");
+    expect(text()).toContain("Изменить, кто видит «Наушники»?");
+    await pressInDialog("Изменить");
+    await settle(300);
+
+    expect(text()).toContain("Конфликт данных. Обновите страницу и повторите.");
+    expect(text()).not.toContain("бронь");
+    expect(gifts.fetchGift).toHaveBeenCalledTimes(2);
     expect(button("Сохранить")).toBeDefined();
   });
 
@@ -1377,7 +1400,7 @@ describe("изменение желания: видимость, read-only и у
     ]) {
       expect(field(label).readOnly, label).toBe(true);
     }
-    for (const label of ["Всем", "Друзьям", "Секрет", "Один раз", "Можно дарить снова"]) {
+    for (const label of ["Все", "Друзья", "Секрет", "Один раз", "Можно дарить снова"]) {
       expect(
         container.querySelector(`[role="radio"][aria-label="${label}"]`)?.getAttribute(
           "aria-disabled",
@@ -1388,6 +1411,7 @@ describe("изменение желания: видимость, read-only и у
     expect(button("Сохранить")).toBeUndefined();
     expect(button("Удалить желание")).toBeUndefined();
     expect(button("Отмена")).toBeDefined();
+    expect(text()).not.toContain("Кто-то мог уже забронировать или купить этот подарок.");
     expect(gifts.updateGift).not.toHaveBeenCalled();
   });
 
@@ -1443,9 +1467,10 @@ describe("изменение желания: видимость, read-only и у
 
     expect(dialogElement()).not.toBeNull();
     expect(text()).toContain("Удалить «Наушники»?");
-    expect(text()).toContain("Желание исчезнет из вишлиста. Это нельзя отменить.");
-    // Story 5.4: an open wish has no reservation, so no preflight is asked.
-    expect(gifts.fetchReservationWarning).not.toHaveBeenCalled();
+    expect(text()).toContain(
+      "Кто-то мог уже забронировать или купить этот подарок. Даритель получит уведомление. Это нельзя отменить.",
+    );
+    expect(text()).not.toContain("Желание исчезнет из вишлиста. Это нельзя отменить.");
 
     await pressExact("Отмена");
 
@@ -1488,8 +1513,8 @@ describe("изменение желания: видимость, read-only и у
     expect(gifts.deleteGift).toHaveBeenCalledTimes(1);
     expect(gifts.deleteGift).toHaveBeenCalledWith("g1");
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_deleted" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_deleted" },
     });
   });
 
@@ -1523,7 +1548,12 @@ describe("изменение желания: видимость, read-only и у
 
     expect(text()).toContain("Конфликт данных. Обновите страницу и повторите.");
     expect(gifts.fetchGift).toHaveBeenCalledTimes(2);
-    expect(text()).toContain("Сколько раз можно дарить — меняется только у открытого желания.");
+    // D-49: the re-read reserved wish is the same editable form as an open one.
+    expect(
+      container
+        .querySelector('[role="radio"][aria-label="Один раз"]')
+        ?.getAttribute("aria-disabled"),
+    ).toBeNull();
     // Story 5.4: the re-read reserved wish still offers deletion.
     expect(button("Удалить желание")).toBeDefined();
     expect(navigation.dismissTo).not.toHaveBeenCalled();
@@ -1563,11 +1593,11 @@ describe("изменение желания: видимость, read-only и у
 });
 
 /**
- * Story 5.4: a reserved wish is deleted from the same form. The press first asks
- * the preflight — the same `warning` (`BOUGHT | null`) the release uses — then opens
- * the same confirm with a body about the reservation; «уже куплен» adds its own
- * sentence. The list gets `?toast=gift_deleted` exactly as for an open wish, and
- * every failure keeps the form on screen.
+ * Story 5.4: a reserved wish is deleted from the same form. D-49 (CLE-124) makes
+ * that confirm the plain one — the owner sees no reservation text, no preflight
+ * runs, and the server handles the reservation behind the scenes. The list gets
+ * `?toast=gift_deleted` exactly as for an open wish, and every failure keeps the
+ * form on screen.
  */
 describe("изменение желания: удаление забронированного (Story 5.4)", () => {
   const reservedCard: GiftCard = {
@@ -1576,36 +1606,30 @@ describe("изменение желания: удаление заброниро
     quantity: "UNLIMITED",
   };
 
-  it("RESERVED: подсказка о брони стоит в форме под заголовком", async () => {
+  it("RESERVED: форма как у открытого, без подсказки о брони", async () => {
     loaded(reservedCard);
     await mount();
 
-    expect(text()).toContain("Желание забронировано — бронировавший получит уведомление");
-    expect(container.querySelector('[data-testid="gift-form-notice"]')).not.toBeNull();
+    expect(text()).not.toContain("забронировано");
+    expect(container.querySelector('[data-testid="gift-form-notice"]')).toBeNull();
     // «Удалить желание» доступно и для забронированного желания.
     expect(button("Удалить желание")).toBeDefined();
   });
 
-  it("OPEN: подсказки о брони нет", async () => {
-    loaded();
-    await mount();
-
-    expect(text()).not.toContain("Желание забронировано — бронировавший получит уведомление");
-    expect(container.querySelector('[data-testid="gift-form-notice"]')).toBeNull();
-  });
-
-  it("RESERVED: сначала предпросмотр, затем confirm про бронь и одно удаление", async () => {
+  it("RESERVED из старого ответа: confirm общий, без предпросмотра и текста о брони", async () => {
     loaded(reservedCard);
     gifts.deleteGift.mockResolvedValue({ ok: true });
     await mount();
 
     await press("Удалить желание");
 
-    expect(gifts.fetchReservationWarning).toHaveBeenCalledWith("g1");
     expect(text()).toContain("Удалить «Наушники»?");
     expect(text()).toContain(
-      "Бронь снимется, бронировавший получит уведомление. Это нельзя отменить.",
+      "Кто-то мог уже забронировать или купить этот подарок. Даритель получит уведомление. Это нельзя отменить.",
     );
+    expect(text()).not.toContain("Желание исчезнет из вишлиста. Это нельзя отменить.");
+    expect(text()).not.toContain("Бронь снимется");
+    expect(text()).not.toContain("Даритель отметил");
     // Nothing is written before the confirm.
     expect(gifts.deleteGift).not.toHaveBeenCalled();
 
@@ -1613,24 +1637,9 @@ describe("изменение желания: удаление заброниро
 
     expect(gifts.deleteGift).toHaveBeenCalledTimes(1);
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_deleted" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_deleted" },
     });
-  });
-
-  it("RESERVED + BOUGHT: confirm говорит, что подарок уже куплен", async () => {
-    loaded(reservedCard);
-    gifts.fetchReservationWarning.mockResolvedValue({ ok: true, warning: "BOUGHT" });
-    await mount();
-
-    await press("Удалить желание");
-
-    expect(text()).toContain(
-      "Даритель отметил, что подарок уже куплен. Бронь снимется, бронировавший получит уведомление. Это нельзя отменить.",
-    );
-    // The preflight carries only the warning: no holder, due date or phase on screen.
-    expect(text()).not.toContain("Берёт");
-    expect(gifts.deleteGift).not.toHaveBeenCalled();
   });
 
   it("RESERVED: «Отмена» в confirm ничего не удаляет и возвращает фокус на кнопку", async () => {
@@ -1647,57 +1656,6 @@ describe("изменение желания: удаление заброниро
     expect(gifts.deleteGift).not.toHaveBeenCalled();
     expect(dialogElement()).toBeNull();
     expect(document.activeElement).toBe(trigger);
-  });
-
-  it("RESERVED: обрыв сети на предпросмотре — toast, confirm не открыт, DELETE не отправлен", async () => {
-    loaded(reservedCard);
-    gifts.fetchReservationWarning.mockResolvedValue({ ok: false, network: true });
-    await mount();
-
-    await press("Удалить желание");
-
-    expect(text()).toContain("Нет соединения. Попробуйте ещё раз.");
-    expect(dialogElement()).toBeNull();
-    expect(gifts.deleteGift).not.toHaveBeenCalled();
-    expect(button("Сохранить")).toBeDefined();
-    expect(navigation.dismissTo).not.toHaveBeenCalled();
-  });
-
-  it("RESERVED: NOT_FOUND на предпросмотре — «Желание не найдено.»", async () => {
-    loaded(reservedCard);
-    gifts.fetchReservationWarning.mockResolvedValue({
-      ok: false,
-      code: "NOT_FOUND",
-      message: "",
-    });
-    await mount();
-
-    await press("Удалить желание");
-
-    expect(text()).toContain("Желание не найдено.");
-    expect(dialogElement()).toBeNull();
-    expect(gifts.deleteGift).not.toHaveBeenCalled();
-    expect(button("Сохранить")).toBeUndefined();
-  });
-
-  it("RESERVED: пока предпросмотр идёт, кнопка занята и второй тап ничего не шлёт", async () => {
-    loaded(reservedCard);
-    gifts.fetchReservationWarning.mockReturnValue(new Promise(() => {}));
-    await mount();
-
-    await press("Удалить желание");
-
-    expect(gifts.fetchReservationWarning).toHaveBeenCalledTimes(1);
-    const trigger = buttonByLabel("Удалить желание");
-    expect(trigger?.getAttribute("aria-busy")).toBe("true");
-    expect(trigger?.getAttribute("aria-disabled")).toBe("true");
-    expect(dialogElement()).toBeNull();
-
-    await act(async () => {
-      trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(gifts.fetchReservationWarning).toHaveBeenCalledTimes(1);
-    expect(gifts.deleteGift).not.toHaveBeenCalled();
   });
 
   it("RESERVED: CONFLICT при удалении — перечитывание, желание на месте и удаление доступно", async () => {
@@ -1786,8 +1744,8 @@ describe("изменение желания: возврат фокуса пос�
     await pressExact("Удалить");
 
     expect(navigation.dismissTo).toHaveBeenCalledWith({
-      pathname: "/",
-      params: { toast: "gift_deleted" },
+      pathname: "/u/[nick]",
+      params: { nick: "anya", toast: "gift_deleted" },
     });
     expect(dialogElement()).toBeNull();
     expect(document.activeElement).not.toBe(trigger);
@@ -1876,7 +1834,7 @@ describe("изменение желания: теги", () => {
     await type("Название", "Наушники Sony");
     await press("Сохранить");
 
-    expect(text()).toContain("Проверьте теги: до 30 символов и без повторов.");
+    expect(text()).toContain("Проверьте теги: до 20 символов и без повторов.");
     expect(text()).not.toContain("Не получилось сохранить. Попробуйте ещё раз.");
     // Q-09: the saved order maps N onto the chip; `tags.0` is «мечта», not «своё».
     expect(
@@ -1917,7 +1875,7 @@ describe("изменение желания: теги", () => {
     await press("Сохранить");
 
     expect(text()).toContain("Такого тега больше нет в списке. Уберите его и попробуйте снова.");
-    expect(text()).not.toContain("Проверьте теги: до 30 символов и без повторов.");
+    expect(text()).not.toContain("Проверьте теги: до 20 символов и без повторов.");
     expect(text()).not.toContain("A fixed tag id is not in the catalog");
     // Q-09: `tags.0` is the stored «мечта» in the submitted order.
     expect(
@@ -1959,7 +1917,7 @@ describe("изменение желания: теги", () => {
     await press("Сохранить");
 
     expect(text()).toContain("Такого тега больше нет в списке. Уберите его и попробуйте снова.");
-    expect(text()).not.toContain("Проверьте теги: до 30 символов и без повторов.");
+    expect(text()).not.toContain("Проверьте теги: до 20 символов и без повторов.");
     expect(text()).not.toContain("A fixed tag id is not in the catalog");
     expect(
       container
@@ -2036,7 +1994,7 @@ describe("изменение желания: теги", () => {
     expect(body).not.toHaveProperty("tags");
   });
 
-  it("RESERVED: набор тегов меняется, а quantity остаётся вне тела", async () => {
+  it("RESERVED: набор тегов меняется, а quantity едет вместе с остальными полями", async () => {
     const reserved: GiftCard = { ...tagged, status: "RESERVED" };
     loaded(reserved);
     tagApi.fetchTagCatalog.mockResolvedValue({ ok: true, tags: catalogue });
@@ -2052,9 +2010,9 @@ describe("изменение желания: теги", () => {
       { text: "своё" },
       { catalogId: "tag_need" },
     ]);
-    // No new status restriction for tags; visibility rides along, quantity stays frozen.
+    // D-49: a reserved wish sends the same fields as an open one.
     expect(body.visibility).toBe("FRIENDS");
-    expect(body).not.toHaveProperty("quantity");
+    expect(body.quantity).toBe("SINGLE");
   });
 });
 

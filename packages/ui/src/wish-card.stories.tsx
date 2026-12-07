@@ -7,7 +7,7 @@ import { Pressable } from "./pressable";
 import { WishCardSkeleton } from "./skeleton";
 import { StatusPill } from "./status-pill";
 import { Switch } from "./switch";
-import { TagChipList } from "./tag-chip";
+import { TagChip, TagChipList } from "./tag-chip";
 import { LinkText, Text } from "./text";
 import { WishCard, type WishCardProps } from "./wish-card";
 
@@ -386,7 +386,12 @@ export const WithMenu: Story = {
  */
 export const WithFooter: Story = {
   tags: ["!dev"],
-  args: { withFooter: true, withMenu: true },
+  args: {
+    withFooter: true,
+    withMenu: true,
+    imageUrl: PHOTO,
+    tags: <TagChip variant="card" label="до 01.01.2027" />,
+  },
   render: function WithFooterStory(args) {
     return (
       <CardGrid>
@@ -394,6 +399,8 @@ export const WithFooter: Story = {
       </CardGrid>
     );
   },
+  globals: { viewport: { value: "w360" } },
+  parameters: { docs: { story: { inline: false, iframeHeight: "860px" } } },
 };
 
 /** A plain open wish: the photo placeholder with tags over it, the title, the description and the price — no status word (D-77). */

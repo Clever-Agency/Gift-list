@@ -3,6 +3,7 @@ import { XStack, YStack } from "@tamagui/stacks";
 import { propDoc } from "../../../.storybook/argTypes";
 import { Avatar } from "./avatar";
 import { AppShell } from "./app-shell";
+import { Screen } from "./layout";
 import { CalendarCheck, Heart, Home, Settings, Users } from "./icons";
 import { NavItem } from "./nav-item";
 import { Sidebar } from "./sidebar";
@@ -101,7 +102,9 @@ function Shell({
           </TabBar>
         }
       >
-        <Page />
+        <Screen>
+          <Page />
+        </Screen>
       </AppShell>
     </YStack>
   );
@@ -128,6 +131,7 @@ const meta = {
     layout: "fullscreen",
     screenFrame: true,
     docs: {
+      story: { inline: false, iframeHeight: "860px" },
       description: {
         component: `
 The one frame of the signed-in app (\`DESIGN.md\` → Навигация приложения). Below 1024 px the bottom tabs stay under the content; from 1024 px the 264 px side menu takes over. The skip link is the first stop of the Tab order and jumps to the only \`main\` landmark (\`#main-content\`, \`tabIndex={-1}\`).

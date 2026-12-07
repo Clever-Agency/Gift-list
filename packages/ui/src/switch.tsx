@@ -33,7 +33,7 @@ export type SwitchProps = {
  * than `44` (`DESIGN.md` → Мелкие элементы). The browser toggles it with Space
  * (and Enter, through `Pressable`); a phone gets the same press through React
  * Native. Colors follow `components.switch`: `$primary` on, `$border-strong`
- * off, a `$surface` thumb.
+ * off, and a light `$switch-thumb` with a `$primary-foreground` border when on.
  */
 export function Switch({ label, hint, checked, disabled, onChange, testID }: SwitchProps) {
   const hintId = useId();
@@ -71,8 +71,9 @@ export function Switch({ label, hint, checked, disabled, onChange, testID }: Swi
           width={THUMB_SIZE}
           height={THUMB_SIZE}
           borderRadius="$full"
-          // v8 keeps the thumb light in both themes; the track carries the state.
           backgroundColor="$switch-thumb"
+          borderWidth={checked ? 1 : 0}
+          borderColor={checked ? "$primary-foreground" : undefined}
         />
       </View>
       <YStack flex={1} gap="$1">

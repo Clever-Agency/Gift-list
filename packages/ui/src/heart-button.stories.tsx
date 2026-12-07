@@ -157,6 +157,8 @@ export const OnDarkPhoto: Story = {
   render: function OnDarkPhotoStory() {
     return <HeartOverPhoto src={DARK_PHOTO} label="Добавить в мой вишлист" />;
   },
+  globals: { viewport: { value: "w360" } },
+  parameters: { docs: { story: { inline: false, iframeHeight: "860px" } } },
 };
 
 /** With `href` the control is a real link: no `onPress` is needed on the web. */

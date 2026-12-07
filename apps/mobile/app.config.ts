@@ -51,7 +51,6 @@ const config: ExpoConfig = {
   version: "0.1.0",
   icon: "./assets/icon.png",
   orientation: "default",
-  userInterfaceStyle: "light",
   web: {
     output: "single",
     bundler: "metro",
@@ -66,6 +65,7 @@ const config: ExpoConfig = {
   ],
   ios: {
     bundleIdentifier: "app.giftlist.mobile",
+    userInterfaceStyle: "automatic",
     ...(linkHost
       ? {
           associatedDomains: [

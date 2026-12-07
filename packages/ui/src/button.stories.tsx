@@ -381,7 +381,7 @@ export const IconOnly: Story = {
   tags: ["!dev"],
   render: function IconOnlyStory() {
     return (
-      <YStack width={360} gap="$4" alignItems="flex-start">
+      <YStack width="100%" maxWidth={360} gap="$4" alignItems="flex-start">
         <YStack gap="$2" alignItems="flex-start">
           <Text kind="caption" tone="muted">
             Outline (the default), plain, filled and disabled
@@ -413,6 +413,22 @@ export const IconOnly: Story = {
               shape="round"
               variant="primary"
               onPress={noop}
+            />
+            <Button
+              label="Подробнее о запросе"
+              icon={<Info size={16} />}
+              iconSize="sm"
+              shape="round"
+              variant="ghost"
+              disabled
+            />
+            <Button
+              label="Принимаем запрос"
+              icon={<Check size={16} />}
+              iconSize="sm"
+              shape="round"
+              variant="primary"
+              busy
             />
           </XStack>
         </YStack>

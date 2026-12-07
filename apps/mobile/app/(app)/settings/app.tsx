@@ -22,6 +22,7 @@ import {
   signOutErrorMessage,
 } from "@/session/form-issue";
 import { SettingsPage } from "@/settings/settings-page";
+import { useAppTheme } from "@/theme/app-theme";
 import { NotificationSettings } from "@/ui/notification-settings";
 import { OptionField } from "@/ui/option-field";
 import { SessionErrorScreen } from "@/ui/session-error-screen";
@@ -34,7 +35,7 @@ type ToastState = { message: string; tone: "info" | "error" };
 
 /**
  * «Параметры приложения» `/settings/app` (CLE-152/П4.5, D-72): the switches
- * that are about the app rather than the person — hiding from search, the
+ * that are about the app rather than the person — appearance, hiding from search, the
  * notification channels, the time zone and the blocked list. The account and the
  * profile data left this screen: «Выйти» is the last row of the hub, and the
  * fields live in «Личные данные».
@@ -92,6 +93,7 @@ function AppSettingsForm({
   const common = useTranslations("common");
   const brand = getBrandName();
   const auth = useAuth();
+  const { theme, setTheme } = useAppTheme();
 
   const [hideFromSearch, setHideFromSearch] = useState(user.hideFromSearch);
   const [hidePending, setHidePending] = useState(false);
@@ -131,6 +133,10 @@ function AppSettingsForm({
 
   function changeHideFromSearch(next: boolean) {
     void submitHideFromSearch(next);
+  }
+
+  function changeTheme(dark: boolean) {
+    setTheme(dark ? "dark" : "light");
   }
 
   /**
@@ -184,6 +190,12 @@ function AppSettingsForm({
         testID="settings-app"
       >
         <YStack gap="$grid-gap">
+        <Switch
+          label={t("settings.app.darkTheme")}
+          checked={theme === "dark"}
+          onChange={changeTheme}
+          testID="dark-theme"
+        />
         {/* Story 3.5: the search visibility switch saves at once; the hint stays
             in the catalog. */}
         <Switch

@@ -160,7 +160,8 @@
     },
     "app": {
       "title": "Параметры приложения",
-      "pageTitle": "Параметры приложения — {brand}"
+      "pageTitle": "Параметры приложения — {brand}",
+      "darkTheme": "Тёмная тема"
     },
     "supportSubject": "Обращение из {brand} {version}",
     "supportSubjectNoVersion": "Обращение из {brand}",

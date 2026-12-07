@@ -29,6 +29,8 @@ const Card = styled(View, {
  */
 const Photo = styled(YStack, {
   name: "GLWishCardPhoto",
+  position: "relative",
+  zIndex: 0,
   width: "100%",
   aspectRatio: 4 / 5,
   overflow: "hidden",
@@ -55,6 +57,7 @@ const TagsOverPhoto = styled(YStack, {
   left: "$2",
   right: "$2",
   bottom: "$2",
+  zIndex: "$base",
   alignItems: "flex-start",
 });
 

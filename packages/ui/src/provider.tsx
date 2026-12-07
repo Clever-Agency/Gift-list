@@ -8,7 +8,7 @@ export type GiftListProviderProps = {
   config: GiftListConfig;
   /**
    * `light` (default) or `dark` (`DESIGN.md` → v8). The two themes share one set of
-   * keys, so the app only has to choose the name; there is no in-app switch yet.
+   * keys; the app can change this prop while its children stay mounted.
    */
   theme?: ThemeName;
   children: ReactNode;

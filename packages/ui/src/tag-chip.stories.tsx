@@ -444,6 +444,8 @@ export const LongTags: Story = {
  */
 export const CardOverPhoto: Story = {
   tags: ["!dev"],
+  globals: { viewport: { value: "w360" } },
+  parameters: { docs: { story: { inline: false, iframeHeight: "860px" } } },
   render: function CardOverPhotoStory() {
     return (
       <XStack gap="$3" flexWrap="wrap">
@@ -455,7 +457,7 @@ export const CardOverPhoto: Story = {
           borderRadius="$lg"
           backgroundColor="$scrim"
         >
-          <TagChip variant="card" label="мечта" />
+          <TagChip variant="card" label="до 01.01.2027" />
         </YStack>
         <YStack
           width={200}

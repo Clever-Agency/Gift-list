@@ -77,6 +77,7 @@ export const HeartButton = forwardRef<ComponentRef<typeof Pressable>, HeartButto
         role={href === undefined ? undefined : "link"}
         aria-label={label}
         onPress={onPress}
+        position="relative"
         width="$touch-target"
         height="$touch-target"
         minWidth="$touch-target"
@@ -94,7 +95,9 @@ export const HeartButton = forwardRef<ComponentRef<typeof Pressable>, HeartButto
         testID={testID}
       >
         <Plate testID={testID ? `${testID}-plate` : undefined} />
-        <Heart size={spacing["icon-inline"]} color={ink} />
+        <View zIndex="$base" pointerEvents="none">
+          <Heart size={spacing["icon-inline"]} color={ink} />
+        </View>
       </Pressable>
     );
   },

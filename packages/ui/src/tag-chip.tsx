@@ -160,6 +160,7 @@ export const TagChip = forwardRef<TagChipRef, TagChipProps>(function TagChip(
         role={accessibilityLabel ? "note" : undefined}
         aria-label={accessibilityLabel}
         accessible={accessibilityLabel ? true : undefined}
+        position="relative"
         alignSelf="flex-start"
         flexShrink={shrink ? 1 : 0}
         minWidth={shrink ? 0 : undefined}
@@ -179,7 +180,7 @@ export const TagChip = forwardRef<TagChipRef, TagChipProps>(function TagChip(
           One line with an ellipsis: a card has two tag places, so a long custom tag
           is cut by the chip, never wraps the row (`DESIGN.md` → WishCard, CLE-150).
         */}
-        <Text kind="caption" tone="muted" numberOfLines={1} flexShrink={1} minWidth={0}>
+        <Text kind="caption" tone="muted" zIndex="$base" numberOfLines={1} flexShrink={1} minWidth={0}>
           {label}
         </Text>
       </XStack>

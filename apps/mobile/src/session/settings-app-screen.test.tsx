@@ -5,6 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "@/session/auth-context";
 import { controls, dialogElement, settle, typeInto } from "@/test/dom";
+import { AppThemeContext, useAppThemePreference } from "@/theme/app-theme";
+import { APP_THEME_KEY } from "@/theme/theme-storage-key";
 import SettingsAppScreen from "../../app/(app)/settings/app";
 
 /**
@@ -147,6 +149,15 @@ function Probe({ onAuth }: { onAuth: (value: Auth) => void }) {
   return null;
 }
 
+function AppThemeFixture({ children }: { children: React.ReactNode }) {
+  const preference = useAppThemePreference();
+  return preference ? (
+    <AppThemeContext.Provider value={preference}>{children}</AppThemeContext.Provider>
+  ) : null;
+}
+
+AppThemeFixture.displayName = "AppThemeFixture";
+
 let root: Root;
 let container: HTMLElement;
 
@@ -206,20 +217,23 @@ async function flipSwitch() {
 async function mount() {
   await act(async () => {
     root.render(
-      <AuthProvider>
-        <Probe
-          onAuth={(value) => {
-            probe.auth = value;
-          }}
-        />
-        <SettingsAppScreen />
-      </AuthProvider>,
+      <AppThemeFixture>
+        <AuthProvider>
+          <Probe
+            onAuth={(value) => {
+              probe.auth = value;
+            }}
+          />
+          <SettingsAppScreen />
+        </AuthProvider>
+      </AppThemeFixture>,
     );
   });
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
+  localStorage.removeItem(APP_THEME_KEY);
   delete probe.auth;
   vi.spyOn(Intl as unknown as { supportedValuesOf: (key: string) => string[] }, "supportedValuesOf")
     .mockReturnValue([...ZONES]);
@@ -242,6 +256,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  localStorage.removeItem(APP_THEME_KEY);
   vi.restoreAllMocks();
 });
 
@@ -290,6 +305,39 @@ describe("параметры приложения: только настройк
     expect(hideSwitch()).not.toBeNull();
     expect(text()).toContain("Заблокированные");
     expect(text()).toContain("Часовой пояс");
+  });
+});
+
+describe("параметры приложения: тёмная тема", function darkThemeSettings() {
+  it("переключает тему клавиатурой, сохраняет выбор локально и оставляет сессию открытой", async function toggleTheme() {
+    signedIn();
+    await mount();
+
+    const control = container.querySelector<HTMLElement>('[role="switch"][aria-label="Тёмная тема"]')!;
+    expect(control.getAttribute("aria-checked")).toBe("false");
+    const sessionRequests = api.apiRequest.mock.calls.length;
+    await act(async function pressSpace() {
+      control.focus();
+      control.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    });
+
+    expect(document.activeElement).toBe(control);
+    expect(control.getAttribute("aria-checked")).toBe("true");
+    expect(localStorage.getItem(APP_THEME_KEY)).toBe("dark");
+    expect(api.apiRequest).toHaveBeenCalledTimes(sessionRequests);
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+
+    await act(async function unmount() { root.unmount(); });
+    root = createRoot(container);
+    await mount();
+    const restored = container.querySelector<HTMLElement>('[data-testid="dark-theme"]')!;
+    expect(restored.getAttribute("aria-checked")).toBe("true");
+    await act(async function clickSwitch() {
+      restored.click();
+    });
+    expect(restored.getAttribute("aria-checked")).toBe("false");
+    expect(localStorage.getItem(APP_THEME_KEY)).toBe("light");
   });
 });
 

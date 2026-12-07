@@ -3,6 +3,7 @@ import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Button } from "./button";
 import { Star } from "./icons";
+import { GiftListProvider } from "./provider";
 import {
   allDeclarations,
   createMount,
@@ -10,6 +11,7 @@ import {
   errorMessages,
   nativeOnlyAttributes,
   stateValues,
+  testConfig,
 } from "./test-utils";
 
 /** «Уменьшить движение»: a real `prefers-reduced-motion` is not evaluated by happy-dom. */
@@ -614,6 +616,35 @@ describe("Button", () => {
    * inside a transparent 44 px target, so a text button is not touched.
    */
   describe("только иконка", () => {
+    it.each([
+      ["light", "#1C1A2E"],
+      ["dark", "#F3F1F8"],
+    ] as const)("круглая кнопка 32 px сохраняет прозрачную зону нажатия и читаемый спиннер в теме %s", async function roundIconStates(theme, foreground) {
+      const { container, render } = mounted();
+      const states = [{}, { disabled: true }, { busy: true }];
+
+      for (const state of states) {
+        await render(
+          <GiftListProvider config={testConfig} theme={theme}>
+            <Button label="Принять" icon={<Star size={16} />} iconSize="sm" shape="round" {...state} />
+          </GiftListProvider>,
+        );
+
+        const button = container.querySelector("button")!;
+        const box = container.querySelector('[data-testid="button-icon"]')!;
+        expect(stateValues(button, "base", "background-color")).toEqual(["transparent"]);
+        expect(stateValues(button, "base", "min-width")).toContain("var(--t-size-touch-target)");
+        expect(stateValues(box, "base", "width")).toEqual(["32px"]);
+        expect(stateValues(box, "base", "border-radius")).toEqual(["var(--t-radius-full)"]);
+        const spinner = container.querySelector<SVGElement>('[data-testid="spinner"]');
+        if (state.busy) {
+          expect(spinner?.style.color).toBe(foreground);
+        } else {
+          expect(spinner).toBeNull();
+        }
+      }
+    });
+
     it("icon: цель 44 × 44 без подписи в разметке, имя из label", async () => {
       const { container, render } = mounted();
       await render(<Button label="Поделиться" icon={<Star size={20} />} onPress={vi.fn()} />);
@@ -623,9 +654,10 @@ describe("Button", () => {
       expect(button.textContent).toBe("");
       expect(stateValues(button, "base", "min-width")).toContain("var(--t-size-touch-target)");
       expect(stateValues(button, "base", "min-height")).toContain("var(--t-size-touch-target)");
-      // The frame keeps no paddings and no frame of its own: the box draws them.
+      // Подложку рисует внутренняя плашка, включая кнопки размером 32 × 32.
       expect(stateValues(button, "base", "padding-inline")).toContain("0px");
       expect(stateValues(button, "base", "border-width")).toContain("0px");
+      expect(stateValues(button, "base", "background-color")).toContain("transparent");
 
       const box = container.querySelector('[data-testid="button-icon"]') as HTMLElement;
       expect(box.parentElement).toBe(button);

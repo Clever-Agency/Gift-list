@@ -26,6 +26,9 @@ vi.mock("expo-splash-screen", () => ({ preventAutoHideAsync: async () => {}, hid
 vi.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 vi.mock("expo-localization", () => ({ getLocales: () => [{ languageTag: "ru" }] }));
 vi.mock("expo-router", () => ({
+  DarkTheme: { colors: {} },
+  DefaultTheme: { colors: {} },
+  ThemeProvider: function ThemeProvider({ children }: { children: ReactNode }) { return children; },
   Stack: function Stack() { return <div data-testid="non-contacts-route" />; },
   usePathname: () => "/",
 }));

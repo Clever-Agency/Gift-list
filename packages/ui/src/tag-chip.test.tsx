@@ -388,6 +388,8 @@ describe("TagChip: карточка", () => {
     expect(style.position).toBe("absolute");
     expect(style.opacity).toBe("0.9");
     expect(style.pointerEvents).toBe("none");
+    expect(getComputedStyle(plate.parentElement!).position).toBe("relative");
+    expect(getComputedStyle(plate.nextElementSibling!).zIndex).toBe("1");
   });
 
   it("длинный свой текст обрезается многоточием в одну строку", async () => {

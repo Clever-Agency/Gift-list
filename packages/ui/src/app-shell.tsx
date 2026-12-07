@@ -52,6 +52,8 @@ export function AppShell({ sidebar, tabBar, skipLabel, children, testID }: AppSh
           {showSidebar ? (
             <View
               testID={testID ? `${testID}-sidebar` : undefined}
+              position="relative"
+              zIndex="$base"
               display="flex"
               flexShrink={0}
               alignSelf="stretch"
@@ -72,6 +74,8 @@ export function AppShell({ sidebar, tabBar, skipLabel, children, testID }: AppSh
         </XStack>
         <View
           testID={testID ? `${testID}-tab-bar` : undefined}
+          position="relative"
+          zIndex="$base"
           display={expanded ? "none" : "flex"}
           flexShrink={0}
         >

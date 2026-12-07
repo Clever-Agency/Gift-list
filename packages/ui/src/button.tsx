@@ -50,9 +50,10 @@ const BLOCKED_VARIANT = {
 
 /**
  * The label colour of each variant (`DESIGN.md` → components `button-*`), as a
- * theme key. One map for the label and for the busy spinner: `Label` takes the
+ * theme key. `Label` takes the
  * token (`$primary-foreground`), the spinner needs the same colour as a value,
  * because React Native has no `currentColor` inheritance (`spinner.native.tsx`).
+ * В режиме одной иконки спиннер рисуется цветом страницы на прозрачной зоне.
  */
 const LABEL_COLOR = {
   primary: "primary-foreground",
@@ -164,6 +165,7 @@ const Frame = styled(BehaviorFrame, {
         paddingHorizontal: 0,
         borderWidth: 0,
         borderRadius: 0,
+        backgroundColor: "transparent",
         opacity: "press:0.9",
       },
       iconBlocked: {
@@ -172,6 +174,7 @@ const Frame = styled(BehaviorFrame, {
         paddingHorizontal: 0,
         borderWidth: 0,
         borderRadius: 0,
+        backgroundColor: "transparent",
       },
     },
     fullWidth: {
@@ -486,7 +489,7 @@ export const Button = forwardRef<ComponentRef<typeof Frame>, ButtonProps>(functi
   const hover = hoverTransition(reduce);
   // The spinner needs a plain colour on a phone (no `currentColor`); the token is
   // the label's, so the arc matches its text in both themes (v8).
-  const spinnerColor = useThemeColor(LABEL_COLOR[variant]);
+  const spinnerColor = useThemeColor(iconOnly ? "foreground" : LABEL_COLOR[variant]);
   return (
     <Frame
       ref={ref}

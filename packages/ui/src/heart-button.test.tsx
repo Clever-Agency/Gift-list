@@ -34,6 +34,10 @@ describe("HeartButton: сердечко поверх фото", () => {
 
     const plate = container.querySelector<HTMLElement>("[data-testid='heart-plate']") as HTMLElement;
     expect(plate).not.toBeNull();
+    const button = plate.parentElement!;
+    const glyph = button.querySelector("svg")!.parentElement!;
+    expect(getComputedStyle(button).position).toBe("relative");
+    expect(getComputedStyle(glyph).zIndex).toBe("1");
     expect(declarationsFor(plate, "background-color").map((one) => one.value)).toContain(
       "var(--surface)",
     );

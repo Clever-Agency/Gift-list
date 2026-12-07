@@ -373,7 +373,9 @@ describe("WishCard", () => {
     expect(photo.textContent).toContain("мечта");
     expect(photo.textContent).toContain("+3");
     expect(row.textContent).not.toContain("своё");
+    expect(getComputedStyle(photo).position).toBe("relative");
     expect(getComputedStyle(row).position).toBe("absolute");
+    expect(getComputedStyle(row).zIndex).toBe("1");
     // Under the photo the card keeps the title and the reservation line only.
     expect(card.textContent).toContain("Плед");
     expect(card.textContent).toContain("Забронировал Аня");

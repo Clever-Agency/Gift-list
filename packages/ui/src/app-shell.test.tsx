@@ -138,6 +138,7 @@ describe("AppShell (compact и medium)", () => {
     expect(container.querySelector("[data-testid='shell-sidebar']")).toBeNull();
     const barSlot = container.querySelector<HTMLElement>("[data-testid='shell-tab-bar']") as HTMLElement;
     expect(barSlot).not.toBeNull();
+    expect(getComputedStyle(barSlot).zIndex).toBe("1");
     expect(declarationsFor(barSlot, "display").map((one) => one.value)).not.toContain("none");
     expect(barSlot.querySelector("a[aria-label='Мой вишлист']")).not.toBeNull();
 
@@ -177,6 +178,7 @@ describe("AppShell (expanded)", () => {
 
     const sidebarSlot = container.querySelector<HTMLElement>("[data-testid='shell-sidebar']");
     expect(sidebarSlot).not.toBeNull();
+    expect(getComputedStyle(sidebarSlot!).zIndex).toBe("1");
     const sidebar = container.querySelector<HTMLElement>("[data-testid='sidebar']") as HTMLElement;
     expect(sidebar.getAttribute("aria-label")).toBe("Разделы");
     expect(declarationsFor(sidebar, "width").map((one) => one.value)).toContain(
